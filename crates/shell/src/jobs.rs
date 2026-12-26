@@ -53,6 +53,9 @@ pub enum Msg {
     Copied(Copied),
     /// A picture we took ourselves, and what was written in one.
     Snapped(Option<Copied>),
+    /// A film has begun; it is complete, or what went wrong.
+    Rolling,
+    Filmed(String, Result<(), String>),
     Read(String),
     /// The pointer moves with something dragged out of the stash.
     Dragged,
@@ -69,6 +72,7 @@ pub enum Msg {
     Files(String, Vec<os::files::Hit>),
     /// The words of the song with this name, if there are any.
     Lyrics(String, Option<Lyrics>),
+    Rates(Option<rancor_core::convert::Rates>),
     Weather(Option<Weather>),
     Towns(Vec<Town>),
     Events(Vec<Event>),
@@ -503,6 +507,11 @@ pub fn weather(link: &Link, t: &Town) {
     );
     let link = link.clone();
     thread("weather", move || link.send(Msg::Weather(os::web::get(&url).ok().and_then(|j| feeds::weather(&j)))));
+}
+/// What currencies are worth today, from the European Central Bank.
+pub fn rates(link: &Link) {
+    let link = link.clone();
+    thread("rates", move || link.send(Msg::Rates(os::web::get("https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml").ok().and_then(|t| rancor_core::convert::Rates::read(&t)))));
 }
 /// The words of a song. `name` comes back with them.
 pub fn lyrics(link: &Link, name: String, t: &os::media::Track) {

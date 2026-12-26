@@ -73,6 +73,10 @@ fn screen(m: HMONITOR) -> Option<(isize, Rect, Rect, f32)> {
         GetMonitorInfoW(m, &mut i).as_bool().then(|| (m.0 as isize, from(i.rcMonitor), from(i.rcWork), x as f32 / 96.0))
     }
 }
+/// What is free on this monitor, on the desktop.
+pub fn free(monitor: isize) -> Option<Rect> {
+    screen(HMONITOR(monitor as _)).map(|s| s.2)
+}
 fn gap(k: f32) -> f32 {
     (GAP.load(Relaxed) as f32 * k).round()
 }

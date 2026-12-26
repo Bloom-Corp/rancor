@@ -337,6 +337,31 @@ pub fn free_name(stem: &str, ext: &str, taken: impl Fn(&str) -> bool) -> String 
     let end = if ext.is_empty() { String::new() } else { format!(".{ext}") };
     (1..).map(|i| if i == 1 { format!("{stem}{end}") } else { format!("{stem} {i}{end}") }).find(|n| !taken(n)).unwrap()
 }
+/// One name for many things: `Trip` becomes `Trip 1.jpg`, `Trip 2.png` and so on, each with its own ending. A number at the end
+/// of what was typed is where counting begins, as long as it was written. Names that are `taken` are left out.
+pub fn numbered(typed: &str, names: &[(String, bool)], taken: impl Fn(&str) -> bool) -> Vec<String> {
+    let typed = typed.trim();
+    let digits = typed.len() - typed.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+    let (stem, from) = typed.split_at(typed.len() - digits);
+    let (stem, mut n, wide) = match from.parse::<u64>() {
+        Ok(n) if digits < 10 => (stem.to_string(), n, digits),
+        _ => (format!("{typed} "), 1, 1),
+    };
+    let mut out = vec![];
+    for (name, folder) in names {
+        let end = if *folder { "" } else { name.rfind('.').filter(|i| *i > 0).map_or("", |i| &name[i..]) };
+        loop {
+            let new = format!("{stem}{n:0wide$}{end}");
+            n += 1;
+            // Its own old name is free, but not that of one that comes later.
+            if new.eq_ignore_ascii_case(name) || !taken(&new) {
+                out.push(new);
+                break;
+            }
+        }
+    }
+    out
+}
 /// Windows would not take a name with one of these in it.
 pub fn allowed(name: &str) -> bool {
     let bare = name.split('.').next().unwrap_or("").to_uppercase();
@@ -404,6 +429,15 @@ pub fn when(secs: i64, now: i64, h24: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_name_for_many() {
+        let v: Vec<(String, bool)> = [("a.jpg", false), ("b.PNG", false), ("c.d", true), ("Trip 4.jpg", false)].map(|(n, f)| (n.into(), f)).into();
+        let there = ["Trip 2.PNG", "Trip 4.jpg"];
+        let taken = |n: &str| there.contains(&n);
+        assert_eq!(numbered(" Trip ", &v, taken), ["Trip 1.jpg", "Trip 3.PNG", "Trip 4", "Trip 5.jpg"]);
+        assert_eq!(numbered("IMG_007", &v[..3], |_| false), ["IMG_007.jpg", "IMG_008.PNG", "IMG_009"]);
+        assert_eq!(numbered("2026", &v[..1], |_| false), ["2026.jpg"]);
+    }
     fn item(name: &str, folder: bool, size: u64) -> Item {
         Item { name: name.into(), path: format!(r"C:\x\{name}"), kind: Kind::of(name, folder), size, modified: size as i64, added: size as i64, hidden: false, from: None }
     }

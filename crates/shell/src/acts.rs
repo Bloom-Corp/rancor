@@ -125,6 +125,19 @@ impl App {
                 // Our own panel should not be in the picture.
                 self.later(Tick::Snap, 350);
             }
+            Act::Float(h) => {
+                self.close(false);
+                self.float(h);
+            }
+            Act::Film if self.st.film.is_some() => {
+                self.close(false);
+                self.end_film();
+            }
+            Act::Film => {
+                self.film_next = true;
+                self.close(false);
+                self.later(Tick::Snap, 350);
+            }
             Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
             Act::Launch(id) => self.launch(id, false),
             Act::Admin(id) => self.launch(id, true),
@@ -207,6 +220,8 @@ impl App {
                 self.play_on(c);
             }
             Act::Timer(s) => self.timer(s, false),
+            Act::Awake(s) => self.awake(s),
+            Act::Deafen => self.deafen(),
             Act::Focus => self.timer(self.st.cfg.home.focus_minutes * 60, true),
             Act::TimerPause => {
                 if let Some(t) = &mut self.st.timer {

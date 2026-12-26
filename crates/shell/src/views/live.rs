@@ -36,7 +36,7 @@ pub const NAMED: Duration = Duration::from_millis(4200);
 /// As on a phone: what counts down is orange, what arrives is blue.
 const AMBER: Color = rgb(0xff9f0a);
 const BLUE: Color = rgb(0x0a84ff);
-const RED: Color = rgb(0xff453a);
+pub(super) const RED: Color = rgb(0xff453a);
 const GREEN: Color = rgb(0x30d158);
 
 pub fn height(st: &State) -> f32 {
@@ -71,6 +71,10 @@ fn sign(ui: &mut Ui, l: Live, r: Rect) {
             (None, Some(t)) => ui.picture(&IconRef::App(t.app.clone()), r),
             _ => {}
         },
+        Live::Film => {
+            ui.p.ring(r.cx(), r.cy(), r.h * 0.4, r.h * 0.09, 1.0, RED, RED);
+            ui.p.circle(r.cx(), r.cy(), r.h * 0.24, RED);
+        }
         Live::Timer => {
             let Some(t) = &st.timer else { return };
             ui.p.ring(r.cx(), r.cy(), r.h * 0.37, r.h * 0.14, t.left().as_secs_f32() / t.total.max(1) as f32, AMBER, AMBER.alpha(0.28));
@@ -105,6 +109,7 @@ pub(super) fn second(f: &mut Flow, st: &State) {
 pub fn name(l: Live) -> &'static str {
     match l {
         Live::Music => tr("Music"),
+        Live::Film => tr("Recording"),
         Live::Timer => tr("Timer and focus"),
         Live::Downloads => tr("Downloads"),
         Live::Events => tr("Calendar"),
@@ -162,6 +167,14 @@ pub(super) fn small(f: &mut Flow, st: &State) -> bool {
             f.add(k, |ui, r| sign(ui, Live::Timer, r.center(k, k)));
             f.gap(idle(st) - 54.0);
             f.sized(&countdown(t.left().as_secs_f32().ceil() as i64), &countdown(t.total), 13.0, 600, if t.paused.is_some() { c.dim } else { AMBER });
+            f.gap(10.0);
+        }
+        Pill::Film => {
+            let Some(t) = st.film else { return true };
+            f.gap(4.0);
+            f.add(k, |ui, r| sign(ui, Live::Film, r.center(k, k)));
+            f.gap(idle(st) - 58.0);
+            f.sized(&countdown(t.elapsed().as_secs() as i64), "8:88", 13.0, 600, RED);
             f.gap(10.0);
         }
         Pill::Loads => {
@@ -260,6 +273,22 @@ fn flash(f: &mut Flow, st: &State) {
             f.gap(9.0);
             two(f, tr("Caps Lock"), if *on { tr("On") } else { tr("Off") }, if *on { GREEN } else { c.dim });
             f.gap(17.0);
+        }
+        Flash::Switch(glyph, name, on) => {
+            f.gap(15.0);
+            f.add(16.0, |ui, r| ui.p.icon(*glyph, r, 15.0, if *on { c.text } else { c.faint }));
+            f.gap(9.0);
+            two(f, name, if *on { tr("On") } else { tr("Off") }, if *on { GREEN } else { c.dim });
+            f.gap(17.0);
+        }
+        Flash::Filmed(_) => {
+            f.gap(14.0);
+            f.add(18.0, |ui, r| ui.p.icon(g::VIDEO, r, 16.0, RED));
+            f.gap(9.0);
+            f.text(tr("Recording saved"), 13.0, 600, c.text);
+            f.gap(14.0);
+            f.text(tr("Watch"), 13.0, 600, BLUE.mix(Color::WHITE, 0.25));
+            f.gap(16.0);
         }
         Flash::Loaded(path) => {
             f.gap(9.0);
@@ -468,6 +497,7 @@ fn home(ui: &mut Ui, r: Rect) {
     a.cut_left(GAP);
     ui.p.fill(main, 20.0, c.well);
     match v.first() {
+        Some(Live::Film) => film(ui, main),
         Some(Live::Music) => music(ui, main),
         Some(Live::Timer) => timer(ui, main),
         Some(Live::Downloads) => loads(ui, main),
@@ -542,7 +572,7 @@ fn goes_on(ui: &mut Ui, r: Rect, l: Live) {
     a.cut_left(10.0);
     match l {
         Live::Events => ui.p.icon(g::CALENDAR, pic, 20.0, RED),
-        Live::Timer => sign(ui, l, pic),
+        Live::Timer | Live::Film => sign(ui, l, pic),
         _ => sign(ui, l, pic.center(28.0, 28.0)),
     }
     match l {
@@ -551,6 +581,11 @@ fn goes_on(ui: &mut Ui, r: Rect, l: Live) {
             let (gl, n) = if t.playing { (g::PAUSE, tr("Pause")) } else { (g::PLAY, tr("Play")) };
             a = at_the_end(ui, a, Ok(gl), c.text, c.track, n, Act::Media(Cmd::Toggle));
             two(ui, a, &t.title, &t.artist, c.dim);
+        }
+        Live::Film => {
+            let Some(t) = st.film else { return };
+            a = at_the_end(ui, a, Ok(g::STOPPED), Color::WHITE, RED, tr("Stop the recording"), Act::Film);
+            two(ui, a, &countdown(t.elapsed().as_secs() as i64), tr("Recording"), RED);
         }
         Live::Timer => {
             let Some(t) = &st.timer else { return };
@@ -811,6 +846,29 @@ fn music(ui: &mut Ui, r: Rect) {
         ui.p.icon(g::CAST, r, 14.0, c.dim);
         ui.spot(r, tr("Another player"), 14.0, Act::Media(Cmd::Other));
     }
+}
+/// The screen is being filmed.
+fn film(ui: &mut Ui, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let Some(t) = st.film else { return };
+    let mut a = r.inset(16.0, 14.0);
+    let mut top = a.cut_top(38.0);
+    let digits = countdown(t.elapsed().as_secs() as i64);
+    let w = ui.p.measure(&digits, 38.0, 400) + 4.0;
+    ui.right(&digits, top.cut_right(w), 38.0, 400, RED);
+    sign(ui, Live::Film, rect(top.x - 2.0, top.y - 1.0, 24.0, 24.0));
+    ui.text(tr("Recording"), rect(top.x + 29.0, top.y, top.w - 29.0, 22.0), 15.0, 600, c.text);
+    a.cut_top(12.0);
+    let g = &st.cfg.general;
+    let heard = match (g.film_sound, g.film_mic) {
+        (true, true) => tr("With the sound of the computer and your microphone"),
+        (true, false) => tr("With the sound of the computer"),
+        (false, true) => tr("With your microphone"),
+        _ => tr("Without sound"),
+    };
+    ui.text(heard, a.cut_top(20.0), 13.0, 400, c.dim);
+    let b = a.cut_bottom(34.0);
+    wide(ui, b, g::STOPPED, tr("Stop"), Color::WHITE, RED, Act::Film);
 }
 /// How far it has come, as marks that go out one by one.
 fn timer(ui: &mut Ui, r: Rect) {

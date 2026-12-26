@@ -122,6 +122,8 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
                 i(g::HALF[0], tr("Left third"), Act::Arrange(To::Third(0))),
                 i(g::MIDDLE, tr("Middle third"), Act::Arrange(To::Third(1))),
                 i(g::HALF[1], tr("Right third"), Act::Arrange(To::Third(2))),
+                None,
+                i(g::FLOAT, tr("Float in a corner"), Act::Float(None)),
             ];
             if !st.layouts.is_empty() {
                 v.push(None);
@@ -193,6 +195,7 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             if !wins.is_empty() {
                 v.push(None);
                 v.push(i(g::APPS, tr("Show all windows"), Act::Overview(Some(id.clone()))));
+                v.push(i(g::FLOAT, tr("Float in a corner"), Act::Float(wins.first().copied())));
                 v.push(i(g::HIDE, tr("Hide"), if st.more { Act::HideOthers(id.clone()) } else { Act::Hide(id.clone()) }));
                 if st.more {
                     if let Some(Some(l)) = v.last_mut() {
@@ -310,6 +313,7 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             if open {
                 v.push(None);
                 let many = t.is_some_and(|t| t.windows.len() > 1);
+                v.push(i(g::FLOAT, tr("Float in a corner"), Act::Float(t.and_then(|t| t.windows.first().copied()))));
                 v.push(i(g::CLOSE, if many { tr("Close all windows") } else { tr("Close") }, Act::CloseApp(id.clone())));
                 // Explorer is also the desktop.
                 if !id.eq_ignore_ascii_case(rancor_core::tasks::EXPLORER) {
@@ -351,7 +355,11 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
                     }
                     _ => {}
                 }
-                v.push(i(g::HIDE, tr("Hide until it is over"), Act::Hush(l)));
+                if l == Live::Film {
+                    v.push(i(g::STOPPED, tr("Stop the recording"), Act::Film));
+                } else {
+                    v.push(i(g::HIDE, tr("Hide until it is over"), Act::Hush(l)));
+                }
                 v.push(None);
             }
             v.push(i(g::SETTINGS, tr("Island settings…"), Act::Open(What::Settings(Page::Island))));

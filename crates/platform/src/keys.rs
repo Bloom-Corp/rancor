@@ -31,6 +31,10 @@ pub enum Key {
     Overview,
     /// Win+Shift+S or Print Screen: a picture of the screen.
     Shot,
+    /// Win+Shift+R: a film of the screen begins, or ends.
+    Film,
+    /// Win+Shift+P: the window in front floats in a corner.
+    Float,
     /// Alt+Tab pressed; true goes backwards.
     Switch(bool),
     /// Alt released: go to the chosen window.
@@ -287,6 +291,8 @@ impl Machine {
                 let k = match vk {
                     0x56 if on.clips && !self.shift => Some(Key::Clips),
                     0x53 if on.shots && self.shift => Some(Key::Shot),
+                    0x52 if on.shots && self.shift => Some(Key::Film),
+                    0x50 if on.win && self.shift => Some(Key::Float),
                     0x09 if on.overview => Some(Key::Overview),
                     0xbe if on.emoji && !self.shift => Some(Key::Emoji),
                     0xba if on.emoji && !self.shift => Some(Key::Emoji),
@@ -622,6 +628,8 @@ mod tests {
         let snip = [(LWIN, true), (VK_LSHIFT.0, true), (0x53, true), (0x53, false), (VK_LSHIFT.0, false), (LWIN, false)];
         let v = run(&mut Machine::default(), &ALL, &snip);
         assert_eq!((v[2].key, v[2].swallow, v[3].swallow, v[5].mask), (Some(Key::Shot), true, true, true));
+        let v = run(&mut Machine::default(), &ALL, &[(LWIN, true), (VK_LSHIFT.0, true), (0x52, true)]);
+        assert_eq!((v[2].key, v[2].swallow), (Some(Key::Film), true));
         // Left to Windows, all of it.
         let v = run(&mut Machine::default(), &On { shots: false, print: false, ..ALL }, &snip);
         assert!(v.iter().all(|v| *v == Verdict::default()));

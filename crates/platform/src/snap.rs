@@ -1,10 +1,11 @@
 //! Pictures of the screen and of single windows, and what is written in them.
 use crate::image::Pixels;
 use crate::util::hwnd;
+use rancor_core::words::Word;
 use rancor_core::{rect, Rect};
 use windows::core::*;
 use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
-use windows::Media::Ocr::OcrEngine;
+use windows::Media::Ocr::{OcrEngine, OcrResult};
 use windows::Storage::Streams::DataWriter;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
@@ -102,6 +103,24 @@ pub fn corners(h: isize) -> f32 {
 
 /// What is written in a picture, line by line. Nothing leaves the computer.
 pub fn read(p: &Pixels) -> Result<String> {
+    let r = recognise(p)?.0;
+    Ok(r.Lines()?.into_iter().filter_map(|l| l.Text().ok()).map(|t| t.to_string()).collect::<Vec<_>>().join("\n"))
+}
+/// The same, with the place of every word.
+pub fn words(p: &Pixels) -> Result<Vec<Word>> {
+    let (r, k) = recognise(p)?;
+    let mut out = vec![];
+    for (line, l) in r.Lines()?.into_iter().enumerate() {
+        for w in l.Words()? {
+            let b = w.BoundingRect()?;
+            out.push(Word { line, r: rect(b.X * k, b.Y * k, b.Width * k, b.Height * k), text: w.Text()?.to_string() });
+        }
+    }
+    Ok(out)
+}
+/// Also says how much larger the picture is than what was looked at.
+fn recognise(from: &Pixels) -> Result<(OcrResult, f32)> {
+    let p = from;
     // Small writing is read better when it is larger.
     let p = if p.w.max(p.h) < 2600 { &p.doubled() } else { p };
     let most = OcrEngine::MaxImageDimension()?;
@@ -115,6 +134,34 @@ pub fn read(p: &Pixels) -> Result<String> {
     w.WriteBytes(&p.bgra)?;
     let b = SoftwareBitmap::CreateCopyFromBuffer(&w.DetachBuffer()?, BitmapPixelFormat::Bgra8, p.w as i32, p.h as i32)?;
     let e = OcrEngine::TryCreateFromUserProfileLanguages()?;
-    let r = e.RecognizeAsync(&b)?.join()?;
-    Ok(r.Lines()?.into_iter().filter_map(|l| l.Text().ok()).map(|t| t.to_string()).collect::<Vec<_>>().join("\n"))
+    Ok((e.RecognizeAsync(&b)?.join()?, from.w as f32 / p.w as f32))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn words_have_places() {
+        // Dark letters on a light sheet.
+        let draw = |dc: HDC, _: HDC| unsafe {
+            let font = CreateFontW(48, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, w!("Segoe UI"));
+            let old = SelectObject(dc, font.into());
+            PatBlt(dc, 0, 0, 900, 300, WHITENESS).unwrap();
+            let line = |y, s: &str| TextOutW(dc, 40, y, &s.encode_utf16().collect::<Vec<_>>()).as_bool();
+            let ok = line(40, "Fresh bread") && line(160, "Number 48213");
+            SelectObject(dc, old);
+            let _ = DeleteObject(font.into());
+            ok
+        };
+        let mut p = drawn(900, 300, draw).unwrap();
+        p.bgra.as_chunks_mut::<4>().0.iter_mut().for_each(|q| q[3] = 255);
+        // Some computers have no language that can be read.
+        if OcrEngine::TryCreateFromUserProfileLanguages().is_err() {
+            return;
+        }
+        let v = words(&p).unwrap();
+        let said: Vec<_> = v.iter().map(|w| (w.line, w.text.as_str())).collect();
+        assert_eq!(said, [(0, "Fresh"), (0, "bread"), (1, "Number"), (1, "48213")]);
+        assert!(v[0].r.x > 30.0 && v[0].r.x < 60.0 && v[0].r.y > 35.0 && v[0].r.bottom() < 100.0 && v[3].r.y > 150.0, "{v:?}");
+    }
 }

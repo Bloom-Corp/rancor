@@ -3,9 +3,28 @@
 What is under a version here becomes the text of its release. Everything up to 0.4.0 is the history of
 [Smooth](https://github.com/fursonek/smooth), from which Rancor was made.
 
-## Next
+## 0.7.0
+
+### New
+
+- **Record the screen** with Win+Shift+R: an area, a window or all of it, with the sound of the computer and your microphone if you want. The time runs in
+  the island, and so does the button to stop. The film lands in *Videos → Screen recordings*.
+- **A window in the corner** with Win+Shift+P: a small live picture of it stays above everything else. Throw it to another corner, make it larger with
+  the wheel, click to go back.
+- **Search answers more:** `10 km in miles`, `72 f in c`, `days until 24 december`, `awake 2h`. It finds what you copied and every page of the settings.
+  Currencies too, off at first, with the daily rates of the European Central Bank.
+- **Text in pictures.** Open a picture in Preview, drag over the words, copy. It happens on your computer.
+- **Trim a film** in Preview. The piece you keep becomes a new file, the old one stays.
+- **Many files at once** in Files and on the desktop: rename them with numbers, turn pictures, make them JPEG, PNG or smaller, make one PDF of them, or put
+  them into a new folder.
+- **Stay awake** for an hour, for three, or until you say so. A cup in the bar shows it.
+- **Microphone off** for every program with one press, with a sign in the bar.
+- **Quiet every night,** between two times of your choice.
 
 ### Better
+
+- Films fill the window of Preview, without black edges. The same goes for moving wallpapers.
+- Four more buttons in the quick settings.
 
 - **Settings have room to breathe.** The list of pages scrolls by itself, in two groups, with rows that are easy to hit.
 - **One set of sizes everywhere:** the same letters, margins, corners, key signs and marked rows in every panel, menu and in Files.

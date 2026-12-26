@@ -43,7 +43,7 @@ fn tint(p: Page) -> Color {
         Page::Privacy => 0x0a84ff,
     })
 }
-fn page(p: Page) -> (char, &'static str) {
+pub fn page(p: Page) -> (char, &'static str) {
     match p {
         Page::Wifi => (g::WIFI[4], "Wi-Fi"),
         Page::Bluetooth => (g::BLUETOOTH, "Bluetooth"),
@@ -563,6 +563,7 @@ fn rows(l: &mut List, p: Page) {
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
+            l.toggle(tr("Text in pictures"), tr("Preview finds it, and it can be selected and copied. Nothing leaves this computer"), cfg.general.words, |c| c.general.words ^= true);
             l.toggle(tr("Open folders in Files"), tr("From the dock, the menus and search; otherwise in Explorer"), cfg.general.files, |c| c.general.files ^= true);
             l.toggle(tr("Open and save with Files"), tr("When a program asks for a file. Those that run as administrator keep the Windows dialog"), cfg.general.pickers, |c| c.general.pickers ^= true);
             l.toggle(tr("Step aside for games"), tr("Hides everything and lets go of the keyboard while a game is full screen"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
@@ -719,7 +720,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Keep the title of the song"), tr("Otherwise it comes up when a song begins"), i.words, |c| c.island.words ^= true);
             l.toggle(tr("Stay when nothing goes on"), "", i.rest, |c| c.island.rest ^= true);
             l.section(tr("What it shows"));
-            for x in Live::ALL {
+            for x in Live::ALL.into_iter().filter(|x| *x != Live::Film) {
                 let on = !i.off.contains(&x);
                 let sub = match x {
                     Live::Downloads => tr("Files that a browser saves in Downloads"),
@@ -752,16 +753,26 @@ fn rows(l: &mut List, p: Page) {
                 picks!(cfg.search.engine, search.engine; "Google" => Engine::Google, "DuckDuckGo" => Engine::DuckDuckGo, "Bing" => Engine::Bing, "Brave" => Engine::Brave),
             );
             l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
+            l.toggle(tr("Convert currencies"), tr("Fetches the rates of the European Central Bank a few times a day"), cfg.search.rates, |c| c.search.rates ^= true);
             l.section(tr("Start"));
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
             l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
             l.section(tr("Good to know"));
+            l.note(tr("“10 km in miles”, “72 f”, “255 in hex” and “days until 24 dec” are answered at once, “awake 2h” keeps the computer awake."));
             l.note(tr("Type a sum to calculate it, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
         }
         Page::Phone => super::messages::page(l),
         Page::Alerts => {
             l.section(tr("Notifications"));
             l.toggle(tr("Do not disturb"), tr("New ones wait quietly in the home panel"), cfg.alerts.do_not_disturb, |c| c.alerts.do_not_disturb ^= true);
+            l.toggle(tr("Quiet every night"), "", cfg.alerts.night, |c| c.alerts.night ^= true);
+            if cfg.alerts.night {
+                let times = |hours: [u16; 6], now: u16, put: fn(&mut Config, u16)| -> Vec<(String, bool, Act)> {
+                    hours.into_iter().map(|h| (st.clock(h as i64 * 60), now == h * 60, Act::Set(Rc::new(move |c: &mut Config| put(c, h * 60))))).collect()
+                };
+                l.choose(tr("From"), "", &times([20, 21, 22, 23, 0, 1], cfg.alerts.night_from, |c, v| c.alerts.night_from = v));
+                l.choose(tr("Until"), "", &times([5, 6, 7, 8, 9, 10], cfg.alerts.night_to, |c, v| c.alerts.night_to = v));
+            }
             l.toggle(tr("Show in the pill"), "", cfg.alerts.in_pill, |c| c.alerts.in_pill ^= true);
             l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; "4 s" => 4, "6 s" => 6, "10 s" => 10, "20 s" => 20));
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
@@ -872,6 +883,8 @@ fn rows(l: &mut List, p: Page) {
                 ("Win + ← ↑ → ↓", tr("Put the window at an edge")),
                 ("Win + V", tr("What you copied")),
                 ("Win + Shift + S", tr("Screenshot")),
+                ("Win + Shift + P", tr("Float in a corner")),
+                ("Win + Shift + R", tr("Record the screen, and stop")),
                 ("Alt + Tab", tr("Switch windows")),
                 ("Ctrl + ↵", tr("Open a result as administrator")),
                 ("Esc", tr("Close")),

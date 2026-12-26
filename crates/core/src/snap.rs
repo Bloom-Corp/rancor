@@ -18,6 +18,11 @@ impl Mode {
         let i = Self::ALL.iter().position(|m| *m == self).unwrap_or(0);
         Self::ALL[(i + if back { 3 } else { 1 }) % 4]
     }
+    /// The same among those that can be filmed.
+    pub fn next_film(self, back: bool) -> Mode {
+        let i = Self::ALL.iter().position(|m| *m == self).unwrap_or(0).min(2);
+        Self::ALL[(i + if back { 2 } else { 1 }) % 3]
+    }
     /// A box is pulled open in it.
     pub fn pulls(self) -> bool {
         matches!(self, Mode::Area | Mode::Text)
@@ -136,5 +141,6 @@ mod tests {
     fn modes_go_round() {
         assert_eq!(Mode::Text.next(false), Mode::Area);
         assert_eq!(Mode::Area.next(true), Mode::Text);
+        assert_eq!((Mode::Screen.next_film(false), Mode::Area.next_film(true)), (Mode::Area, Mode::Screen));
     }
 }

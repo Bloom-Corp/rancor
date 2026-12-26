@@ -5,6 +5,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Graphics::Imaging::*;
 use windows::Win32::System::Com::*;
+use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Premultiplied BGRA.
@@ -127,6 +128,12 @@ impl Pixels {
     }
 }
 
+impl Pixels {
+    /// Turned to the right, or to the left.
+    pub fn quarter(&self, right: bool) -> Pixels {
+        turned(self.clone(), if right { 6 } else { 8 })
+    }
+}
 pub(crate) fn wic() -> Result<IWICImagingFactory> {
     unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) }
 }
@@ -234,32 +241,51 @@ pub fn save_png(path: &std::path::Path, p: &Pixels) -> Result<()> {
 pub fn savable(ext: &str) -> bool {
     matches!(ext.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "bmp")
 }
+/// As the bytes of a JPEG file.
+pub fn jpeg(p: &Pixels) -> Result<Vec<u8>> {
+    unsafe {
+        let s = SHCreateMemStream(None).ok_or(Error::from(E_FAIL))?;
+        write_to(&s, &on_paper(p), GUID_ContainerFormatJpeg, GUID_WICPixelFormat24bppBGR)?;
+        let mut n = 0;
+        s.Seek(0, STREAM_SEEK_END, Some(&mut n))?;
+        s.Seek(0, STREAM_SEEK_SET, None)?;
+        let (mut out, mut got) = (vec![0u8; n as usize], 0);
+        s.Read(out.as_mut_ptr() as _, n as u32, Some(&mut got)).ok()?;
+        (got as u64 == n).then_some(out).ok_or(Error::from(E_FAIL))
+    }
+}
+/// Some kinds of files know nothing of transparency: it becomes white paper.
+fn on_paper(p: &Pixels) -> Pixels {
+    let mut p = p.clone();
+    for q in p.bgra.as_chunks_mut::<4>().0 {
+        let rest = 255 - q[3];
+        *q = [q[0].saturating_add(rest), q[1].saturating_add(rest), q[2].saturating_add(rest), 255];
+    }
+    p
+}
 /// As its name says what it is.
 pub fn save(path: &std::path::Path, p: &Pixels) -> Result<()> {
     match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
         "png" => save_png(path, p),
-        e @ ("jpg" | "jpeg" | "bmp") => {
-            // These know nothing of transparency: it becomes white paper.
-            let mut p = p.clone();
-            for q in p.bgra.as_chunks_mut::<4>().0 {
-                let rest = 255 - q[3];
-                *q = [q[0].saturating_add(rest), q[1].saturating_add(rest), q[2].saturating_add(rest), 255];
-            }
-            write(path, &p, if e == "bmp" { GUID_ContainerFormatBmp } else { GUID_ContainerFormatJpeg }, GUID_WICPixelFormat24bppBGR)
-        }
+        e @ ("jpg" | "jpeg" | "bmp") => write(path, &on_paper(p), if e == "bmp" { GUID_ContainerFormatBmp } else { GUID_ContainerFormatJpeg }, GUID_WICPixelFormat24bppBGR),
         _ => Err(E_INVALIDARG.into()),
     }
 }
 fn write(path: &std::path::Path, p: &Pixels, container: GUID, format: GUID) -> Result<()> {
     unsafe {
+        let s = wic()?.CreateStream()?;
+        s.InitializeFromFilename(&HSTRING::from(path.as_os_str()), GENERIC_WRITE.0)?;
+        write_to(&s.cast()?, p, container, format)
+    }
+}
+fn write_to(s: &IStream, p: &Pixels, container: GUID, format: GUID) -> Result<()> {
+    unsafe {
         let f = wic()?;
         let bmp = f.CreateBitmapFromMemory(p.w, p.h, &GUID_WICPixelFormat32bppPBGRA, p.w * 4, &p.bgra)?;
         let c = f.CreateFormatConverter()?;
         c.Initialize(&bmp, &format, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?;
-        let s = f.CreateStream()?;
-        s.InitializeFromFilename(&HSTRING::from(path.as_os_str()), GENERIC_WRITE.0)?;
         let e = f.CreateEncoder(&container, std::ptr::null())?;
-        e.Initialize(&s, WICBitmapEncoderNoCache)?;
+        e.Initialize(s, WICBitmapEncoderNoCache)?;
         let (mut fr, mut how) = (None, None);
         e.CreateNewFrame(&mut fr, &mut how)?;
         let fr = fr.ok_or(Error::from(E_FAIL))?;

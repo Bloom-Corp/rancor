@@ -167,6 +167,11 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                 let Some((Flash::Loaded(p), _)) = &st.flash else { return None };
                 (format!("{}: {}", tr("Downloaded"), p.rsplit('\\').next().unwrap_or(p)), Act::Reveal(p.clone()))
             }
+            Pill::Flash if matches!(&st.flash, Some((Flash::Filmed(_), _))) => {
+                let Some((Flash::Filmed(p), _)) = &st.flash else { return None };
+                (format!("{}: {}", tr("Recording saved"), p.rsplit('\\').next().unwrap_or(p)), Act::Url(p.clone()))
+            }
+            Pill::Film if !st.island() => (tr("Stop the recording").into(), Act::Film),
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(if st.island() { What::Live } else { What::Home })),
@@ -193,6 +198,13 @@ fn on_bar(st: &State) -> impl Iterator<Item = (&rancor_core::usage::Plan, rancor
     st.accounts.iter().zip(seats).filter(|x| x.1 == rancor_core::config::Seat::Bar).filter_map(|(p, _)| Some((p, p.main(st.cfg.ai.number, utc(st))?)))
 }
 
+/// The microphone, while somebody uses it or while it is off.
+pub fn mic(st: &State, c: &Palette) -> Option<(char, Color)> {
+    match st.sound.deaf {
+        Some(true) => Some((g::NO_MIC, c.dim)),
+        _ => (!st.in_use.microphone.is_empty()).then_some((g::MIC, c.warn)),
+    }
+}
 pub fn percent(v: f32) -> String {
     format!("{}%", (v.clamp(0.0, 1.0) * 100.0).round() as u32)
 }
@@ -340,8 +352,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
             chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
-                if !st.in_use.microphone.is_empty() {
-                    f.icon(g::MIC, 13.0, c.warn);
+                if st.awake.is_some() {
+                    f.icon(g::CUP, 13.0, c.text);
+                    f.gap(7.0);
+                }
+                if let Some((glyph, col)) = mic(st, &c) {
+                    f.icon(glyph, 13.0, col);
                     f.gap(7.0);
                 }
                 if !st.in_use.camera.is_empty() {
@@ -681,6 +697,23 @@ fn pill(f: &mut Flow, st: &State) {
                 }
             });
             f.gap(14.0);
+        }
+        Pill::Film => {
+            let Some(t) = st.film else { return };
+            f.gap(13.0);
+            f.add(12.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 5.0, super::live::RED));
+            f.gap(9.0);
+            f.sized(&countdown(t.elapsed().as_secs() as i64), "88:88", 13.0, 600, c.text);
+            f.gap(8.0);
+            f.text(tr("Recording"), 12.0, 400, c.dim);
+            f.gap(10.0);
+            f.add(24.0, |ui, r| {
+                let r = r.center(24.0, 24.0);
+                ui.p.fill(r.center(18.0, 18.0), 9.0, super::live::RED);
+                ui.p.fill(r.center(7.0, 7.0), 1.5, Color::WHITE);
+                ui.spot(r, tr("Stop the recording"), 12.0, Act::Film);
+            });
+            f.gap(9.0);
         }
         Pill::Timer => {
             let Some(t) = &st.timer else { return };

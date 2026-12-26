@@ -53,6 +53,8 @@ pub mod g {
     pub const PASTE: char = '\u{E77F}';
     pub const CAMERA: char = '\u{E722}';
     pub const MIC: char = '\u{E720}';
+    pub const NO_MIC: char = '\u{F781}';
+    pub const CUP: char = '\u{EC32}';
     pub const CAPS: char = '\u{E752}';
     /// Drawn by hand where it is shown.
     pub const ISLAND: char = '\u{E000}';
@@ -102,6 +104,10 @@ pub mod g {
     pub const EDIT: char = '\u{E70F}';
     pub const KEY: char = '\u{E8D7}';
     pub const STOP: char = '\u{E71A}';
+    /// A small window in the corner of a large one.
+    pub const FLOAT: char = '\u{E8A0}';
+    /// What a film or a song stops with.
+    pub const STOPPED: char = '\u{E73B}';
     pub const MOUSE: char = '\u{E962}';
     pub const UNDO: char = '\u{E7A7}';
     pub const REDO: char = '\u{E7A6}';

@@ -5,7 +5,7 @@ use crate::views::start::ROWS;
 use rancor_core::i18n::tr;
 use rancor_core::removal::Remove;
 use rancor_core::snap::Mode;
-use rancor_core::{calc, quickadd, search};
+use rancor_core::{calc, convert, quickadd, search};
 
 /// The score of searching the web, below everything on this computer.
 const WEB: i32 = 40;
@@ -79,8 +79,9 @@ pub fn by_keys(h: &Hit, ctrl: bool, shift: bool, key: &str) -> Option<Act> {
 pub fn verb(h: &Hit) -> &'static str {
     match h.act {
         Act::Copy(_) => tr("Copy"),
-        Act::Timer(_) => tr("Start"),
-        Act::Session(_) | Act::Layout(_) | Act::Focus | Act::ColorPicker => tr("Run"),
+        Act::Timer(_) | Act::Awake(Some(_)) => tr("Start"),
+        Act::Paste(_) => tr("Paste"),
+        Act::Session(_) | Act::Layout(_) | Act::Focus | Act::ColorPicker | Act::Film | Act::Deafen | Act::Awake(None) | Act::Set(_) | Act::Float(_) | Act::Snap(_) => tr("Run"),
         _ => tr("Open"),
     }
 }
@@ -156,7 +157,22 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         let s = calc::show(x);
         v.push(hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace(' ', "")), 1000));
     }
+    if let Some(a) = convert::convert(q, st.rates.as_ref()).filter(|_| v.is_empty()) {
+        v.push(hit(&a.text, &a.sub, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(a.text.replace('\u{202f}', "")), 1000));
+    } else if !st.cfg.search.rates && convert::about_money(q) {
+        v.push(hit(tr("Convert currencies"), tr("Turn this on in the settings"), IconRef::Glyph(g::CALC), tr("Settings"), Act::Open(What::Settings(Page::Search)), 930));
+    }
+    if let Some((n, day, asked)) = convert::days(q, rancor_core::date::Date::of(st.now)) {
+        let (date, n) = (format!("{} {}", rancor_core::i18n::long_date(day), day.y), rancor_core::i18n::plural(n.unsigned_abs(), "day", "days", ["dzień", "dni", "dni"]));
+        let (a, b) = if asked { (date, n) } else { (n, date) };
+        v.push(hit(&a, &b, IconRef::Glyph(g::CALENDAR), tr("Result"), Act::Copy(a.clone()), 1000));
+    }
     let words: Vec<&str> = q.split_whitespace().collect();
+    if words.len() > 1 && ["awake", "czuwaj"].contains(&words[0].to_lowercase().as_str()) {
+        if let Some(s) = quickadd::duration(&words[1..].join(" ")) {
+            v.push(hit(&format!("{}: {}", tr("Stay awake"), rancor_core::date::exact(s)), "", IconRef::Glyph(g::CUP), tr("Command"), Act::Awake(Some(s)), 990));
+        }
+    }
     if words.len() > 1 && ["timer", "minutnik"].contains(&words[0].to_lowercase().as_str()) {
         if let Some(s) = quickadd::duration(&words[1..].join(" ")) {
             v.push(hit(&format!("{} {}", tr("Timer"), rancor_core::date::exact(s)), "", IconRef::Glyph(g::TIMER), tr("Command"), Act::Timer(s), 990));
@@ -172,7 +188,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 16] = [
+    let commands: [(&'static str, char, Act); 22] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
@@ -182,6 +198,15 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Focus", g::FOCUS, Act::Focus),
         ("Quick settings", g::SETTINGS, Act::Open(What::Quick(Quick::Main))),
         ("Screenshot", g::PICTURE, Act::Snap(Mode::Area)),
+        ("Float in a corner", g::FLOAT, Act::Float(None)),
+        (if st.film.is_some() { "Stop the recording" } else { "Record the screen" }, g::VIDEO, Act::Film),
+        (if st.awake.is_some() { "Let the computer sleep" } else { "Stay awake" }, g::CUP, Act::Awake(if st.awake.is_some() { None } else { Some(i64::MAX) })),
+        (if st.sound.deaf == Some(true) { "Turn the microphone on" } else { "Turn the microphone off" }, g::MIC, Act::Deafen),
+        ("Do not disturb", g::MOON, Act::Set(std::rc::Rc::new(|c| c.alerts.do_not_disturb ^= true))),
+        (if st.pal.dark { "Light look" } else { "Dark look" }, g::BRUSH, {
+            let to = if st.pal.dark { rancor_core::config::Theme::Light } else { rancor_core::config::Theme::Dark };
+            Act::Set(std::rc::Rc::new(move |c| c.look.theme = to))
+        }),
         ("Copy text from the screen", g::TEXT, Act::Snap(Mode::Text)),
         ("Clipboard", g::STASH, Act::Open(What::Clips)),
         ("Emoji and signs", g::SMILE, Act::Open(What::Emoji)),
@@ -191,7 +216,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Weather", g::SUN, Act::Open(What::Weather)),
     ];
     for (name, glyph, act) in commands {
-        if name == "Weather" && st.weather.is_none() {
+        if name == "Weather" && st.weather.is_none() || matches!(act, Act::Deafen) && st.sound.deaf.is_none() {
             continue;
         }
         if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
@@ -201,6 +226,22 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     for (n, l) in st.layouts.iter().enumerate() {
         if let Some(s) = search::score(q, &l.name).max(search::score(q, tr("Layout")).map(|s| s - 20)) {
             v.push(hit(&l.name, tr("Window layout"), IconRef::Glyph(g::HALF[0]), tr("Command"), Act::Layout(n), s - 25));
+        }
+    }
+    for p in Page::ALL {
+        let (glyph, name) = crate::views::settings::page(p);
+        if let Some(s) = search::score(q, name) {
+            v.push(hit(name, tr("Rancor settings"), IconRef::Glyph(glyph), tr("Settings"), Act::Open(What::Settings(p)), s - 40));
+        }
+    }
+    if q.chars().count() >= 3 {
+        for i in st.stash.find(q, rancor_core::stash::Sort::Texts).into_iter().filter_map(|i| st.stash.get(i)).take(2) {
+            let line: String = i.line().chars().take(90).collect();
+            let mut h = hit(&line, tr("Copied before"), IconRef::Glyph(g::STASH), tr("Clipboard"), Act::Paste(i.id), 45);
+            if let Some(u) = i.link() {
+                h.more = vec![(g::GLOBE, tr("Open in the browser"), Act::Url(u.into()))];
+            }
+            v.push(h);
         }
     }
     for (name, url, glyph) in PAGES {
@@ -254,6 +295,10 @@ mod tests {
         assert_eq!(first("shut"), "Shut down");
         assert_eq!(first("how tall is the eiffel tower"), "Search the web for “how tall is the eiffel tower”");
         assert!(results(&st, "  ").is_empty());
+        assert_eq!(first("10 km in miles"), "6.2137 mi");
+        assert_eq!(first("50 usd to eur"), "Convert currencies");
+        assert_eq!(first("awake 2h"), "Stay awake: 2h 0m");
+        assert_eq!(first("microph"), "Search the web for “microph”");
     }
     #[test]
     fn pinning_from_the_results_can_be_taken_back() {

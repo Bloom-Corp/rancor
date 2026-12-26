@@ -17,7 +17,7 @@ use rancor_core::i18n::{plural, tr};
 use rancor_core::listing::{allowed, free_name, sort, typed, By, Item, Kind, Order, Step};
 use rancor_core::tags::TAGS;
 use rancor_core::{color::rgb, rect, store, Rect};
-use rancor_platform::folder::{self, Done, Job, Known, Watch};
+use rancor_platform::folder::{self, Done, Job, Known, Make, Watch};
 use rancor_platform::offers::{self, Offer, Offers};
 use rancor_platform::{apps, clipboard, util};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -44,6 +44,8 @@ enum Do {
     Paste,
     CopyPath,
     Rename,
+    Make(Make),
+    Turn(bool),
     Pack,
     Unpack,
     Tag(usize),
@@ -551,6 +553,14 @@ impl Desk {
                 clipboard::write(h, &clipboard::Clip::Text(v.join("\r\n")));
             }
             Do::Rename => self.rename(),
+            Do::Make(m) => {
+                let v = self.paths();
+                self.work(e, Job::Make(m, v), false);
+            }
+            Do::Turn(right) => {
+                let v = self.paths();
+                self.work(e, Job::Turn(v, right), false);
+            }
             Do::NewFolder => {
                 self.aim = Some(self.room.at(self.from.0, self.from.1));
                 let name = free_name(tr("New folder"), "", |n| Path::new(&home).join(n).exists());
@@ -712,6 +722,9 @@ impl Desk {
             }
             m.push(entry(g::LINK, tr("Copy as path"), "", Do::CopyPath));
             m.push(Entry::Line);
+            if v.iter().all(|i| i.kind == Kind::Image) {
+                m.push(kit::pictures(&v, Do::Make, Do::Turn));
+            }
             if v.iter().all(|i| i.kind == Kind::Archive) {
                 m.push(entry('\u{E7B8}', tr("Unpack"), "", Do::Unpack));
             } else {
@@ -1291,7 +1304,15 @@ impl Desk {
         // Until the first frame is there the wallpaper of Windows shows through.
         visual.SetOpacity(0.0)?;
         let link = e.link.clone();
-        player.MediaOpened(&windows::Foundation::TypedEventHandler::new(move |_, _| {
+        let room = (self.s.w * self.s.scale, self.s.hgt * self.s.scale);
+        player.MediaOpened(&windows::Foundation::TypedEventHandler::new(move |p: Ref<MediaPlayer>, _| {
+            if let Some(p) = p.as_ref() {
+                // As large as it takes to cover the screen; left to itself the player paints it smaller, with black around it.
+                let s = p.PlaybackSession()?;
+                let (w, h) = (s.NaturalVideoWidth()?.max(1) as f32, s.NaturalVideoHeight()?.max(1) as f32);
+                let k = (room.0 / w).max(room.1 / h);
+                p.SetSurfaceSize(windows::Foundation::Size { Width: (w * k).round(), Height: (h * k).round() })?;
+            }
             link.send(|a| {
                 if let Some((d, _)) = a.desk() {
                     if let Some(f) = &d.film {

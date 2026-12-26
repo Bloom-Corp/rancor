@@ -313,6 +313,10 @@ pub enum Act {
     Overview(Option<String>),
     /// Take a picture of the screen.
     Snap(rancor_core::snap::Mode),
+    /// Film the screen, or be done with it.
+    Film,
+    /// This window, or the one in front, as a small picture in a corner; or no longer.
+    Float(Option<isize>),
     Launch(String),
     Admin(String),
     NewWindow(String),
@@ -337,6 +341,10 @@ pub enum Act {
     CloseWindow(isize),
     Media(os::media::Cmd),
     Timer(i64),
+    /// Keep the computer awake for so many seconds, or let it sleep again.
+    Awake(Option<i64>),
+    /// The microphone off or on.
+    Deafen,
     Focus,
     TimerPause,
     TimerStop,
@@ -553,6 +561,8 @@ pub enum Pill {
     Next(usize),
     /// Files on their way here.
     Loads,
+    /// The screen is being filmed.
+    Film,
     /// Something that has just happened.
     Flash,
     Idle,
@@ -562,8 +572,12 @@ pub enum Flash {
     /// The charger went in or out, or the battery is nearly empty.
     Power,
     Caps(bool),
+    /// Something was switched on or off: its sign, its name.
+    Switch(char, &'static str, bool),
     /// A download that is complete.
     Loaded(String),
+    /// A film of the screen that is complete.
+    Filmed(String),
     /// Who has begun to listen, or to look.
     Using(String, bool),
     /// The phone is here, or its battery is nearly empty.
@@ -688,6 +702,10 @@ pub struct State {
     pub phones: Option<(String, Option<u8>, Instant)>,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
+    /// The computer stays awake until then; `i64::MAX` until it is told otherwise.
+    pub awake: Option<i64>,
+    /// What currencies are worth.
+    pub rates: Option<rancor_core::convert::Rates>,
     pub net: os::net::Net,
     pub battery: Option<os::power::Battery>,
     /// What the glass is made of just now, never `Auto`.
@@ -743,6 +761,8 @@ pub struct State {
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
+    /// Since when the screen is being filmed.
+    pub film: Option<Instant>,
 
     // The interface itself.
     pub tab: Tab,
@@ -830,6 +850,8 @@ impl State {
             cover: None,
             levels: Default::default(),
             sound: Default::default(),
+            awake: None,
+            rates: None,
             net: Default::default(),
             battery: None,
             glass: rancor_core::config::Glass::Live,
@@ -876,6 +898,7 @@ impl State {
             wallpapers: vec![],
             recent: vec![],
             timer: None,
+            film: None,
             tab: Tab::All,
             day: Date::of(now),
             month: false,
@@ -1072,6 +1095,7 @@ impl State {
     fn pill_of(&self, l: Live) -> Pill {
         match l {
             Live::Music => Pill::Media,
+            Live::Film => Pill::Film,
             Live::Timer => Pill::Timer,
             Live::Downloads => Pill::Loads,
             Live::Agents => Pill::Agents,
@@ -1084,6 +1108,7 @@ impl State {
         match l {
             // What was paused is forgotten after a while, but only where it would stay forever.
             Live::Music => self.track.as_ref().is_some_and(|t| t.playing || !self.island() || t.at.elapsed() < Duration::from_secs(600)),
+            Live::Film => self.film.is_some(),
             Live::Timer => self.timer.is_some(),
             Live::Downloads => !self.loads.is_empty(),
             Live::Events => self.next_event().is_some(),
@@ -1096,6 +1121,7 @@ impl State {
         let playing = self.track.as_ref().is_some_and(|t| t.playing);
         let waits = self.agents.iter().flatten().any(|a| a.phase.waits());
         let rank = |l: &Live| match l {
+            Live::Film => -1,
             Live::Agents if waits => 0,
             Live::Timer => 1,
             Live::Music if playing => 2,
@@ -1104,14 +1130,14 @@ impl State {
             Live::Agents => 5,
             _ => 6,
         };
-        let shown = |l: &Live| self.lasts(*l) && !(self.island() && (self.cfg.island.off.contains(l) || self.hushed.contains(l)));
+        let shown = |l: &Live| self.lasts(*l) && !(*l != Live::Film && self.island() && (self.cfg.island.off.contains(l) || self.hushed.contains(l)));
         let mut v: Vec<Live> = Live::ALL.into_iter().filter(shown).collect();
         v.sort_by_key(|l| (self.island() && self.first != Some(*l), rank(l)));
         v
     }
     /// What the small island next to the other one shows.
     pub fn second(&self) -> Option<Live> {
-        let news = !matches!(self.pill(), Pill::Timer | Pill::Media | Pill::Next(_) | Pill::Loads | Pill::Agents);
+        let news = !matches!(self.pill(), Pill::Timer | Pill::Film | Pill::Media | Pill::Next(_) | Pill::Loads | Pill::Agents);
         self.going().get(1).copied().filter(|_| self.island() && self.cfg.island.second && !news)
     }
     /// T3 Code, if it is installed.

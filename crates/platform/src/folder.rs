@@ -1,6 +1,7 @@
 //! Folders: what is in them, what changes in them, and everything that can be done with files.
 //! Copying, moving and deleting is left to the shell, which knows about the bin, about rights,
 //! about names that are taken, and shows its own progress when something takes long.
+use crate::image;
 use crate::util::{hwnd, thread, to_local};
 use rancor_core::listing::{Item, Kind};
 use std::cell::RefCell;
@@ -309,6 +310,24 @@ pub enum Job {
     Pack(Vec<String>, String),
     /// Out of an archive, into a new folder with this path.
     Unpack(String, String),
+    /// Into a new folder with this path.
+    Gather(Vec<String>, String),
+    /// Out of that folder again, which goes if nothing else is in it.
+    Scatter(Vec<(String, String)>, String),
+    /// Turn pictures to the right, or to the left. Only the note about how they are held changes.
+    Turn(Vec<String>, bool),
+    /// Something new out of pictures; they stay as they are.
+    Make(Make, Vec<String>),
+}
+/// What can be made of pictures.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Make {
+    Jpeg,
+    Png,
+    /// Small enough to be sent.
+    Small,
+    /// One document with a picture on every page.
+    Pdf,
 }
 /// What came of it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -420,6 +439,32 @@ pub fn perform(win: isize, job: &Job) -> Result<Done> {
             Job::Pack(from, to) => return Ok(pack(from, to)),
             Job::Unpack(from, to) => return Ok(unpack(from, to)),
             Job::Restore(p) => return restore(win, p),
+            Job::Gather(from, to) => {
+                std::fs::create_dir(to).map_err(|_| Error::from(E_FAIL))?;
+                let mut d = perform(win, &Job::Move(from.clone(), to.clone()))?;
+                d.undo = match d.undo {
+                    Some(Job::Put(v)) => Some(Job::Scatter(v, to.clone())),
+                    _ => {
+                        let _ = std::fs::remove_dir(to);
+                        None
+                    }
+                };
+                // It is the folder that is new here.
+                d.made = d.undo.iter().map(|_| to.clone()).collect();
+                return Ok(d);
+            }
+            Job::Scatter(v, dir) => {
+                let mut d = perform(win, &Job::Put(v.clone()))?;
+                // This only works while it is empty.
+                let _ = std::fs::remove_dir(dir);
+                d.undo = None;
+                return Ok(d);
+            }
+            Job::Turn(p, right) => {
+                let done: Vec<String> = p.iter().filter(|f| turn(f, *right).is_some()).cloned().collect();
+                return Ok(Done { made: vec![], failed: done.len() < p.len(), undo: (!done.is_empty()).then_some(Job::Turn(done, !right)) });
+            }
+            Job::Make(m, p) => return Ok(make(*m, p)),
             _ => {}
         }
         let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
@@ -464,7 +509,7 @@ pub fn perform(win: isize, job: &Job) -> Result<Done> {
                     op.DeleteItem(&item(f)?, None)?;
                 }
             }
-            Job::Pack(..) | Job::Unpack(..) | Job::Restore(_) => unreachable!(),
+            Job::Pack(..) | Job::Unpack(..) | Job::Restore(_) | Job::Gather(..) | Job::Scatter(..) | Job::Turn(..) | Job::Make(..) => unreachable!(),
         }
         op.SetOperationFlags(flags)?;
         let r = op.PerformOperations();
@@ -484,6 +529,61 @@ pub fn perform(win: isize, job: &Job) -> Result<Done> {
         // Whoever pressed "Cancel" knows that nothing came of it.
         Ok(Done { made, undo, failed: (r.is_err() || l.failed) && !gone })
     }
+}
+/// The longer side of a picture that is to be sent, and of one on a page.
+const SENT: u32 = 1600;
+const PAGE: u32 = 2400;
+fn make(m: Make, from: &[String]) -> Done {
+    let free = |f: &str, ext: &str| {
+        let (dir, _) = split(f);
+        let dir = Path::new(&dir).to_path_buf();
+        let name = rancor_core::listing::free_name(&crate::util::file_stem(f), ext, |n| dir.join(n).exists());
+        dir.join(name)
+    };
+    let mut made = vec![];
+    if m == Make::Pdf {
+        let Some(first) = from.first() else { return Done::default() };
+        let to = free(first, "pdf");
+        let page = |f: &String| {
+            let p = image::load(f, PAGE).ok()?;
+            Some(rancor_core::paper::Page { w: p.w, h: p.h, jpeg: image::jpeg(&p).ok()? })
+        };
+        let pages: Vec<_> = from.iter().filter_map(page).collect();
+        if !pages.is_empty() && std::fs::write(&to, rancor_core::paper::pdf(&pages)).is_ok() {
+            made.push(to.to_string_lossy().into_owned());
+        }
+        return Done { undo: (!made.is_empty()).then(|| Job::Bin(made.clone())), failed: made.is_empty() || pages.len() < from.len(), made };
+    }
+    for f in from {
+        let to = free(f, if m == Make::Png { "png" } else { "jpg" });
+        let ok = image::load(f, if m == Make::Small { SENT } else { 0 }).and_then(|p| image::save(&to, &p)).is_ok();
+        if !ok {
+            let _ = std::fs::remove_file(&to);
+            continue;
+        }
+        // It is as old as what it was made of, so it stays next to it in a folder sorted by date.
+        if let (Ok(old), Ok(new)) = (std::fs::metadata(f).and_then(|m| m.modified()), std::fs::File::options().write(true).open(&to)) {
+            let _ = new.set_modified(old);
+        }
+        made.push(to.to_string_lossy().into_owned());
+    }
+    Done { undo: (!made.is_empty()).then(|| Job::Bin(made.clone())), failed: made.len() < from.len(), made }
+}
+/// The same file with its picture turned. It is written beside it first, so there is a whole one at any time.
+fn turn(f: &str, right: bool) -> Option<()> {
+    let old = Path::new(f);
+    let new = old.with_file_name(format!("{}.turned.{}", crate::util::file_stem(f), rancor_core::listing::extension(f)));
+    let done = match rancor_core::exif::turn(&std::fs::read(f).ok()?, right) {
+        Some(b) => std::fs::write(&new, b).is_ok(),
+        // Only those that lose nothing when they are written again.
+        None if matches!(rancor_core::listing::extension(f).as_str(), "png" | "bmp") => image::load(f, 0).and_then(|p| image::save(&new, &p.quarter(right))).is_ok(),
+        None => return None,
+    };
+    let done = done && unsafe { ReplaceFileW(&HSTRING::from(f), &HSTRING::from(new.as_os_str()), None, REPLACE_FILE_FLAGS(0), None, None) }.is_ok();
+    if !done {
+        let _ = std::fs::remove_file(&new);
+    }
+    done.then_some(())
 }
 fn restore(win: isize, want: &[String]) -> Result<Done> {
     let mut back = vec![];
@@ -649,6 +749,36 @@ mod tests {
         }
     }
     #[test]
+    fn something_new_out_of_pictures() {
+        unsafe { OleInitialize(None).unwrap() };
+        let d = place();
+        let s = |n: &str| d.join(n).to_string_lossy().into_owned();
+        let p = image::Pixels { w: 2000, h: 100, bgra: [40, 90, 200, 255].repeat(200_000) };
+        image::save(&d.join("a.png"), &p).unwrap();
+        image::save(&d.join("b.jpg"), &p).unwrap();
+        let both = vec![s("a.png"), s("b.jpg")];
+        let r = perform(0, &Job::Make(Make::Small, both.clone())).unwrap();
+        assert_eq!((r.failed, r.made.clone()), (false, vec![s("a.jpg"), s("b 2.jpg")]));
+        assert_eq!(image::size(&r.made[1]).unwrap(), (1600, 80));
+        assert_eq!(perform(0, &Job::Make(Make::Png, vec![s("b.jpg")])).unwrap().made, [s("b.png")]);
+        let r = perform(0, &Job::Make(Make::Pdf, both)).unwrap();
+        assert_eq!(r.made, [s("a.pdf")]);
+        let pdf = std::fs::read(s("a.pdf")).unwrap();
+        assert!(pdf.starts_with(b"%PDF") && pdf.windows(9).any(|w| w == b"/Count 2 "));
+        // What is no picture is left out and told about.
+        std::fs::write(s("c.jpg"), "no").unwrap();
+        let r = perform(0, &Job::Make(Make::Png, vec![s("c.jpg")])).unwrap();
+        assert!(r.failed && r.made.is_empty() && !d.join("c.png").exists());
+        let r = perform(0, &Job::Turn(vec![s("b.jpg")], true)).unwrap();
+        assert!(!r.failed);
+        assert_eq!(image::size(&s("b.jpg")).unwrap(), (100, 2000));
+        perform(0, &r.undo.unwrap()).unwrap();
+        assert!(!perform(0, &Job::Turn(vec![s("a.png")], false)).unwrap().failed);
+        assert_eq!(image::size(&s("a.png")).unwrap(), (100, 2000));
+        assert_eq!(image::size(&s("b.jpg")).unwrap(), (2000, 100));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+    #[test]
     fn there_and_back_again() {
         unsafe { OleInitialize(None).unwrap() };
         let d = place();
@@ -680,6 +810,11 @@ mod tests {
         let moved = run(Job::Move(vec![s("@odd.txt")], s("sub")));
         assert_eq!(names(&d.join("sub")), ["@odd.txt", "a.txt"]);
         run(moved.undo.unwrap());
+        assert_eq!(names(&d), ["@odd.txt", "a.txt", "sub"]);
+
+        let sack = run(Job::Gather(vec![s("@odd.txt"), s("a.txt")], s("both")));
+        assert_eq!((sack.made, names(&d)), (vec![s("both")], vec!["both".to_string(), "sub".into()]));
+        run(sack.undo.unwrap());
         assert_eq!(names(&d), ["@odd.txt", "a.txt", "sub"]);
 
         let zip = run(Job::Pack(vec![s("@odd.txt"), s("sub")], s("x.zip")));

@@ -16,10 +16,10 @@ use rancor_core::ask::Ask;
 use rancor_core::color::{rgb, Color, Palette};
 use rancor_core::edit::TextBox;
 use rancor_core::i18n::{plural, tr};
-use rancor_core::listing::{self, allowed, crumbs, extension, free_name, typed, when, By, Grid, Item, Kind, Order, Picks, Step};
+use rancor_core::listing::{self, allowed, crumbs, extension, free_name, numbered, typed, when, By, Grid, Item, Kind, Order, Picks, Step};
 use rancor_core::tags::TAGS;
 use rancor_core::{rect, Rect};
-use rancor_platform::folder::{self, Done, Job, Known, Watch};
+use rancor_platform::folder::{self, Done, Job, Known, Make, Watch};
 use rancor_platform::offers::{self, Offer, Offers};
 use rancor_platform::{apps, clipboard, stats, util};
 use std::collections::HashMap;
@@ -89,6 +89,11 @@ pub enum Do {
     Rename,
     Pack,
     Unpack,
+    /// Into a new folder with what is chosen.
+    Gather,
+    Make(Make),
+    /// Pictures to the right, or to the left.
+    Turn(bool),
     Bin,
     Erase,
     Restore,
@@ -939,11 +944,18 @@ impl Browser {
         }
     }
     fn rename(&mut self) {
-        let [i] = self.chosen()[..] else { return };
-        if self.place == Place::Bin {
+        let v = self.chosen();
+        let Some(i) = v.first().filter(|_| self.place != Place::Bin && (v.len() == 1 || self.dir().is_some())) else { return };
+        let (path, name, folder) = (i.path.clone(), i.name.clone(), i.folder());
+        if v.len() > 1 {
+            // One name for all of them, which get a number each.
+            let stem = if folder { &name[..] } else { name.rfind('.').filter(|n| *n > 0).map_or(&name[..], |n| &name[..n]) };
+            let mut t = TextBox::new(stem);
+            (t.anchor, t.caret) = (0, stem.chars().count());
+            self.edit = Some(Edit { what: What::Rename(path), text: t });
+            self.dirty.field = true;
             return;
         }
-        let (path, name, folder) = (i.path.clone(), i.name.clone(), i.folder());
         let mut t = TextBox::new(&name);
         // The name without its ending, which one rarely wants to change.
         let stem = if folder { name.chars().count() } else { name.rfind('.').filter(|n| *n > 0).map_or(name.chars().count(), |n| name[..n].chars().count()) };
@@ -960,7 +972,17 @@ impl Browser {
             What::Rename(p) => {
                 let new = d.text.text.trim().trim_end_matches('.').to_string();
                 let old = Path::new(&p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                if new != old && allowed(&new) {
+                let all: Vec<(String, bool)> = self.chosen().iter().map(|i| (i.name.clone(), i.folder())).collect();
+                if all.len() > 1 {
+                    if let Some(d) = self.dir().map(Path::new).filter(|_| allowed(&new)) {
+                        let to = numbered(&new, &all, |n| d.join(n).exists());
+                        let whole = |n: &String| d.join(n).to_string_lossy().into_owned();
+                        let v: Vec<_> = all.iter().zip(&to).filter(|(a, b)| a.0 != **b).map(|(a, b)| (whole(&a.0), whole(b))).collect();
+                        if !v.is_empty() {
+                            self.work(e, Job::Put(v), false);
+                        }
+                    }
+                } else if new != old && allowed(&new) {
                     self.work(e, Job::Rename(p, new), false);
                 }
                 Ok(())
@@ -1165,6 +1187,21 @@ impl Browser {
                     let stem = if v.len() == 1 { util::file_stem(f) } else { tr("Archive").into() };
                     let to = Path::new(d).join(free_name(&stem, "zip", |n| Path::new(d).join(n).exists()));
                     self.work(e, Job::Pack(v, to.to_string_lossy().into_owned()), false);
+                }
+            }
+            Do::Make(m) => {
+                let v = self.paths();
+                self.work(e, Job::Make(m, v), false);
+            }
+            Do::Turn(right) => {
+                let v = self.paths();
+                self.work(e, Job::Turn(v, right), false);
+            }
+            Do::Gather => {
+                if let Some(d) = self.dir() {
+                    let to = Path::new(d).join(free_name(tr("New folder"), "", |n| Path::new(d).join(n).exists()));
+                    let v = self.paths();
+                    self.work(e, Job::Gather(v, to.to_string_lossy().into_owned()), true);
                 }
             }
             Do::Unpack => {
@@ -1377,11 +1414,17 @@ impl Browser {
             m.push(Entry::Line);
             m.push(entry(g::CUT, tr("Cut"), "Ctrl+X", Do::Cut));
             m.push(entry(g::COPY, tr("Copy"), "Ctrl+C", Do::Copy));
-            if v.len() == 1 {
-                m.push(entry(g::EDIT, tr("Rename"), "F2", Do::Rename));
+            if v.len() == 1 || self.dir().is_some() {
+                m.push(entry(g::EDIT, &rename_many(v.len()), "F2", Do::Rename));
             }
             m.push(entry(g::LINK, tr("Copy as path"), "", Do::CopyPath));
             m.push(Entry::Line);
+            if v.iter().all(|i| i.kind == Kind::Image) {
+                m.push(kit::pictures(&v, Do::Make, Do::Turn));
+            }
+            if v.len() > 1 && self.dir().is_some() {
+                m.push(entry('\u{E8F4}', tr("New folder with these"), "", Do::Gather));
+            }
             if v.iter().all(|i| i.kind == Kind::Archive) {
                 m.push(entry('\u{E7B8}', tr("Unpack"), "", Do::Unpack));
             } else if self.dir().is_some() {
@@ -2667,6 +2710,14 @@ impl Browser {
     }
 }
 
+/// What the entry that gives new names is called.
+pub fn rename_many(n: usize) -> String {
+    if n < 2 {
+        tr("Rename").into()
+    } else {
+        format!("{} {}…", tr("Rename"), plural(n as u64, "item", "items", ["element", "elementy", "elementów"]))
+    }
+}
 /// Things on their way with the pointer: a small pile of their pictures, the first on top, and how many they are.
 pub fn bundle(e: &mut Env, k: f32, all: &[Item], px: u32) -> Option<drag::Image> {
     let items = &all[..all.len().min(4)];

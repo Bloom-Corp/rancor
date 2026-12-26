@@ -36,7 +36,7 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
         Quick::Main => {
             let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
             let n = tray(st).len().div_ceil(TRAY_COLS) as f32;
-            PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
+            PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 3.0 * 66.0 + 2.0 * 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
         }
         // As long as the list, but it neither jumps with every net that comes and goes nor gets too short to say something.
         Quick::Wifi => net_height(st.net.networks.len().clamp(4, 7) as f32 * LINE + asked(st)),
@@ -169,21 +169,26 @@ fn main(ui: &mut Ui, mut a: Rect) {
     a.cut_top(10.0);
 
     let focus = st.timer.as_ref().is_some_and(|t| t.focus);
-    let tiles: [(char, &str, Option<bool>, Act); 8] = [
+    let deaf = st.sound.deaf == Some(true);
+    let tiles: [(char, &str, Option<bool>, Act); 12] = [
         (g::BELL, tr("Quiet"), Some(st.cfg.alerts.do_not_disturb), Act::Set(Rc::new(|c| c.alerts.do_not_disturb ^= true))),
         (g::FOCUS, tr("Focus"), Some(focus), if focus { Act::TimerStop } else { Act::Focus }),
         (g::BRUSH, if c.dark { tr("Dark") } else { tr("Light") }, Some(c.dark), {
             let dark = c.dark;
             Act::Set(Rc::new(move |c| c.look.theme = if dark { rancor_core::config::Theme::Light } else { rancor_core::config::Theme::Dark }))
         }),
+        (g::CUP, tr("Stay awake"), Some(st.awake.is_some()), Act::Awake(if st.awake.is_some() { None } else { Some(i64::MAX) })),
         (g::PICTURE, tr("Screenshot"), None, Act::Snap(Default::default())),
+        (if st.film.is_some() { g::STOPPED } else { g::VIDEO }, if st.film.is_some() { tr("Stop") } else { tr("Record") }, Some(st.film.is_some()), Act::Film),
+        (if deaf { g::NO_MIC } else { g::MIC }, if deaf { tr("Muted") } else { tr("Microphone") }, Some(deaf), Act::Deafen),
         (g::PICKER, tr("Colour picker"), None, Act::ColorPicker),
+        (g::FLOAT, tr("Miniature"), None, Act::Float(None)),
         (g::NIGHT, tr("Night light"), None, Act::Url("ms-settings:nightlight".into())),
         (g::CAST, tr("Cast"), None, Act::Url("ms-settings-connectabledevices:devicediscovery".into())),
         (g::ACCESS, tr("Accessibility"), None, Act::Url("ms-settings:easeofaccess".into())),
     ];
     let mut it = tiles.into_iter();
-    for _ in 0..2 {
+    for _ in 0..3 {
         for r in a.cut_top(66.0).columns(4, 8.0) {
             if let Some((gl, l, on, act)) = it.next() {
                 small(ui, r, gl, l, on, act);

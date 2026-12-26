@@ -42,12 +42,14 @@ Needs Windows 11 on x64.
   and texts over your own Wi-Fi, in its browser. Both are off at first.
 - **Windows side by side**, by the mouse or with Win and the arrow keys, and whole layouts under a name. Three fingers on the touchpad for all windows,
   those of an app, and the desktops.
-- **Search** on Win: apps, files, windows, settings, sums and the web, and next to each result everything that can be done with it.
+- **Search** on Win: apps, files, windows, settings, sums, units, days, what you copied and the web, and next to each result everything that can be done with it.
 - **All windows at once** on Win+Tab, live, with your desktops at the top.
 - **Notification Centre** on Win+N: one pile per program, and widgets for music, calendar, weather, batteries, world clock, screen time, to-dos and more.
-- **Screenshots** on Win+Shift+S: an area, a window, the screen, or the text on it.
-- **Files** with icons, list, columns, tabs, coloured tags and a quick look on Space. **Preview** for pictures, film, sound, PDF, Markdown and code,
-  with a pen, arrows, text, crop and blur.
+- **Screenshots** on Win+Shift+S: an area, a window, the screen, or the text on it. **Recordings** on Win+Shift+R, with
+  the sound of the computer.
+- **A window in the corner** on Win+Shift+P: a small live picture above everything else.
+- **Files** with icons, list, columns, tabs, coloured tags and a quick look on Space, that rename, turn, shrink and join many at once.
+  **Preview** for pictures, film, sound, PDF, Markdown and code, with a pen, arrows, text, crop and blur. It lets you copy the words in a picture and trim a film.
 - **What you copied** on Win+V, a home panel, a timer with focus, lyrics, headphone batteries, and a settings app for Rancor and Windows alike.
 - **More of Windows, if you want it:** a desktop with stacks, widgets and moving wallpapers, a lock screen, themes that change with the sun, an activity
   monitor, red, yellow and green window buttons, Alt as the command key, and a clean-up of ads that can be undone.
@@ -62,8 +64,8 @@ Needs Windows 11 on x64.
 ## What goes online
 
 Copies from the release page ask GitHub a few times a day whether there is a new version; nothing installs by itself, and there is a switch for it. A copy
-you built yourself never asks. Everything else is off until you turn it on: weather, lyrics, calendars, GitHub contributions, and
-pictures of the apps on your iPhone, which come from Apple. The page for the phone is reachable only in your own network, under a secret address, and is not encrypted. There is no
+you built yourself never asks. Everything else is off until you turn it on: weather, lyrics, calendars, GitHub contributions, currency
+rates from the European Central Bank, and pictures of the apps on your iPhone, which come from Apple. The page for the phone is reachable only in your own network, under a secret address, and is not encrypted. There is no
 account and nothing is measured or reported. Settings and lists stay in `%LOCALAPPDATA%\Rancor`.
 
 ## Known limits

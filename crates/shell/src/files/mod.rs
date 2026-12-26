@@ -207,6 +207,8 @@ pub struct Env {
     pub h24: bool,
     /// The desktop is ours, so a film can be its picture.
     pub desk: bool,
+    /// Text in pictures can be chosen.
+    pub words: bool,
     pub link: Link,
     pub wishes: Vec<Wish>,
     pub tags: Tags,
@@ -599,6 +601,7 @@ fn look_up(e: &mut Env) {
         },
         reduced: !sys.animations,
     };
+    e.words = cfg.general.words;
     e.clear = sys.transparency && cfg.look.glass.settled(rancor_platform::system::modest()) == rancor_core::config::Glass::Live;
     e.h24 = sys.h24;
     e.gfx.shared.set_family(&cfg.look.font);
@@ -627,6 +630,7 @@ pub fn start(what: What, path: &str) -> Result<()> {
         pal: Palette::new(true, rgb(0x3b9cff), 0.5),
         motion: Motion::default(),
         clear: true,
+        words: true,
         h24: true,
         desk: false,
         link,

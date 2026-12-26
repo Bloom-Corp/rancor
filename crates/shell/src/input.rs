@@ -1628,6 +1628,8 @@ impl App {
             }
             Key::Overview => self.toggle_mission(None),
             Key::Shot => self.toggle_snap(Default::default()),
+            Key::Film => self.toggle_film(),
+            Key::Float => self.float((self.float.is_some()).then(|| self.float.as_ref().map_or(0, |f| f.source))),
             Key::Tray => {
                 self.open(What::Quick(Quick::Main), Some(self.here()), None);
                 // The icons only have places once Quick settings has been painted.

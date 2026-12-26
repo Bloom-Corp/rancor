@@ -34,6 +34,8 @@ pub struct Sound {
     pub device: String,
     pub devices: Vec<Device>,
     pub sessions: Vec<Session>,
+    /// Is the microphone off? `None` when there is no microphone.
+    pub deaf: Option<bool>,
 }
 #[derive(Clone, Debug)]
 pub enum Cmd {
@@ -42,6 +44,8 @@ pub enum Cmd {
     /// Change by hundredths.
     Step(i32),
     ToggleMute,
+    /// The microphone off or on again, for every program.
+    Deafen(bool),
     Device(String),
     Session(String, f32),
     SessionMute(String, bool),
@@ -147,6 +151,10 @@ fn sessions(d: &IMMDevice) -> Vec<Session> {
     out
 }
 
+/// The microphone Windows gives to programs, and the one it gives to calls. This does not open them.
+fn ears(e: &IMMDeviceEnumerator) -> Vec<IAudioEndpointVolume> {
+    [eConsole, eCommunications].into_iter().filter_map(|role| unsafe { e.GetDefaultAudioEndpoint(eCapture, role).ok()?.Activate(CLSCTX_ALL, None).ok() }).collect()
+}
 /// Runs until the sender is dropped.
 pub fn start(post: Post<Sound>) -> Sender<Cmd> {
     let (tx, rx) = channel();
@@ -216,9 +224,15 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                     }
                 }
                 Cmd::Watch(w) => watch = *w,
+                Cmd::Deafen(on) => {
+                    for v in ears(&e) {
+                        let _ = v.SetMute(*on, std::ptr::null());
+                    }
+                }
                 _ => {}
             }
             let mut now = Sound { device: id, devices: devices(&e).unwrap_or_default(), ..Default::default() };
+            now.deaf = ears(&e).first().map(|v| v.GetMute().is_ok_and(|m| m.as_bool()));
             if let Some((d, v, _)) = &open {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());

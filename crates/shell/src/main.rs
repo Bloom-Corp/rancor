@@ -6,6 +6,7 @@ mod clips;
 mod drop;
 mod emoji;
 mod files;
+mod float;
 mod guard;
 mod icons;
 mod input;
@@ -97,6 +98,7 @@ fn main() {
         taskbar::PLACE => taskbar::place(&args[1..]),
         "--handover" => update::hand_over(arg(1).parse().unwrap_or(0), arg(2), &args[3.min(args.len())..]),
         "--helper" => rancor_platform::helper::serve(arg(1), arg(2).parse().unwrap_or(0), arg(3)),
+        rancor_platform::film::OPTION => std::process::exit(!rancor_platform::film::serve(&args[1..]) as i32),
         "--restore" => rancor_platform::restore(),
         "--quit" => {
             // Come back only when it is gone, so that whatever follows can start a new one.

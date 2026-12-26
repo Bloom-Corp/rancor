@@ -39,7 +39,7 @@ pub fn run(args: &[String]) -> Result<()> {
         let gfx = Gfx::new()?;
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
-        let name = args.first().map_or("bar", |s| s.as_str());
+        let (name, value) = args.first().map_or(("bar", ""), |s| s.split_once(':').unwrap_or((s, "")));
         if name == "files-icon" {
             // One picture for each size, to be put into `res/files.ico`.
             for px in [16u32, 20, 24, 32, 40, 48, 64, 128, 256] {
@@ -80,6 +80,9 @@ pub fn run(args: &[String]) -> Result<()> {
             eprintln!("unknown view: {name}");
             std::process::exit(2);
         };
+        if name == "search" && !value.is_empty() {
+            find(&mut st, value);
+        }
         // What glass shows of the picture on a whole screen.
         let soft = val("wall").filter(|_| name.starts_with("desk")).and_then(|f| os::image::load(f, 4096).ok()).map(|mut p| {
             p.blur(p.w as usize / 60);
@@ -217,8 +220,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 _ => What::Clips,
             }
         }
-        "live-music" | "live-timer" | "live-next" | "live-agents" | "live-loads" | "live-rest" | "live-two" | "live-shelf" | "live-drop" | "live-day" | "live-empty" | "live-mirror" | "live-send"
-        | "live-sent" | "live-aim" | "live-phone" | "isle" | "open-music" | "open-timer" | "open-rest" | "open-shelf" | "open-day" | "open-drop" => {
+        "live-music" | "live-film" | "live-timer" | "live-next" | "live-agents" | "live-loads" | "live-rest" | "live-two" | "live-shelf" | "live-drop" | "live-day" | "live-empty" | "live-mirror"
+        | "live-send" | "live-sent" | "live-aim" | "live-phone" | "isle" | "open-music" | "open-timer" | "open-rest" | "open-shelf" | "open-day" | "open-drop" => {
             st.cfg.bar.style = rancor_core::config::Style::Mac;
             st.code = None;
             let track = st.track.take();
@@ -229,6 +232,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.cfg.alerts.agents = Agents::All;
             match mode {
                 "music" => st.track = track,
+                "film" => st.film = Some(Instant::now() - Duration::from_secs(73)),
                 "timer" => st.timer = Some(timer),
                 "next" => st.events[0].start = st.now + 720,
                 "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question), agent("Release notes", Phase::Working)]),
@@ -407,6 +411,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     }
                     "taken" => st.flash = Some((Flash::Taken, soon)),
                     "phone" => st.flash = Some((Flash::Phone(Some(84)), soon)),
+                    "film" => st.film = Some(Instant::now() - Duration::from_secs(73)),
+                    "filmed" => st.flash = Some((Flash::Filmed(r"C:\Windows\notepad.exe".into()), soon)),
+                    "awake" => st.flash = Some((Flash::Switch(crate::ui::g::CUP, tr("Stay awake"), true), soon)),
+                    "deaf" => st.flash = Some((Flash::Switch(crate::ui::g::NO_MIC, tr("Microphone"), false), soon)),
                     "caps" => st.flash = Some((Flash::Caps(true), soon)),
                     "loaded" => st.flash = Some((Flash::Loaded(r"C:\Windows\notepad.exe".into()), soon)),
                     "mic" => st.flash = Some((Flash::Using("Notes".into(), false), soon)),
@@ -505,9 +513,7 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
                 st.switch.truncate(6);
             }
             ("search", _) if !value.is_empty() => {
-                st.drafts.insert(Field::Search, TextBox::new(value));
-                st.results = crate::search::results(&st, value);
-                st.selected = 0;
+                find(&mut st, value);
             }
             _ => {}
         }
@@ -960,6 +966,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let dev = |id: &str, name: &str, h| os::audio::Device { id: id.into(), name: name.into(), headphones: h };
     let ses = |exe: &str, volume, muted| os::audio::Session { exe: exe.into(), volume, muted, playing: true };
     st.sound = os::audio::Sound {
+        deaf: Some(false),
         volume: 0.62,
         muted: false,
         device: "a".into(),
@@ -1083,4 +1090,10 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.wallpapers = os::wallpaper::choices(12);
     st.towns = vec![];
     st
+}
+
+fn find(st: &mut State, what: &str) {
+    st.drafts.insert(Field::Search, TextBox::new(what));
+    st.results = crate::search::results(st, what);
+    st.selected = 0;
 }

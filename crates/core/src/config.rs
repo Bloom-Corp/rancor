@@ -205,9 +205,14 @@ pub struct General {
     pub shots: bool,
     /// They are kept in Pictures \u{203a} Screenshots, not only among what was copied.
     pub shots_folder: bool,
+    /// A film of the screen has what the computer plays, and what the microphone hears.
+    pub film_sound: bool,
+    pub film_mic: bool,
     pub media_keys: bool,
     /// Folders open in Files instead of Explorer, when it is we who open them.
     pub files: bool,
+    /// Text in pictures can be chosen in Preview.
+    pub words: bool,
     /// The same, whoever opens them.
     pub folders: bool,
     /// Ctrl+Shift+Esc opens our activity monitor.
@@ -300,6 +305,8 @@ pub const DOWNLOADS: &str = "shell:Downloads";
 #[serde(rename_all = "kebab-case")]
 pub enum Live {
     Music,
+    /// The screen is being filmed. It always shows.
+    Film,
     Timer,
     Downloads,
     Events,
@@ -310,7 +317,7 @@ pub enum Live {
     Privacy,
 }
 impl Live {
-    pub const ALL: [Live; 8] = [Live::Music, Live::Timer, Live::Downloads, Live::Events, Live::Agents, Live::Power, Live::Caps, Live::Privacy];
+    pub const ALL: [Live; 9] = [Live::Film, Live::Music, Live::Timer, Live::Downloads, Live::Events, Live::Agents, Live::Power, Live::Caps, Live::Privacy];
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -406,12 +413,18 @@ pub struct SearchCfg {
     pub recent: bool,
     /// Every app below the pins in Start; without it the search still finds them.
     pub all_apps: bool,
+    /// Fetch what currencies are worth, once in a while.
+    pub rates: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Alerts {
     pub do_not_disturb: bool,
+    /// Quiet every night, between these minutes of the day.
+    pub night: bool,
+    pub night_from: u16,
+    pub night_to: u16,
     pub in_pill: bool,
     pub codes: bool,
     pub seconds: u32,
@@ -421,6 +434,14 @@ pub struct Alerts {
     /// Say how full the battery of headphones is when they connect.
     pub headphones: bool,
     pub muted: Vec<String>,
+}
+
+impl Alerts {
+    /// Is it quiet at this minute of the day? The night may begin before midnight.
+    pub fn asleep(&self, minute: i64) -> bool {
+        let (a, b) = (self.night_from as i64, self.night_to as i64);
+        self.night && if a <= b { (a..b).contains(&minute) } else { minute >= a || minute < b }
+    }
 }
 
 /// An iPhone next to the computer.
@@ -499,6 +520,9 @@ pub struct Tiles {
     pub titles: bool,
     /// Red, yellow and green over the buttons of the window in front.
     pub lights: bool,
+    /// Which corner a floating window rests in, and how wide it is, as it was left last.
+    pub float_corner: u8,
+    pub float_width: u16,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -512,7 +536,7 @@ pub enum Corners {
 }
 impl Default for Tiles {
     fn default() -> Self {
-        Self { edges: true, keys: true, gap: 8, border: false, corners: Corners::Auto, titles: false, lights: false }
+        Self { edges: true, keys: true, gap: 8, border: false, corners: Corners::Auto, titles: false, lights: false, float_corner: 3, float_width: 340 }
     }
 }
 
@@ -652,8 +676,11 @@ impl Default for General {
             overview: true,
             shots: true,
             shots_folder: true,
+            film_sound: true,
+            film_mic: false,
             media_keys: true,
             files: true,
+            words: true,
             folders: false,
             activity_key: false,
             pickers: true,
@@ -722,12 +749,12 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, recent: true, all_apps: true }
+        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, rates: false }
     }
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, headphones: true, muted: vec![] }
+        Self { do_not_disturb: false, night: false, night_from: 22 * 60, night_to: 7 * 60, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, headphones: true, muted: vec![] }
     }
 }
 impl Default for Games {
@@ -856,6 +883,15 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_night_goes_past_midnight() {
+        let mut a = Alerts { night: true, ..Default::default() };
+        assert_eq!([21 * 60, 22 * 60, 0, 7 * 60 - 1, 7 * 60].map(|m| a.asleep(m)), [false, true, true, true, false]);
+        (a.night_from, a.night_to) = (60, 300);
+        assert_eq!([0, 60, 299, 300].map(|m| a.asleep(m)), [false, true, true, false]);
+        a.night = false;
+        assert!(!a.asleep(100));
+    }
     #[test]
     fn round_trip() {
         let mut c = Config::default();

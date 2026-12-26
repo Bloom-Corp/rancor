@@ -7,6 +7,7 @@ use rancor_compose::{Align, Backdrop, Bitmap, Glass, GlassStyle, Layer, Painter,
 use rancor_core::color::{rgb, Color, Palette};
 use rancor_core::i18n::{plural, tr};
 use rancor_core::{rect, Rect};
+use rancor_platform::folder::Make;
 use rancor_platform::offers::Offer;
 use std::rc::Rc;
 use std::time::Duration;
@@ -137,6 +138,23 @@ pub fn tick<A>(on: bool, label: &str, act: A) -> Entry<A> {
 }
 pub fn sub<A>(glyph: char, label: &str, kids: Vec<Entry<A>>) -> Entry<A> {
     Entry::Sub { glyph: Some(glyph), icon: None, label: label.into(), kids }
+}
+/// What can be done with pictures without opening them.
+pub fn pictures<A>(v: &[rancor_core::listing::Item], make: fn(Make) -> A, turn: fn(bool) -> A) -> Entry<A> {
+    let all = |e: &[&str]| v.iter().all(|i| e.contains(&rancor_core::listing::extension(&i.name).as_str()));
+    let mut k = vec![];
+    if all(&["jpg", "jpeg", "png", "bmp"]) {
+        k.extend([entry('\u{E7AD}', tr("Turn right"), "", turn(true)), entry('\u{E7A7}', tr("Turn left"), "", turn(false)), Entry::Line]);
+    }
+    if !all(&["jpg", "jpeg"]) {
+        k.push(entry(g::PICTURE, tr("Convert to JPEG"), "", make(Make::Jpeg)));
+    }
+    if !all(&["png"]) {
+        k.push(entry(g::PICTURE, tr("Convert to PNG"), "", make(Make::Png)));
+    }
+    k.push(entry(g::SEND, tr("Make a small copy"), "", make(Make::Small)));
+    k.push(entry(g::FILE, tr("Make a PDF"), "", make(Make::Pdf)));
+    sub(g::BRUSH, tr("Quick actions"), k)
 }
 /// What other programs offer, as entries.
 pub fn offered<A>(v: Vec<Offer>, act: &dyn Fn(u32) -> A) -> Vec<Entry<A>> {

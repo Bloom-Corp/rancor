@@ -191,3 +191,10 @@ pub fn brightness(post: Post<Vec<Screen>>) -> Sender<Cmd> {
     });
     tx
 }
+
+/// Keep the screen on and the computer awake, or no longer. It holds as long as the thread that asked, so it has to be one
+/// that lasts.
+pub fn stay(on: bool) {
+    let what = if on { ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED } else { ES_CONTINUOUS };
+    unsafe { SetThreadExecutionState(what) };
+}

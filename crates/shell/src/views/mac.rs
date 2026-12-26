@@ -88,8 +88,12 @@ pub(super) fn status(f: &mut Flow, st: &State) {
         });
     }
     title(f, 8.0, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), |f| {
-        if !st.in_use.microphone.is_empty() {
-            f.icon(g::MIC, 13.0, c.warn);
+        if st.awake.is_some() {
+            f.icon(g::CUP, 14.0, c.text);
+            f.gap(10.0);
+        }
+        if let Some((glyph, col)) = super::bar::mic(st, &c) {
+            f.icon(glyph, 13.0, col);
             f.gap(8.0);
         }
         if !st.in_use.camera.is_empty() {

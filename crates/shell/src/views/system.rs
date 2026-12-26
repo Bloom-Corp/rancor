@@ -220,6 +220,18 @@ fn power(l: &mut List) {
         let v: Vec<_> = [Mode::Efficiency, Mode::Balanced, Mode::Performance].into_iter().map(|x| (mode_name(x).to_string(), x == m, Act::Mode(x))).collect();
         l.choose(tr("Mode"), "", &v);
     }
+    let far = st.awake.map(|t| t.saturating_sub(st.now));
+    let sub = match far {
+        Some(s) if s < 1 << 40 => format!("{} {}", span(s.max(60)), tr("left")),
+        _ => tr("The screen stays on, and it does not go to sleep by itself").to_string(),
+    };
+    let v = [
+        (tr("Off").to_string(), far.is_none(), Act::Awake(None)),
+        ("1 h".to_string(), far.is_some_and(|s| s <= 3600), Act::Awake(Some(3600))),
+        ("3 h".to_string(), far.is_some_and(|s| (3601..=10_800).contains(&s)), Act::Awake(Some(10_800))),
+        (tr("Until I switch it off").to_string(), far.is_some_and(|s| s > 10_800), Act::Awake(Some(i64::MAX))),
+    ];
+    l.choose(tr("Stay awake"), &sub, &v);
     if st.plans.len() > 1 {
         l.section(tr("Plan"));
         for p in &st.plans {

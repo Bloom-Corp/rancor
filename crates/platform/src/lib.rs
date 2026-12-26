@@ -15,6 +15,7 @@ pub mod dialogs;
 pub mod dock;
 pub mod dress;
 pub mod files;
+pub mod film;
 pub mod folder;
 pub mod frames;
 pub mod helper;

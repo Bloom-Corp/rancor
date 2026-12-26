@@ -45,6 +45,10 @@ pub enum Tick {
     /// What was opened gets the keyboard. Windows takes several frames for that, so it is shown first.
     Keyboard,
     Minute,
+    /// The computer was kept awake long enough.
+    Awake,
+    /// What are currencies worth today?
+    Rates,
     Second,
     Stats,
     /// Something the pill shows has run out.
@@ -205,6 +209,10 @@ pub struct App {
     /// The last box, and its screen.
     pub snap_last: Option<(isize, Rect)>,
     pub snap_mode_next: rancor_core::snap::Mode,
+    /// The next one is a film.
+    pub film_next: bool,
+    pub film: Option<os::film::Film>,
+    pub float: Option<crate::float::Float>,
     pub desks: os::desks::Desks,
     pub dirty: u32,
     timers: Vec<(Tick, Instant)>,
@@ -367,6 +375,9 @@ impl App {
             count: None,
             snap_last: None,
             snap_mode_next: Default::default(),
+            film_next: false,
+            film: None,
+            float: None,
             desks: Default::default(),
             dirty: topic::ALL,
             timers: vec![],
@@ -458,7 +469,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Rates, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
         // Starting leaves a lot behind that is not needed again.
@@ -740,7 +751,7 @@ impl App {
         if let Some(left) = running {
             let ms = left.subsec_millis() as u64 + 2;
             self.after(Tick::Second, if ms > 990 || left.is_zero() { 1 } else { ms });
-        } else if home && playing {
+        } else if home && playing || self.st.film.is_some() {
             self.after(Tick::Second, 1000);
         } else if playing && self.visible && self.st.cfg.desktop.widgets.iter().any(|w| w.piece == Piece::Music) {
             // On the desktop, but only while it is to be seen.
@@ -923,6 +934,13 @@ impl App {
                     self.after(Tick::Rescan, 10_000);
                 }
             }
+            Tick::Rates => {
+                if self.st.cfg.search.rates {
+                    jobs::rates(&self.link);
+                    self.after(Tick::Rates, 6 * 3_600_000);
+                }
+            }
+            Tick::Awake => self.awake(None),
             Tick::Weather => {
                 if let Some(t) = &self.st.cfg.weather.town {
                     jobs::weather(&self.link, t);
@@ -1021,7 +1039,7 @@ impl App {
     // What the system says.
 
     fn event(&mut self, e: Ev) {
-        if self.snap_event(&e) || self.mission_event(&e) {
+        if self.snap_event(&e) || self.mission_event(&e) || self.float_event(&e) {
             return;
         }
         match e {
@@ -1205,6 +1223,7 @@ impl App {
             self.screen_time();
             self.st.active = h;
             self.read_titles();
+            self.float_look();
             self.st.attention.remove(&h);
             self.dirty |= topic::APPS;
         }
@@ -1399,6 +1418,8 @@ impl App {
             Msg::Snapped(Some(c)) => self.snapped(c),
             Msg::Snapped(None) => self.say(tr("The picture could not be saved"), ""),
             Msg::Read(t) => self.read_out(t),
+            Msg::Rolling => st.film = st.film.map(|_| Instant::now()),
+            Msg::Filmed(path, r) => self.filmed(path, r),
             Msg::Dragged => self.drag_on(),
             Msg::Taken(yes) => self.taken(yes),
             Msg::Icon(k, p) => {
@@ -1508,6 +1529,15 @@ impl App {
                     self.dirty |= topic::SEARCH;
                 }
             }
+            Msg::Rates(r) => match r {
+                Some(r) => {
+                    st.rates = Some(r);
+                    if self.panel() == Some(&What::Start) {
+                        self.edited(Field::Search);
+                    }
+                }
+                None => self.later(Tick::Rates, 10 * 60_000),
+            },
             Msg::Weather(w) => match w {
                 Some(w) => {
                     st.weather = Some(w);
@@ -1909,6 +1939,7 @@ impl App {
         st.attention.retain(|h| owner.contains_key(h));
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
         self.activated();
+        self.float_look();
         self.take_seats();
         if let Some(p) = &self.passing {
             if let Some(h) = self.st.wins.iter().find(|w| !w.minimized && !p.known.contains(&w.hwnd)).map(|w| w.hwnd) {
@@ -2611,7 +2642,8 @@ impl App {
         self.dirty |= topic::NOTES;
     }
     pub fn quiet(&self) -> bool {
-        self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none())
+        let night = self.st.cfg.alerts.asleep(rancor_core::date::minutes(self.st.now));
+        night || self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none())
     }
     /// Let the pill say something.
     pub fn toast(&mut self, n: notify::Note) {
@@ -2643,6 +2675,27 @@ impl App {
         }
     }
     /// A message of our own.
+    /// Keep the computer awake for so many seconds, `i64::MAX` for good, or let it sleep again.
+    pub fn awake(&mut self, secs: Option<i64>) {
+        self.cancel(Tick::Awake);
+        if self.st.awake.is_some() != secs.is_some() {
+            self.flash(Flash::Switch(crate::ui::g::CUP, tr("Stay awake"), secs.is_some()), 1800);
+        }
+        self.st.awake = secs.map(|s| self.st.now.saturating_add(s));
+        rancor_platform::power::stay(secs.is_some());
+        if let Some(s) = secs.filter(|s| *s < i64::MAX) {
+            self.after(Tick::Awake, s.max(1) as u64 * 1000);
+        }
+        self.dirty |= topic::SOUND | topic::VIEW;
+    }
+    /// The microphone off for every program, or on again.
+    pub fn deafen(&mut self) {
+        let Some(off) = self.st.sound.deaf else { return self.say(tr("Microphone"), tr("There is no microphone")) };
+        self.st.sound.deaf = Some(!off);
+        let _ = self.to.audio.send(audio::Cmd::Deafen(!off));
+        self.flash(Flash::Switch(if off { crate::ui::g::MIC } else { crate::ui::g::NO_MIC }, tr("Microphone"), off), 1800);
+        self.dirty |= topic::SOUND;
+    }
     pub fn say(&mut self, title: &str, body: &str) {
         let n = notify::Note { id: 0, app: rancor_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None };
         self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
@@ -2882,6 +2935,10 @@ impl App {
             self.st.cfg.themes.worn.clear();
             self.sun();
         }
+        if was.search.rates != now.search.rates {
+            self.st.rates = None;
+            self.later(Tick::Rates, 0);
+        }
         if was.weather.town != now.weather.town {
             self.st.weather = None;
             self.st.towns.clear();
@@ -2978,6 +3035,8 @@ impl App {
         self.quit = true;
     }
     fn leave(&mut self) {
+        self.film = None;
+        self.float = None;
         self.screen_time();
         self.save();
         audio::stop_listening();
