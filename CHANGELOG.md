@@ -3,6 +3,16 @@
 What is under a version here becomes the text of its release. Everything up to 0.4.0 is the history of
 [Smooth](https://github.com/fursonek/smooth), from which Rancor was made.
 
+## Next
+
+### Better
+
+- **Settings have room to breathe.** The list of pages scrolls by itself, in two groups, with rows that are easy to hit.
+- **One set of sizes everywhere:** the same letters, margins, corners, key signs and marked rows in every panel, menu and in Files.
+- Menus have one line height, and no empty column where there are no signs. The Wi-Fi and Bluetooth panels are as long as their lists.
+- The island: its rooms line up with what is below them, and its corners follow those of the cards inside.
+- A weak Wi-Fi shows its missing arcs. Messages scroll through any number of people.
+
 ## 0.6.0
 
 ### New

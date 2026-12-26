@@ -1,5 +1,5 @@
 //! Start and search are one panel: typing turns the first into the second.
-use crate::search::ENTER;
+
 use crate::state::*;
 use crate::ui::*;
 use rancor_core::i18n::tr;
@@ -74,13 +74,13 @@ pub fn draw(ui: &mut Ui) {
     ui.out.body = Some((a, list));
 
     let me = foot.cut_left(260.0);
-    let pic = rect(me.x, me.cy() - 15.0, 30.0, 30.0);
+    let pic = rect(me.x + 6.0, me.cy() - 15.0, 30.0, 30.0);
     ui.p.fill(pic, 15.0, c.accent);
     let name = if st.user.is_empty() { &st.cfg.general.name } else { &st.user };
     let initial: String = name.chars().next().unwrap_or('S').to_uppercase().collect();
-    ui.center(&initial, pic, 13.5, 600, c.on_accent);
+    ui.center(&initial, pic, 13.0, 600, c.on_accent);
     ui.text(name, rect(pic.right() + 10.0, me.y, me.w - 40.0, me.h), 13.0, 600, c.text);
-    ui.spot(me.inset(-4.0, 1.0), tr("Account settings"), 16.0, Act::Url("ms-settings:yourinfo".into()));
+    ui.spot(me.inset(0.0, 1.0), tr("Account settings"), 16.0, Act::Url("ms-settings:yourinfo".into()));
     for (gl, l, act) in [
         // Behind a menu, so that no single click turns the computer off.
         (g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power))),
@@ -100,7 +100,7 @@ fn field(ui: &mut Ui, r: Rect) {
     let mut a = r.inset(10.0, 0.0);
     let mut end = a.cut_right(40.0);
     let q = end.center(40.0, 28.0);
-    cap(ui, &mut end, "esc");
+    ui.key(&mut end, "Esc");
     ui.spot(q, tr("Close"), 9.0, Act::Close);
     ui.p.icon(g::SEARCH, a.cut_left(32.0).center(32.0, 32.0), 18.0, ui.c.dim);
     a.cut_left(12.0);
@@ -146,7 +146,7 @@ pub fn body(ui: &mut Ui) {
                 r.cut_left(8.0);
                 ui.picture(&IconRef::File(path.clone()), r.cut_left(28.0).center(26.0, 26.0));
                 r.cut_left(10.0);
-                ui.text(name, r, 12.5, 400, c.text);
+                ui.text(name, r, 13.0, 400, c.text);
             }
         }
     }
@@ -161,19 +161,6 @@ pub fn body(ui: &mut Ui) {
     }
 }
 
-/// A key as it looks on the keyboard, at the right end of `r`.
-fn cap(ui: &mut Ui, r: &mut Rect, key: &str) {
-    let enter = key == ENTER;
-    let w = if enter { 26.0 } else { (ui.p.measure(key, 11.0, 600) + 13.0).max(22.0) };
-    let k = r.cut_right(w).center(w, 22.0);
-    ui.p.fill(k, 7.0, ui.c.track);
-    if enter {
-        ui.p.icon(g::ENTER, k, 11.0, ui.c.dim);
-    } else {
-        ui.center(key, k, 11.0, 600, ui.c.dim);
-    }
-    r.cut_right(4.0);
-}
 /// The picture of a result. A plain sign gets a tile, so that it carries as much weight as an app's icon.
 fn face(ui: &Ui, i: &IconRef, r: Rect) {
     if let IconRef::Glyph(gl) = i {
@@ -187,15 +174,7 @@ fn face(ui: &Ui, i: &IconRef, r: Rect) {
 fn results(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let mut foot = a.cut_bottom(22.0);
-    for (keys, what) in [(&["↑", "↓"][..], tr("Move")), (&[ENTER][..], tr("Choose"))] {
-        for key in keys {
-            let mut k = foot.cut_left(30.0);
-            cap(ui, &mut k, key);
-        }
-        foot.cut_left(4.0);
-        let w = ui.p.measure(what, 12.0, 400) + 18.0;
-        ui.text(what, foot.cut_left(w), 12.0, 400, c.faint);
-    }
+    ui.keys(&mut foot, &[(&["↑", "↓"], tr("Move")), (&[ENTER], tr("Choose"))]);
     a.cut_bottom(12.0);
     let mut side = a.cut_right(a.w * 0.41);
     a.cut_right(12.0);
@@ -220,14 +199,14 @@ fn results(ui: &mut Ui, mut a: Rect) {
         face(ui, &h.icon, r.cut_left(32.0).center(32.0, 32.0));
         r.cut_left(12.0);
         if on {
-            cap(ui, &mut r, ENTER);
+            ui.key(&mut r, ENTER);
             r.cut_right(4.0);
             let verb = crate::search::verb(h);
             let w = ui.p.measure(verb, 12.0, 400) + 2.0;
             ui.right(verb, r.cut_right(w), 12.0, 400, c.dim);
             r.cut_right(8.0);
         }
-        ui.text(&h.title, rect(r.x, r.y + 5.0, r.w, 20.0), 13.5, 600, c.text);
+        ui.text(&h.title, rect(r.x, r.y + 5.0, r.w, 20.0), 13.0, 600, c.text);
         ui.text(if h.sub.is_empty() { h.kind } else { &h.sub }, rect(r.x, r.y + 24.0, r.w, 17.0), 12.0, 400, c.dim);
     }
     let Some(h) = st.results.get(st.selected) else { return };
@@ -239,7 +218,7 @@ fn results(ui: &mut Ui, mut a: Rect) {
         i => face(ui, i, pic.center(60.0, 60.0)),
     }
     side.cut_top(10.0);
-    ui.center(&h.title, side.cut_top(24.0).inset(6.0, 0.0), 16.5, 600, c.text);
+    ui.center(&h.title, side.cut_top(24.0).inset(6.0, 0.0), 17.0, 600, c.text);
     ui.center(if h.sub.is_empty() { h.kind } else { &h.sub }, side.cut_top(20.0).inset(6.0, 0.0), 12.0, 400, c.dim);
     side.cut_top(12.0);
     let open = (g::WINDOW, crate::search::verb(h), Act::Result(st.selected));
@@ -256,7 +235,7 @@ fn results(ui: &mut Ui, mut a: Rect) {
         r.w += 6.0;
         let keys = if n == 0 { &[ENTER][..] } else { crate::search::keys(*gl, act) };
         for key in keys.iter().rev() {
-            cap(ui, &mut r, key);
+            ui.key(&mut r, key);
         }
         ui.text(l, r, 13.0, 500, if bad { c.bad } else { c.text });
     }

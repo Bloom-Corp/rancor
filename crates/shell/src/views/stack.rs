@@ -130,12 +130,12 @@ pub fn draw(ui: &mut Ui, key: &str, dir: &str) {
     }
     ui.icon_button(h.cut_right(30.0).center(28.0, 28.0), g::OPEN, tr("Open in Files"), Act::Url(dir.into())).tip = Some(tr("Open in Files").into());
     let title = if dir == root { name(st, key) } else { Path::new(dir).file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned()) };
-    ui.text(&title, h, 13.5, 600, c.text);
+    ui.text(&title, h, 13.0, 600, c.text);
     let list = items(st, dir);
     if list.is_empty() {
         let (glyph, say) = if st.shelves.contains_key(dir) { (g::FOLDER, tr("This folder is empty")) } else { (' ', "") };
         ui.p.icon(glyph, rect(a.x, a.cy() - 24.0, a.w, 24.0), 20.0, c.faint);
-        return ui.center(say, rect(a.x, a.cy() + 4.0, a.w, 18.0), 12.5, 400, c.dim);
+        return ui.center(say, rect(a.x, a.cy() + 4.0, a.w, 18.0), 13.0, 400, c.dim);
     }
     let grid = way(st, key, dir) == Spread::Grid;
     let view = if grid { rect(a.x + 12.0, a.y, a.w - 24.0, a.h - 14.0) } else { rect(a.x + 8.0, a.y, a.w - 16.0, a.h - 8.0) };
@@ -159,7 +159,7 @@ pub fn body(ui: &mut Ui, key: &str, dir: &str) {
         if grid {
             let q = rect(r.x, r.y + 9.0, r.w, 56.0);
             show(ui, i, q.center(56.0, 56.0));
-            let t = rancor_compose::TextStyle { wrap: true, ..Ui::style(11.5, 400, c.text, rancor_compose::Align::Center) };
+            let t = rancor_compose::TextStyle { wrap: true, ..Ui::style(12.0, 400, c.text, rancor_compose::Align::Center) };
             ui.p.text(i.shown(), rect(r.x + 5.0, r.y + 70.0, r.w - 10.0, 31.0), t);
         } else {
             let mut q = r.inset(9.0, 0.0);
@@ -204,7 +204,7 @@ fn fan(ui: &mut Ui, key: &str, dir: &str) {
         let label = item.map_or(rest.as_str(), |i| i.shown());
         let (x, lean) = bend(k);
         let (x, y) = (NAME + PICTURE / 2.0 + x * STEP, a.h - STEP * (k as f32 + 0.5));
-        let wide = ui.p.measure(label, 12.5, 500).min(NAME - 40.0).ceil() + 24.0;
+        let wide = ui.p.measure(label, 13.0, 500).min(NAME - 40.0).ceil() + 24.0;
         let flat = rect(x - PICTURE / 2.0 - APART - wide, y - STEP / 2.0, wide + APART + PICTURE, STEP);
         // The box around it once it is turned.
         let (sin, cos) = lean.sin_cos();
@@ -233,7 +233,7 @@ pub fn blade(p: &rancor_compose::Painter, (x, y): (f32, f32), wide: f32, pic: Op
     let (back, line, ink) = if dark { (rgb(0x37373a).alpha(0.84), Color::WHITE.alpha(0.1), rgb(0xf2f2f4)) } else { (rgb(0xf4f4f6).alpha(0.9), Color::WHITE.alpha(0.6), rgb(0x1b1b1d)) };
     p.fill(pill, 13.0, back);
     p.stroke(pill.inset(0.5, 0.5), 12.5, 1.0, line);
-    p.text(label, pill.inset(11.0, 0.0), Ui::style(12.5, 500, ink, rancor_compose::Align::Center));
+    p.text(label, pill.inset(11.0, 0.0), Ui::style(13.0, 500, ink, rancor_compose::Align::Center));
     if let Some(clear) = folder {
         return super::mac::folder(p, q, ' ', clear, &[], 0.0);
     }

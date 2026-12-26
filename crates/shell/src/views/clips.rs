@@ -21,7 +21,7 @@ const CELL: f32 = 138.0;
 pub const PAGE: usize = 6;
 
 pub fn size(ctx: Ctx) -> (f32, f32) {
-    (800.0f32.min(ctx.w - 24.0), (PAD + TOP + 12.0 + LIST + 12.0 + 20.0 + PAD).min(ctx.h - 24.0))
+    (800.0f32.min(ctx.w - 24.0), (PAD + TOP + 12.0 + LIST + 12.0 + 22.0 + PAD).min(ctx.h - 24.0))
 }
 fn grid(st: &State) -> bool {
     st.sort == Sort::Pictures
@@ -32,25 +32,18 @@ pub fn draw(ui: &mut Ui) {
     let mut a = ui.p.area().inset(PAD, PAD);
     let mut top = a.cut_top(TOP);
     let sorts: Vec<_> = Sort::ALL.iter().map(|s| (sort_name(*s).to_string(), *s == st.sort, Act::Sort(*s))).collect();
-    let w: f32 = sorts.iter().map(|s| ui.p.measure(&s.0, 12.5, 600) + 26.0).fold(0.0, f32::max) * sorts.len() as f32;
+    let w: f32 = sorts.iter().map(|s| ui.p.measure(&s.0, 13.0, 600) + 26.0).fold(0.0, f32::max) * sorts.len() as f32;
     ui.segments(top.cut_right(w.min(top.w * 0.55)), &sorts);
     top.cut_right(10.0);
     ui.field(top, Field::Clips, tr("Search what you copied"), Some(g::SEARCH), 15.0);
     a.cut_top(12.0);
 
-    let mut foot = a.cut_bottom(20.0);
+    let mut foot = a.cut_bottom(22.0);
     a.cut_bottom(12.0);
     let n = plural(st.clips.len() as u64, "item", "items", ["rzecz", "rzeczy", "rzeczy"]);
-    let w = ui.p.measure(&n, 11.5, 400) + 4.0;
-    ui.right(&n, foot.cut_right(w), 11.5, 400, c.faint);
-    for (key, what) in [("Enter", tr("Paste")), ("Ctrl + Enter", tr("Only copy")), ("Ctrl + P", tr("Keep")), ("Del", tr("Delete")), ("Esc", tr("Close"))] {
-        let k = foot.cut_left(ui.p.measure(key, 11.0, 600) + 12.0);
-        ui.p.fill(k, 6.0, c.track);
-        ui.center(key, k, 11.0, 600, c.dim);
-        foot.cut_left(7.0);
-        let w = ui.p.measure(what, 11.5, 400) + 18.0;
-        ui.text(what, foot.cut_left(w), 11.5, 400, c.faint);
-    }
+    let w = ui.p.measure(&n, 12.0, 400) + 4.0;
+    ui.right(&n, foot.cut_right(w), 12.0, 400, c.faint);
+    ui.keys(&mut foot, &[(&[ENTER], tr("Paste")), (&["Ctrl", ENTER], tr("Only copy")), (&["Ctrl", "P"], tr("Keep")), (&["Del"], tr("Delete")), (&["Esc"], tr("Close"))]);
 
     if st.clips.is_empty() {
         if !st.draft(Field::Clips).trim().is_empty() {
@@ -117,7 +110,10 @@ pub fn body(ui: &mut Ui) {
 /// Makes a place in the list behave: choose, paste, menu, drag.
 fn choice(ui: &mut Ui, i: &StashItem, q: Rect, radius: f32, n: usize) {
     let on = n == ui.st.selected;
-    if on {
+    if on && !grid(ui.st) {
+        ui.out.choice = Some((q, radius));
+    } else if on {
+        // A picture would hide what lies under it.
         ui.out.ring = Some((q, radius));
     }
     let label = format!("{}, {}", title(i), ago(ui.st, i.at));
@@ -142,7 +138,7 @@ fn row(ui: &mut Ui, i: &StashItem, r: Rect, n: usize) {
     }
     ui.text(&title(i), rect(r.x, r.y + 8.0, r.w, 20.0), 13.0, if matches!(i.kind, StashKind::Text(_)) { 400 } else { 600 }, c.text);
     let sub = [ago(st, i.at), about(i)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
-    ui.text(&sub, rect(r.x, r.y + 28.0, r.w, 17.0), 11.5, 400, c.dim);
+    ui.text(&sub, rect(r.x, r.y + 28.0, r.w, 17.0), 12.0, 400, c.dim);
 }
 fn cell(ui: &mut Ui, i: &StashItem, r: Rect, n: usize) {
     let (st, c) = (ui.st, ui.c);
@@ -163,7 +159,7 @@ fn cell(ui: &mut Ui, i: &StashItem, r: Rect, n: usize) {
     let w = ui.p.measure(&when, 11.0, 400) + 3.0;
     let mut line = line.inset(4.0, 0.0);
     ui.right(&when, line.cut_right(w), 11.0, 400, c.faint);
-    ui.text(&title(i), line, 11.5, 400, c.dim);
+    ui.text(&title(i), line, 12.0, 400, c.dim);
 }
 
 fn base(path: &str) -> &str {
@@ -261,7 +257,7 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
         facts.push(bytes(p.bytes));
     }
     facts.retain(|f| !f.is_empty());
-    ui.center(&facts.join(" · "), a.cut_bottom(18.0), 11.5, 400, c.dim);
+    ui.center(&facts.join(" · "), a.cut_bottom(18.0), 12.0, 400, c.dim);
     if !matches!(i.kind, StashKind::Text(_)) {
         ui.center(&title(i), a.cut_bottom(22.0), 14.0, 600, c.text);
     }
@@ -285,7 +281,7 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
             }
             None if i.link().is_some() => {
                 let (t, w) = (t.trim(), a.w - 24.0);
-                let h = ui.p.height(t, 12.5, 400, w).min(120.0);
+                let h = ui.p.height(t, 13.0, 400, w).min(120.0);
                 let mut a = a.center(w, 72.0 + 16.0 + 24.0 + 4.0 + h);
                 tile(ui, i, a.cut_top(72.0).center(72.0, 72.0), 20.0);
                 a.cut_top(16.0);
@@ -293,7 +289,7 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
                 ui.center(site.split(['/', '?', '#']).next().unwrap_or(&site), a.cut_top(24.0), 17.0, 600, c.text);
                 a.cut_top(4.0);
                 ui.p.clip(a);
-                ui.p.text(t, a, TextStyle { size: 12.5, weight: 400, align: Align::Center, color: c.accent, wrap: true });
+                ui.p.text(t, a, TextStyle { size: 13.0, weight: 400, align: Align::Center, color: c.accent, wrap: true });
                 ui.p.unclip();
             }
             // A few words get the whole place.
@@ -318,7 +314,7 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
                 let mut r = a.cut_top(30.0);
                 ui.picture(&IconRef::File(f.clone()), r.cut_left(24.0).center(22.0, 22.0));
                 r.cut_left(9.0);
-                ui.text(base(f), r, 12.5, 400, c.text);
+                ui.text(base(f), r, 13.0, 400, c.text);
             }
         }
         _ => tile(ui, i, a.center(96.0, 96.0), 22.0),
@@ -377,5 +373,5 @@ pub fn shot(ui: &mut Ui) {
     foot.cut_left(8.0);
     foot.cut_right(4.0);
     ui.text(tr("Drag it anywhere"), rect(foot.x, foot.y + 3.0, foot.w, 19.0), 13.0, 600, c.text);
-    ui.text(&about(i), rect(foot.x, foot.y + 21.0, foot.w, 16.0), 11.5, 400, c.dim);
+    ui.text(&about(i), rect(foot.x, foot.y + 21.0, foot.w, 16.0), 12.0, 400, c.dim);
 }

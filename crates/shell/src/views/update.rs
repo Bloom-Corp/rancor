@@ -19,7 +19,7 @@ fn places<'a>(sh: &Shared, r: &'a Release, w: f32) -> (Vec<(&'a Note, Rect)>, f3
     let mut y = 0.0;
     let list = r.notes.iter().enumerate().map(|(i, n)| {
         let (text, x, size, weight, gap) = match n {
-            Note::Head(t) => (t, 0.0, 12.5, 600, if i > 0 { 12.0 } else { 0.0 }),
+            Note::Head(t) => (t, 0.0, 13.0, 600, if i > 0 { 12.0 } else { 0.0 }),
             Note::Item(t) => (t, 16.0, 13.0, 400, 7.0),
             Note::Text(t) => (t, 0.0, 13.0, 400, 7.0),
         };
@@ -34,7 +34,7 @@ fn places<'a>(sh: &Shared, r: &'a Release, w: f32) -> (Vec<(&'a Note, Rect)>, f3
 /// Room for what went wrong, if something did.
 fn trouble(st: &State, sh: &Shared) -> f32 {
     match &st.update.stage {
-        Stage::Failed(e) => 16.0 + sh.measure(e, 12.5, 400, Some(W - 2.0 * PAD)).1.ceil().min(68.0),
+        Stage::Failed(e) => 16.0 + sh.measure(e, 13.0, 400, Some(W - 2.0 * PAD)).1.ceil().min(68.0),
         _ => 0.0,
     }
 }
@@ -64,7 +64,7 @@ pub fn draw(ui: &mut Ui) {
         (Stage::Looking, _) => tr("Looking for a new version…").into(),
         _ => tr("This is the newest version").into(),
     };
-    ui.text(&sub, rect(head.x, head.y + 26.0, head.w, 18.0), 12.5, 400, c.dim);
+    ui.text(&sub, rect(head.x, head.y + 26.0, head.w, 18.0), 13.0, 400, c.dim);
 
     let mut foot = a.cut_bottom(FOOT);
     a.cut_bottom(18.0);
@@ -124,7 +124,7 @@ pub fn body(ui: &mut Ui) {
     let w = ui.p.area().w;
     for (n, at) in places(ui.p.shared(), r, w).0 {
         match n {
-            Note::Head(t) => ui.text(t, at, 12.5, 600, c.dim),
+            Note::Head(t) => ui.text(t, at, 13.0, 600, c.dim),
             Note::Text(t) => drop(ui.para(t, at, 13.0, c.text)),
             Note::Item(t) => {
                 ui.p.circle(5.0, at.y + 9.0, 2.2, c.accent);

@@ -59,7 +59,7 @@ fn more(st: &State, id: &str) -> Vec<(char, &'static str, Act)> {
     v
 }
 /// How the Enter key is written.
-pub const ENTER: &str = "↵";
+pub use crate::ui::ENTER;
 /// The keys that do one of the actions of a result.
 pub fn keys(glyph: char, act: &Act) -> &'static [&'static str] {
     match act {

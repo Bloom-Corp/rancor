@@ -279,7 +279,7 @@ impl<A: Clone> Menu<A> {
                         }
                     }
                     Entry::Line => p.fill(rect(row.x + 8.0, row.cy() - 0.5, row.w - 16.0, 1.0), 0.0, c.line),
-                    Entry::Head(t) => p.text(t, rect(row.x + 9.0, row.y, row.w - 18.0, row.h), style(11.5, 600, c.dim, Align::Left)),
+                    Entry::Head(t) => p.text(t, rect(row.x + 9.0, row.y, row.w - 18.0, row.h), style(12.0, 600, c.dim, Align::Left)),
                     Entry::Do { glyph, label, keys, ticked, .. } => {
                         match glyph {
                             Some(gl) => p.icon(*gl, sign, 14.0, c.text),

@@ -683,9 +683,32 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         for (_, r) in &out.thumbs {
             p.fill_gradient(*r, 9.0, &[(0.0, rgb(0x2b3350)), (1.0, rgb(0x10131f))], false);
         }
+        if let Some((r, h)) = out.rail {
+            p.clip(r);
+            p.inner(rect(r.x, r.y, r.w, h), |p| {
+                p.clip(Rect::default());
+                let mut ui = Ui::of(p, st, ctx, w);
+                views::rail(&mut ui, w);
+                let choice = ui.out.choice;
+                p.unclip();
+                if let Some((r, q)) = choice {
+                    p.fill(r, q, st.pal.raised);
+                }
+                views::rail(&mut Ui::of(p, st, ctx, w), w);
+            });
+            p.unclip();
+        }
         if let Some((r, h)) = out.body {
             p.clip(r);
             p.inner(rect(r.x, r.y, r.w, h), |p| {
+                p.clip(Rect::default());
+                let mut ui = Ui::of(p, st, ctx, w);
+                views::body(&mut ui, w);
+                let choice = ui.out.choice;
+                p.unclip();
+                if let Some((r, q)) = choice {
+                    p.fill(r, q, st.pal.raised);
+                }
                 let mut ui = Ui::of(p, st, ctx, w);
                 views::body(&mut ui, w);
                 let o = ui.out;

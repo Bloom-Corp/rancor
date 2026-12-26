@@ -15,8 +15,8 @@ use rancor_core::{rect, Rect};
 use rancor_platform::notify::Note;
 use std::rc::Rc;
 
-const W: f32 = 388.0;
-const PAD: f32 = 14.0;
+const W: f32 = 392.0;
+const PAD: f32 = 16.0;
 const HEAD: f32 = 42.0;
 const GAP: f32 = 10.0;
 /// A small widget is as high as it is wide.
@@ -199,7 +199,7 @@ pub fn draw(ui: &mut Ui) {
         let b = head.cut_right(36.0);
         ui.icon_button(rect(b.x, b.y, 32.0, 32.0), g::DELETE, tr("Clear everything"), Act::NotesClear).tip = Some(tr("Clear all notifications").into());
     }
-    ui.text(&capital(&long_date(st.today())), rect(head.x + 4.0, head.y, head.w - 8.0, 32.0), 16.0, 600, c.text);
+    ui.text(&capital(&long_date(st.today())), rect(head.x + 8.0, head.y, head.w - 12.0, 32.0), 17.0, 600, c.text);
     let total = plan(st, ui.p.shared()).1;
     ui.out.body = Some((a, total));
 }
@@ -209,20 +209,20 @@ pub fn body(ui: &mut Ui) {
     let (blocks, _) = plan(st, ui.p.shared());
     for (r, b) in blocks {
         match b {
-            Block::Quiet => ui.center(tr("No notifications"), r, 12.5, 400, ui.c.faint),
+            Block::Quiet => ui.center(tr("No notifications"), r, 13.0, 400, ui.c.faint),
             Block::Denied => {
                 ui.card(r);
                 let mut a = r.inset(14.0, 0.0);
                 ui.button(a.cut_right(120.0).center(120.0, 30.0), None, tr("Open settings"), Kind::Normal, Act::Url("ms-settings:privacy-notifications".into()));
                 a.cut_right(10.0);
-                ui.para(tr("Windows is not sharing notifications"), rect(a.x, r.y + 13.0, a.w, 36.0), 12.5, ui.c.text);
+                ui.para(tr("Windows is not sharing notifications"), rect(a.x, r.y + 13.0, a.w, 36.0), 13.0, ui.c.text);
             }
             Block::Name(i) => {
                 let mut a = r.inset(4.0, 0.0);
                 let who = sender(&st.notes[i]).to_string();
                 ui.icon_button(a.cut_right(28.0).center(26.0, 26.0), g::CLOSE, tr("Clear these"), Act::NotesOf(who.clone()));
                 ui.button(a.cut_right(92.0).center(88.0, 24.0), None, tr("Show less"), Kind::Quiet, Act::Spread(who));
-                ui.text(&st.notes[i].app, a, 13.5, 600, ui.c.text);
+                ui.text(&st.notes[i].app, a, 13.0, 600, ui.c.text);
             }
             Block::One(i) => note(ui, r, i, 1),
             Block::Pile(i, n) => note(ui, r, i, n),
@@ -245,7 +245,7 @@ pub fn body(ui: &mut Ui) {
                 let plus = a.cut_right(20.0).center(20.0, 20.0);
                 ui.p.circle(plus.cx(), plus.cy(), 10.0, c.good);
                 ui.p.icon(g::ADD, plus, 10.0, Color::WHITE);
-                ui.text(name, a, 12.5, 400, c.text);
+                ui.text(name, a, 13.0, 400, c.text);
                 ui.spot(r, &format!("{}: {name}", tr("Add")), 14.0, Act::Set(Rc::new(move |c| c.centre.widgets.push(p))));
             }
             Block::Edit => {
@@ -280,8 +280,8 @@ fn note(ui: &mut Ui, r: Rect, i: usize, count: usize) {
     ui.icon_button(rect(card.right() - 32.0, card.y + 5.0, 26.0, 26.0), g::CLOSE, tr("Dismiss"), gone);
     let top = rect(a.x, card.y + 9.0, card.right() - 36.0 - a.x, 18.0);
     let time = home::ago(st, n.at);
-    let w = ui.p.measure(&time, 11.5, 400) + 8.0;
-    ui.right(&time, top, 11.5, 400, c.faint);
+    let w = ui.p.measure(&time, 12.0, 400) + 8.0;
+    ui.right(&time, top, 12.0, 400, c.faint);
     ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(top.x, top.y, top.w - w, top.h), 13.0, 600, c.text);
     if !n.body.is_empty() {
         let two = card.h > 60.0;
@@ -380,13 +380,13 @@ fn weather(ui: &mut Ui, r: Rect) {
     if let Some((_, lo, hi, _)) = w.days.first() {
         ui.right(&format!("↑ {}  ↓ {}", degrees(st, *hi), degrees(st, *lo)), right.cut_top(16.0), 12.0, 400, c.dim);
     }
-    ui.text(town, top.cut_top(18.0), 13.5, 600, c.text);
+    ui.text(town, top.cut_top(18.0), 13.0, 600, c.text);
     ui.text(&degrees(st, w.temp), top, 32.0, 400, c.text);
     a.cut_top(10.0);
     for (r, (h, t, s, _)) in a.columns(6, 0.0).into_iter().zip(&w.hours) {
-        ui.center(&st.clock(*h as i64 * 60), rect(r.x - 4.0, r.y, r.w + 8.0, 15.0), 10.5, 400, c.dim);
+        ui.center(&st.clock(*h as i64 * 60), rect(r.x - 4.0, r.y, r.w + 8.0, 15.0), 11.0, 400, c.dim);
         ui.p.text(sky_glyph(*s, (6..21).contains(h)), rect(r.x, r.y + 18.0, r.w, 22.0), Ui::style(16.0, 400, c.text, Align::Center));
-        ui.center(&degrees(st, *t), rect(r.x, r.y + 43.0, r.w, 17.0), 12.5, 600, c.text);
+        ui.center(&degrees(st, *t), rect(r.x, r.y + 43.0, r.w, 17.0), 13.0, 600, c.text);
     }
 }
 
@@ -428,7 +428,7 @@ fn batteries(ui: &mut Ui, r: Rect) {
             ui.p.icon(if *plugged { g::BOLT } else { *glyph }, o.center(20.0, 20.0), 15.0, c.text);
             q.cut_left(9.0);
             ui.text(&format!("{v}%"), rect(q.x, q.cy() - 19.0, q.w, 20.0), 15.0, 600, c.text);
-            ui.text(label, rect(q.x, q.cy() + 1.0, q.w, 16.0), 11.5, 400, c.dim);
+            ui.text(label, rect(q.x, q.cy() + 1.0, q.w, 16.0), 12.0, 400, c.dim);
         }
         return;
     }
@@ -437,7 +437,7 @@ fn batteries(ui: &mut Ui, r: Rect) {
         let q = rect(a.x + (i % 2) as f32 * w, a.y + (i / 2) as f32 * h, w, h);
         ui.p.ring(q.cx(), q.y + 24.0, 21.0, 4.5, *v as f32 / 100.0, ink(*v, *plugged), c.track);
         ui.p.icon(if *plugged { g::BOLT } else { *glyph }, rect(q.cx() - 10.0, q.y + 14.0, 20.0, 20.0), 15.0, c.text);
-        ui.center(&format!("{v}%"), rect(q.x, q.y + 50.0, q.w, 15.0), 11.5, 600, c.text);
+        ui.center(&format!("{v}%"), rect(q.x, q.y + 50.0, q.w, 15.0), 12.0, 600, c.text);
         let s = ui.spot(q, &format!("{label}: {v}%"), 14.0, Act::Open(What::Settings(Page::Power)));
         s.tip = Some(label.clone());
     }
@@ -452,7 +452,7 @@ fn world(ui: &mut Ui, r: Rect) {
     let Some(there) = rancor_platform::zone::local(zone, utc(st)) else {
         let mut a = r.inset(13.0, 12.0);
         name(ui, &mut a, Piece::World);
-        return ui.center(tr("Choose a city"), a, 12.5, 400, c.dim);
+        return ui.center(tr("Choose a city"), a, 13.0, 400, c.dim);
     };
     let m = minutes(there);
     let day = (6 * 60..20 * 60).contains(&m);
@@ -478,7 +478,7 @@ fn world(ui: &mut Ui, r: Rect) {
     let off = (there - rancor_platform::util::local_now()) as f32 / 3600.0;
     let off = (off * 4.0).round() / 4.0;
     let words = format!("{}, {}{} h", st.clock(m), if off < 0.0 { "−" } else { "+" }, off.abs());
-    ui.center(&words, rect(r.x + 8.0, r.bottom() - 25.0, r.w - 16.0, 15.0), 11.5, 400, c.dim);
+    ui.center(&words, rect(r.x + 8.0, r.bottom() - 25.0, r.w - 16.0, 15.0), 12.0, 400, c.dim);
 }
 
 fn screen(ui: &mut Ui, r: Rect) {
@@ -520,7 +520,7 @@ fn copied(ui: &mut Ui, r: Rect) {
         ui.spot(row.inset(-5.0, 1.0), &format!("{}: {}", tr("Copy"), super::clips::title(i)), 10.0, Act::StashCopy(i.id));
         super::clips::tile(ui, i, q.cut_left(28.0).center(28.0, 28.0), 8.0);
         q.cut_left(8.0);
-        ui.text(&super::clips::title(i), q, 12.5, 400, c.text);
+        ui.text(&super::clips::title(i), q, 13.0, 400, c.text);
     }
 }
 
@@ -531,7 +531,7 @@ fn todo(ui: &mut Ui, r: Rect) {
     let left = st.todos.iter().filter(|t| !t.done).count();
     let mut h = rect(a.x, a.y, a.w, 18.0);
     name(ui, &mut h, Piece::Todo);
-    ui.right(&left.to_string(), rect(a.x, a.y, a.w, 18.0), 12.5, 600, c.dim);
+    ui.right(&left.to_string(), rect(a.x, a.y, a.w, 18.0), 13.0, 600, c.dim);
     a.cut_top(24.0);
     // What is still to be done comes first.
     let mut all: Vec<_> = st.todos.iter().enumerate().collect();

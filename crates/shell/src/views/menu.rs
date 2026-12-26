@@ -20,16 +20,10 @@ struct Item {
     /// The keys that do the same.
     keys: String,
 }
-/// How high a line is; the menus of the other style are as tight as those of a Mac.
-fn row(st: &State) -> f32 {
-    if st.mac() {
-        28.0
-    } else {
-        34.0
-    }
-}
-const HIGH: f32 = 24.0;
-const GAP: f32 = 9.0;
+/// How high a line is, the name of a group, and a line between two of them.
+const ROW: f32 = 30.0;
+const HIGH: f32 = 26.0;
+const GAP: f32 = 11.0;
 /// Marks a line that only says something.
 const QUESTION: char = ' ';
 /// Marks the name of a group of lines.
@@ -453,8 +447,8 @@ fn sign(label: &str) -> char {
 }
 
 /// How far down the middle of a line is, in a menu of nothing but lines.
-pub fn middle_of(st: &State, line: usize) -> f32 {
-    7.0 + (line as f32 + 0.5) * row(st)
+pub fn middle_of(line: usize) -> f32 {
+    7.0 + (line as f32 + 0.5) * ROW
 }
 fn keys(sh: &Shared, k: &str) -> f32 {
     if k.is_empty() {
@@ -467,26 +461,33 @@ pub fn size(st: &State, sh: &Shared, m: &Menu) -> (f32, f32) {
     let v = items(st, m);
     let w = v.iter().flatten().map(|i| sh.measure(&i.label, 13.0, if i.glyph == QUESTION { 600 } else { 400 }, None).0 + keys(sh, &i.keys) - if i.glyph == QUESTION { 28.0 } else { 0.0 });
     let w = w.fold(120.0, f32::max).min(320.0);
-    (w.ceil() + 68.0, v.iter().map(|i| i.as_ref().map_or(GAP, |i| if i.glyph == HEAD { HIGH } else { row(st) })).sum::<f32>() + 14.0)
+    (w.ceil() + if plain(&v) { 40.0 } else { 66.0 }, v.iter().map(|i| i.as_ref().map_or(GAP, |i| if i.glyph == HEAD { HIGH } else { ROW })).sum::<f32>() + 14.0)
+}
+
+/// Without a sign on any of the lines there is no need to keep room for one.
+fn plain(v: &[Option<Item>]) -> bool {
+    v.iter().flatten().all(|i| matches!(i.glyph, BLANK | QUESTION | HEAD))
 }
 
 pub fn draw(ui: &mut Ui, m: &Menu) {
     let c = ui.c;
     let mut a = ui.p.area().inset(7.0, 7.0);
-    for i in items(ui.st, m) {
+    let all = items(ui.st, m);
+    let plain = plain(&all);
+    for i in all {
         let Some(i) = i else {
             let r = a.cut_top(GAP);
-            ui.p.fill(rect(r.x + 8.0, r.cy() - 0.5, r.w - 16.0, 1.0), 0.0, c.line);
+            ui.p.fill(rect(r.x + 12.0, r.cy() - 0.5, r.w - 24.0, 1.0), 0.0, c.line);
             continue;
         };
         if i.glyph == HEAD {
             let r = a.cut_top(HIGH);
-            ui.text(&i.label, rect(r.x + 11.0, r.y + 3.0, r.w - 22.0, r.h - 3.0), 11.5, 600, c.faint);
+            ui.text(&i.label, rect(r.x + 12.0, r.y + 4.0, r.w - 24.0, r.h - 4.0), 12.0, 600, c.faint);
             continue;
         }
-        let r = a.cut_top(row(ui.st));
+        let r = a.cut_top(ROW);
         if i.glyph == QUESTION {
-            ui.text(&i.label, r.inset(11.0, 0.0), 13.0, 600, c.text);
+            ui.text(&i.label, r.inset(12.0, 0.0), 13.0, 600, c.text);
             continue;
         }
         let deeper = matches!(i.act, Act::Sub(_));
@@ -494,15 +495,15 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
         let off = matches!((m, &i.act), (Menu::Real(..) | Menu::Further(..), Act::None));
         let lit = matches!((&i.act, &ui.st.lit.1), (Act::Sub(a), Some(b)) if a == b);
         if lit {
-            ui.p.fill(r, 11.0, c.glow);
+            ui.p.fill(r, 13.0, c.glow);
         }
         if !off {
-            let s = ui.spot(r, &i.label, 11.0, i.act);
+            let s = ui.spot(r, &i.label, 13.0, i.act);
             if lit {
                 s.glow = None;
             }
         }
-        let mut q = r.inset(11.0, 0.0);
+        let mut q = r.inset(12.0, 0.0);
         let col = if off {
             c.faint
         } else if i.bad {
@@ -510,11 +511,13 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
         } else {
             c.text
         };
-        let sign = q.cut_left(16.0);
-        if i.glyph != BLANK {
-            ui.p.icon(i.glyph, sign, 14.0, if i.bad { c.bad } else { c.dim });
+        if !plain {
+            let sign = q.cut_left(16.0);
+            if i.glyph != BLANK {
+                ui.p.icon(i.glyph, sign, 14.0, if i.bad { c.bad } else { c.dim });
+            }
+            q.cut_left(10.0);
         }
-        q.cut_left(12.0);
         if deeper {
             ui.p.icon(g::RIGHT, q.cut_right(10.0), 10.0, c.faint);
         }

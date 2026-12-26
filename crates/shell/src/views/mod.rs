@@ -197,7 +197,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Stack(k, d) => stack::size(st, ctx, k, d),
         What::Menu(m) => menu::size(st, sh, m),
         What::Label(t) => (sh.measure(t, 13.0, 400, None).0.min(420.0).ceil() + 26.0, 30.0),
-        What::Tip(t) => (sh.measure(t, 12.5, 400, None).0.min(420.0).ceil() + 22.0 + if swatch(t).is_some() { 22.0 } else { 0.0 }, 30.0),
+        What::Tip(t) => (sh.measure(t, 13.0, 400, None).0.min(420.0).ceil() + 22.0 + if swatch(t).is_some() { 22.0 } else { 0.0 }, 30.0),
         What::Settings(_) => (settings::W.min(ctx.w - 24.0), settings::H.min(ctx.h - 90.0)),
         What::Welcome(n) => welcome::size(ctx, *n),
     }
@@ -281,10 +281,19 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 a.cut_left(9.0);
                 ui.p.fill(a.cut_left(16.0).center(16.0, 16.0), 5.0, c);
             }
-            ui.center(t, a.inset(6.0, 0.0), 12.5, 400, ui.c.text)
+            ui.center(t, a.inset(6.0, 0.0), 13.0, 400, ui.c.text)
         }
         What::Settings(p) => settings::draw(ui, *p),
         What::Welcome(n) => welcome::draw(ui, *n),
+    }
+}
+
+/// The list at the side, if `draw` declared one.
+pub fn rail(ui: &mut Ui, w: &What) {
+    match w {
+        What::Settings(p) => settings::rail(ui, *p),
+        What::Messages => messages::rail(ui),
+        _ => {}
     }
 }
 

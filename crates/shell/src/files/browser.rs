@@ -44,7 +44,7 @@ const FOOT: f32 = 30.0;
 const TABS: f32 = 34.0;
 const ROW: f32 = 28.0;
 const ICONS: [f32; 5] = [40.0, 56.0, 76.0, 104.0, 144.0];
-const TEXT: f32 = 12.5;
+const TEXT: f32 = 13.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Place {
@@ -2328,7 +2328,7 @@ impl Browser {
             p.stroke(card.inset(-0.5, -0.5), q + 0.5, 1.0, Color::BLACK.alpha(if c.dark { 0.28 } else { 0.07 }));
             p.stroke_gradient(card.inset(0.5, 0.5), q - 0.5, 1.0, &[(0.0, w(0.24)), (0.3, w(0.08)), (0.7, w(0.05)), (1.0, w(0.12))], true);
             for (r, t) in heads.into_iter().filter(|h| h.0.bottom() < card.bottom() - 4.0) {
-                p.text(t, r.inset(9.0, 0.0), style(11.5, 600, c.faint, Align::Left));
+                p.text(t, r.inset(9.0, 0.0), style(12.0, 600, c.faint, Align::Left));
             }
             for s in &rows {
                 if s.r.bottom() > card.bottom() - 4.0 {
@@ -2441,7 +2441,7 @@ impl Browser {
                     let right = by == By::Size;
                     p.text(name, rect(r.x, r.y, r.w - if right { 0.0 } else { 16.0 }, r.h), style(11.5, if on { 600 } else { 400 }, ink, if right { Align::Right } else { Align::Left }));
                     if on {
-                        let w = p.measure(name, 11.5, 600);
+                        let w = p.measure(name, 12.0, 600);
                         let x = if right { r.right() - w - 9.0 } else { r.x + w + 9.0 };
                         let (a, b) = if order.down { (-1.6, 1.6) } else { (1.6, -1.6) };
                         p.line((x - 3.4, r.cy() + a), (x, r.cy() + b), 1.3, ink);
@@ -2476,11 +2476,11 @@ impl Browser {
         let path = self.dir().map(crumbs).unwrap_or_default();
         self.foot.paint(&self.s, r, |p, s| {
             p.fill(rect(r.x, r.y, r.w, 1.0), 0.0, c.line);
-            let w = p.measure(&say, 11.5, 400) + 4.0;
-            p.text(&say, rect(r.right() - 16.0 - w, r.y, w, r.h), style(11.5, 400, c.dim, Align::Right));
+            let w = p.measure(&say, 12.0, 400) + 4.0;
+            p.text(&say, rect(r.right() - 16.0 - w, r.y, w, r.h), style(12.0, 400, c.dim, Align::Right));
             // The end of the path is what matters when there is little room.
             let room = r.w - w - 48.0;
-            let widths: Vec<f32> = path.iter().map(|c| p.measure(&c.0, 11.5, 400).min(180.0) + 12.0).collect();
+            let widths: Vec<f32> = path.iter().map(|c| p.measure(&c.0, 12.0, 400).min(180.0) + 12.0).collect();
             let mut first = 0;
             while first + 1 < path.len() && widths[first..].iter().sum::<f32>() + (path.len() - first) as f32 * 12.0 > room {
                 first += 1;
@@ -2489,7 +2489,7 @@ impl Browser {
             for (i, ((name, to), w)) in path.iter().zip(&widths).enumerate().skip(first) {
                 let q = rect(x, r.y + 5.0, w.min(r.right() - x), r.h - 10.0);
                 let last = i + 1 == path.len();
-                p.text(name, q.inset(6.0, 0.0), style(11.5, 400, if last { c.text } else { c.dim }, Align::Left));
+                p.text(name, q.inset(6.0, 0.0), style(12.0, 400, if last { c.text } else { c.dim }, Align::Left));
                 if !last {
                     spot(s, q, 6.0, Do::Go(Place::Dir(to.clone())));
                     p.icon(g::RIGHT, rect(q.right(), r.y, 12.0, r.h), 7.0, c.faint);
@@ -2588,7 +2588,7 @@ impl Browser {
                         if let Some(from) = it.from.as_ref().and_then(|f| crumbs(f).pop()) {
                             let w = p.measure(it.shown(), 13.0, 400) + 10.0;
                             if a.w - w > 40.0 {
-                                p.text(&from.0, rect(a.x + w, a.y, a.w - w, a.h), style(11.5, 400, dim, Align::Left));
+                                p.text(&from.0, rect(a.x + w, a.y, a.w - w, a.h), style(12.0, 400, dim, Align::Left));
                             }
                         }
                     }

@@ -668,7 +668,7 @@ impl Overlay {
                 What::Welcome(n) => views::welcome::place(cx.ctx, *n, s),
                 w if in_the_middle(w) => layout::middle(cx.ctx, s),
                 What::Menu(_) if beside(p) => layout::beside(cx.ctx, p.from, s),
-                What::Menu(Menu::Choices) => layout::over(cx.ctx, p.from, s, views::menu::middle_of(st, st.choices.iter().position(|c| c.1).unwrap_or(0))),
+                What::Menu(Menu::Choices) => layout::over(cx.ctx, p.from, s, views::menu::middle_of(st.choices.iter().position(|c| c.1).unwrap_or(0))),
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 What::Centre => layout::corner(cx.ctx, s),
                 What::Home | What::Quick(_) if st.mac() => layout::corner(cx.ctx, s),

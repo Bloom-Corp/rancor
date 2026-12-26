@@ -86,8 +86,9 @@ pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let h = &st.cfg.home;
     let mut a = ui.p.area().inset(PAD, PAD);
-    let mut head = a.cut_top(HEAD).inset(4.0, 0.0);
-    let set = head.cut_right(30.0);
+    let mut head = a.cut_top(HEAD).inset(8.0, 0.0);
+    // Its sign ends where the text begins on the other side.
+    let set = head.cut_right(24.0);
     ui.icon_button(rect(set.x, set.y + 2.0, 32.0, 32.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
     head.cut_right(6.0);
     if let Some(r) = st.update.newer() {
@@ -107,7 +108,7 @@ pub fn draw(ui: &mut Ui) {
     if let Some(e) = st.agenda(st.today()).iter().find(|e| e.0 > st.now) {
         line = format!("{line} · {} {}", e.2, st.clock(minutes(e.0)));
     }
-    ui.text(&line, rect(head.x, head.y + 25.0, head.w, 18.0), 12.5, 400, c.dim);
+    ui.text(&line, rect(head.x, head.y + 25.0, head.w, 18.0), 13.0, 400, c.dim);
 
     if h.media && st.track.is_some() {
         a.cut_top(GAP);
@@ -160,7 +161,7 @@ fn tile(ui: &mut Ui, r: Rect, t: Tab) {
     ui.spot(r, &format!("{label}, {count}. {line}"), 18.0, Act::Tab(t));
     let a = r.inset(14.0, 10.0);
     let mut top = rect(a.x, a.y, a.w, 17.0);
-    ui.p.icon(glyph, top.cut_left(14.0), 12.5, c.dim);
+    ui.p.icon(glyph, top.cut_left(14.0), 13.0, c.dim);
     top.cut_left(7.0);
     ui.p.icon(g::RIGHT, top.cut_right(10.0), 8.5, c.faint);
     if count > 0 {
@@ -168,7 +169,7 @@ fn tile(ui: &mut Ui, r: Rect, t: Tab) {
         ui.right(&count.to_string(), top.cut_right(34.0), 12.0, 600, c.dim);
     }
     ui.text(label, top, 12.0, 400, c.dim);
-    ui.text(line, rect(a.x, a.y + 20.0, a.w, 20.0), 13.5, 600, if latest.is_some() { c.text } else { c.faint });
+    ui.text(line, rect(a.x, a.y + 20.0, a.w, 20.0), 13.0, 600, if latest.is_some() { c.text } else { c.faint });
 }
 
 /// One of the lists, in the place of the cards and the calendar.
@@ -247,8 +248,8 @@ pub fn media(ui: &mut Ui, r: Rect) {
         ui.icon_button(top.cut_right(32.0).center(28.0, 28.0), g::CAST, tr("Another player"), Act::Media(Cmd::Other));
     }
     top.cut_right(6.0);
-    ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
-    ui.text(if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist }, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
+    ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.0, 600, c.text);
+    ui.text(if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist }, rect(top.x, top.y + 20.0, top.w, 18.0), 13.0, 400, c.dim);
     if t.duration <= 0.0 {
         return;
     }
@@ -284,12 +285,12 @@ pub fn timer(ui: &mut Ui, r: Rect) {
         a.cut_right(4.0);
         let (gl, l) = if t.paused.is_some() { (g::PLAY, tr("Resume")) } else { (g::PAUSE, tr("Pause")) };
         ui.icon_button(a.cut_right(34.0).center(34.0, 34.0), gl, l, Act::TimerPause);
-        ui.text(if t.focus { tr("Focus: alerts are quiet") } else { tr("Timer") }, a, 12.5, 400, c.dim);
+        ui.text(if t.focus { tr("Focus: alerts are quiet") } else { tr("Timer") }, a, 13.0, 400, c.dim);
         return;
     }
     let [set, focus] = r.columns(2, GAP)[..] else { return };
     ui.card(set);
-    let mut a = set.inset(12.0, 0.0);
+    let mut a = set.inset(14.0, 0.0);
     // Two usual lengths, or one's own.
     for n in [15, 5] {
         let b = a.cut_right(34.0).center(34.0, 28.0);
@@ -299,17 +300,17 @@ pub fn timer(ui: &mut Ui, r: Rect) {
     ui.spot(a, tr("Set a timer"), 10.0, Act::Field(Field::Timer)).role = Role::Field;
     ui.p.icon(g::TIMER, a.cut_left(20.0), 16.0, c.dim);
     a.cut_left(9.0);
-    ui.text(tr("Timer"), rect(a.x, a.y + 10.0, a.w, 16.0), 12.0, 400, c.dim);
-    ui.edit(rect(a.x, a.y + 26.0, a.w, 20.0), Field::Timer, "1h 30", 13.5);
+    ui.text(tr("Timer"), rect(a.x, a.y + 9.0, a.w, 19.0), 13.0, 600, c.text);
+    ui.edit(rect(a.x, a.y + 28.0, a.w, 17.0), Field::Timer, "1h 30", 12.0);
 
     ui.card(focus);
     ui.spot(focus, &format!("{} {} min", tr("Focus"), st.cfg.home.focus_minutes), 18.0, Act::Focus);
-    let mut a = focus.inset(11.0, 0.0);
+    let mut a = focus.inset(12.0, 0.0);
     let q = a.cut_left(34.0).center(34.0, 34.0);
     ui.p.circle(q.cx(), q.cy(), 17.0, c.accent);
     ui.p.icon(g::FOCUS, q, 16.0, c.on_accent);
     a.cut_left(10.0);
-    ui.text(tr("Focus"), rect(a.x, a.y + 9.0, a.w, 19.0), 13.5, 600, c.text);
+    ui.text(tr("Focus"), rect(a.x, a.y + 9.0, a.w, 19.0), 13.0, 600, c.text);
     ui.text(&format!("{} min", st.cfg.home.focus_minutes), rect(a.x, a.y + 28.0, a.w, 17.0), 12.0, 400, c.dim);
 }
 
@@ -362,13 +363,13 @@ pub fn body(ui: &mut Ui) {
                 if i.pinned {
                     ui.p.icon(g::PIN, r.cut_right(20.0), 12.0, c.accent);
                 }
-                ui.right(&ago(st, i.at), r.cut_right(58.0), 11.5, 400, c.faint);
+                ui.right(&ago(st, i.at), r.cut_right(58.0), 12.0, 400, c.faint);
                 r.cut_right(8.0);
                 if sub.is_empty() {
                     ui.text(&title, r, 13.0, 400, c.text);
                 } else {
                     ui.text(&title, rect(r.x, r.y + 5.0, r.w, 20.0), 14.0, 600, c.text);
-                    ui.text(&sub, rect(r.x, r.y + 24.0, r.w, 16.0), 11.5, 400, c.dim);
+                    ui.text(&sub, rect(r.x, r.y + 24.0, r.w, 16.0), 12.0, 400, c.dim);
                 }
             }
             let [more, clear] = a.center(a.w.min(340.0), 28.0).columns(2, 8.0)[..] else { return };
@@ -396,16 +397,20 @@ pub fn body(ui: &mut Ui) {
         }
         Tab::Notes => {
             for n in &st.notes {
-                let mut r = a.cut_top(h);
+                let r = a.cut_top(h);
                 let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
+                // One line or two, it stands in the middle.
+                let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
+                let long = ui.p.measure(&body, 12.0, 400) > r.w - 90.0;
+                let mut r = if long { r } else { r.offset(0.0, 8.0) };
                 ui.spot(hit, &format!("{}: {}. {}", n.app, n.title, n.body), 12.0, Act::NoteOpen(n.id));
                 r.cut_left(8.0);
-                ui.sender(n, r.cut_left(34.0).center(32.0, 32.0));
-                r.cut_left(10.0);
-                ui.icon_button(r.cut_right(30.0).center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
-                ui.right(&ago(st, n.at), rect(r.right() - 60.0, r.y + 8.0, 56.0, 16.0), 11.5, 400, c.faint);
+                ui.sender(n, rect(r.x, hit.cy() - 17.0, 34.0, 34.0));
+                r.cut_left(44.0);
+                let x = r.cut_right(30.0);
+                ui.icon_button(rect(x.x + 1.0, hit.cy() - 14.0, 28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+                ui.right(&ago(st, n.at), rect(r.right() - 60.0, r.y + 8.0, 56.0, 16.0), 12.0, 400, c.faint);
                 ui.text(&n.title, rect(r.x, r.y + 6.0, r.w - 64.0, 20.0), 13.0, 600, c.text);
-                let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
                 ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, 32.0), rancor_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
             }
             ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
@@ -422,7 +427,7 @@ pub fn calendar(ui: &mut Ui, r: Rect, shown: usize) {
     let monday = st.cfg.general.week_starts_monday;
     let today = st.today();
     ui.card(r);
-    let mut a = r.inset(12.0, 8.0);
+    let mut a = r.inset(8.0, 8.0);
     let mut head = a.cut_top(30.0);
     let step = |n: i64| Act::Day(if st.month { st.day.add_months(n as i32) } else { st.day.add(n * 7) });
     ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::RIGHT, tr("Later"), step(1));
@@ -431,12 +436,12 @@ pub fn calendar(ui: &mut Ui, r: Rect, shown: usize) {
         ui.button(head.cut_right(68.0).inset(2.0, 2.0), None, tr("Today"), Kind::Normal, Act::Day(today));
     }
     let title = format!("{} {}", month(st.day.m), st.day.y);
-    let w = ui.p.measure(&title, 13.5, 600) + 30.0;
+    let w = ui.p.measure(&title, 13.0, 600) + 30.0;
     let mut t = head.cut_left(w + 6.0);
     ui.spot(t.inset(0.0, 2.0), tr("Whole month"), 9.0, Act::Month).role = Role::Toggle(st.month);
     t.cut_left(6.0);
     ui.p.icon(g::DOWN, t.cut_right(20.0), 9.0, c.dim);
-    ui.text(&title, t, 13.5, 600, c.text);
+    ui.text(&title, t, 13.0, 600, c.text);
 
     let first = if st.month { rancor_core::date::Date::new(st.day.y, st.day.m, 1) } else { st.day }.week_start(monday);
     for (i, r) in a.cut_top(18.0).columns(7, 4.0).into_iter().enumerate() {
@@ -460,7 +465,7 @@ pub fn calendar(ui: &mut Ui, r: Rect, shown: usize) {
                 c.text
             };
             let n = st.agenda(d).len().min(3);
-            ui.center(&d.d.to_string(), rect(q.x, q.y - if n > 0 { 2.0 } else { 0.0 }, q.w, q.h), 13.5, 600, col);
+            ui.center(&d.d.to_string(), rect(q.x, q.y - if n > 0 { 2.0 } else { 0.0 }, q.w, q.h), 13.0, 600, col);
             for k in 0..n {
                 ui.p.circle(q.cx() + (k as f32 - (n as f32 - 1.0) / 2.0) * 5.0, q.bottom() - 6.0, 1.6, if on { c.on_accent } else { c.accent });
             }
@@ -482,7 +487,7 @@ pub fn calendar(ui: &mut Ui, r: Rect, shown: usize) {
         ui.p.fill(rect(r.x, r.y + 9.0, 3.0, r.h - 18.0), 1.5, if past { c.faint } else { c.accent });
         r.cut_left(12.0);
         let when = if all_day { tr("All day").to_string() } else { clock(minutes(*start), st.h24()) };
-        ui.text(&when, r.cut_left(64.0), 12.5, 400, c.dim);
+        ui.text(&when, r.cut_left(64.0), 13.0, 400, c.dim);
         if let Some(k) = own {
             ui.icon_button(r.cut_right(28.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::EventDelete(*k));
         }

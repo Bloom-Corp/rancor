@@ -1120,8 +1120,8 @@ impl Look {
                     p.icon(if muted { g::MUTE } else { g::VOLUME[2] }, mute, 14.0, c.text);
                     spot(s, mute, 18.0, Act::Mute);
                     let (l, r) = (rect(play.right() + 4.0, b.y, 44.0, b.h), rect(mute.x - 50.0, b.y, 46.0, b.h));
-                    p.text(&date::countdown(at as i64), l, style(11.5, 500, c.dim, Align::Center));
-                    p.text(&format!("−{}", date::countdown((length - at).max(0.0) as i64)), r, style(11.5, 500, c.dim, Align::Center));
+                    p.text(&date::countdown(at as i64), l, style(12.0, 500, c.dim, Align::Center));
+                    p.text(&format!("−{}", date::countdown((length - at).max(0.0) as i64)), r, style(12.0, 500, c.dim, Align::Center));
                     let t = rect(l.right() + 8.0, b.cy() - 2.5, r.x - l.right() - 16.0, 5.0);
                     p.fill(t, 2.5, c.track);
                     let x = t.x + t.w * if length > 0.0 { (at / length).clamp(0.0, 1.0) } else { 0.0 };

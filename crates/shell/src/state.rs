@@ -1017,7 +1017,7 @@ impl State {
         if let Some(a) = self.app(id) {
             return a.name.clone();
         }
-        self.names.get(id).cloned().unwrap_or_else(|| os::util::file_stem(id))
+        self.names.get(id).cloned().unwrap_or_else(|| rancor_core::i18n::capital(&os::util::file_stem(id)))
     }
     pub fn app(&self, id: &str) -> Option<&os::apps::App> {
         self.apps.iter().find(|a| a.id == id)

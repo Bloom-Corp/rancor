@@ -47,10 +47,10 @@ pub(super) fn call(f: &mut super::bar::Flow, st: &State) {
     f.gap(12.0);
     let on = if k.app.is_empty() { st.phone.called() } else { k.app.clone() };
     let say = if k.talking { tr("On your iPhone").to_string() } else { on };
-    let w = f.sh.measure(&k.who, 14.5, 600, None).0.max(f.sh.measure(&say, 12.5, 400, None).0).clamp(120.0, 260.0).ceil() + 2.0;
+    let w = f.sh.measure(&k.who, 14.0, 600, None).0.max(f.sh.measure(&say, 13.0, 400, None).0).clamp(120.0, 260.0).ceil() + 2.0;
     f.add(w, |ui, r| {
-        ui.text(&say, rect(r.x, 11.0, r.w, 18.0), 12.5, 400, c.dim);
-        ui.text(&k.who, rect(r.x, 29.0, r.w, 21.0), 14.5, 600, c.text);
+        ui.text(&say, rect(r.x, 11.0, r.w, 18.0), 13.0, 400, c.dim);
+        ui.text(&k.who, rect(r.x, 29.0, r.w, 21.0), 14.0, 600, c.text);
     });
     f.gap(22.0);
     let button = |f: &mut super::bar::Flow, up, col, name, yes| {
@@ -94,7 +94,7 @@ pub fn draw(ui: &mut Ui) {
     let p = &st.phone;
     let whole = ui.p.area();
     let mut a = whole;
-    let mut left = a.cut_left(LIST + 2.0 * PAD).inset(PAD, 14.0);
+    let mut left = a.cut_left(LIST + 2.0 * PAD).inset(PAD, PAD);
     ui.p.fill(rect(a.x, a.y + 16.0, 1.0, a.h - 32.0), 0.0, c.line);
     let mut head = left.cut_top(34.0);
     if p.loading {
@@ -102,7 +102,7 @@ pub fn draw(ui: &mut Ui) {
     } else {
         ui.icon_button(head.cut_right(28.0).center(28.0, 28.0), g::REFRESH, tr("Look for new messages"), Act::Phone(Dial::Messages));
     }
-    ui.text(tr("Messages"), head, 17.0, 600, c.text);
+    ui.text(tr("Messages"), head.inset(8.0, 0.0), 17.0, 600, c.text);
     left.cut_top(6.0);
     ui.field(left.cut_top(34.0), Field::Talks, tr("Name or number"), Some(g::SEARCH), 13.0);
     left.cut_top(10.0);
@@ -112,24 +112,31 @@ pub fn draw(ui: &mut Ui) {
         Place::Here => (GREEN, p.battery.map_or(p.called(), |b| format!("{} · {b}%", p.called()))),
         _ => (c.faint, state(st)),
     };
-    ui.p.circle(foot.x + 6.0, foot.cy(), 3.5, col);
-    ui.text(&say, rect(foot.x + 17.0, foot.y, foot.w - 17.0, foot.h), 12.0, 400, c.dim);
+    ui.p.circle(foot.x + 11.0, foot.cy(), 3.5, col);
+    ui.text(&say, rect(foot.x + 22.0, foot.y, foot.w - 22.0, foot.h), 12.0, 400, c.dim);
     left.cut_bottom(6.0);
     let found = p.found(st.draft(Field::Talks));
     if found.is_empty() && !p.talks.is_empty() {
-        ui.center(tr("Nothing found"), left.cut_top(60.0), 12.5, 400, c.faint);
+        ui.center(tr("Nothing found"), left.cut_top(60.0), 13.0, 400, c.faint);
+    } else if !found.is_empty() {
+        ui.out.rail = Some((left, found.len() as f32 * ROW));
     }
-    for (who, last) in found {
-        if left.h < ROW {
-            break;
-        }
+    talk(ui, a);
+}
+
+/// Everybody there are messages with.
+pub fn rail(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let p = &st.phone;
+    let mut left = ui.p.area();
+    for (who, last) in p.found(st.draft(Field::Talks)) {
         let r = left.cut_top(ROW).inset(0.0, 1.0);
         let on = p.who.as_ref() == Some(&who);
         if on {
-            ui.p.fill(r, 13.0, c.raised);
+            ui.out.choice = Some((r, 14.0));
         }
         let name = p.person(&who);
-        let s = ui.spot(r, &name, 13.0, Act::Phone(Dial::Talk(Some(who.clone()))));
+        let s = ui.spot(r, &name, 14.0, Act::Phone(Dial::Talk(Some(who.clone()))));
         s.role = Role::Radio(on);
         s.detail = last.map_or(String::new(), |m| m.text.clone());
         let mut q = r.inset(9.0, 0.0);
@@ -150,8 +157,13 @@ pub fn draw(ui: &mut Ui) {
         }
         ui.text(&name, top, 13.0, 600, c.text);
     }
+}
 
-    let mut a = a.inset(22.0, 14.0);
+/// What was said, and where one writes.
+fn talk(ui: &mut Ui, a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let p = &st.phone;
+    let mut a = a.inset(22.0, 16.0);
     let mut head = a.cut_top(34.0);
     ui.icon_button(head.cut_right(32.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
     let Some(who) = &p.who else { return nothing(ui, a) };
@@ -171,13 +183,13 @@ pub fn draw(ui: &mut Ui) {
     if ready {
         ui.spot(b, tr("Send"), 18.0, Act::Submit(Field::Reply));
     }
-    ui.field(low, Field::Reply, tr("Message"), None, 13.5);
+    ui.field(low, Field::Reply, tr("Message"), None, 13.0);
     a.cut_bottom(8.0);
     if p.unsent {
         let mut r = a.cut_bottom(28.0);
         let w = ui.p.measure(tr("Try again"), 12.0, 600) + 24.0;
         ui.button(r.cut_right(w).center(w, 26.0), None, tr("Try again"), Kind::Normal, Act::Phone(Dial::Again));
-        ui.text(tr("The iPhone did not take the message"), r, 12.5, 600, c.bad);
+        ui.text(tr("The iPhone did not take the message"), r, 13.0, 600, c.bad);
         a.cut_bottom(4.0);
     }
     let all = p.said(who);
@@ -217,7 +229,7 @@ enum Piece<'a> {
     Time(i64),
     Said(&'a Message, &'a str, f32),
 }
-const LINE: f32 = 13.5;
+const LINE: f32 = 13.0;
 /// Where everything goes, and how high it is together.
 fn place<'a>(ui: &Ui<'a, '_>, all: &[&'a Message], w: f32) -> (Vec<(Rect, Piece<'a>)>, f32) {
     let p = &ui.st.phone;
@@ -326,7 +338,7 @@ fn files(l: &mut List) {
             _ => (tr("Point the camera of the phone at it"), tr("Files from there go to your downloads, texts to the clipboard.")),
         };
         ui.text(title, a.cut_top(24.0), 14.0, 600, c.text);
-        ui.para(sub, a.cut_top(54.0), 12.5, c.dim);
+        ui.para(sub, a.cut_top(54.0), 13.0, c.dim);
         if let Some(link) = &s.address {
             let b = a.cut_bottom(32.0);
             let w = (ui.p.measure(tr("Copy the address"), 13.0, 600) + 32.0).min(b.w);

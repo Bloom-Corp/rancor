@@ -13,9 +13,13 @@ use rancor_core::{rect, Rect};
 use rancor_platform::system::Do;
 use std::rc::Rc;
 
-pub const W: f32 = 920.0;
+pub const W: f32 = 956.0;
 pub const H: f32 = 730.0;
-const NAV: f32 = 222.0;
+const NAV: f32 = 244.0;
+/// The list of pages: a row, a row of what was found, and a heading.
+const LINE: f32 = 30.0;
+const HIT: f32 = 44.0;
+const GROUP: f32 = 30.0;
 
 /// The colour of the tile of a page.
 fn tint(p: Page) -> Color {
@@ -81,28 +85,38 @@ pub fn draw(ui: &mut Ui, p: Page) {
     mark(ui, top.cut_left(22.0).center(20.0, 20.0));
     top.cut_left(10.0);
     ui.text(rancor_core::APP, top, 15.0, 600, c.text);
-    ui.field(nav.cut_top(32.0), Field::Settings, tr("Search"), Some(g::SEARCH), 12.5);
-    nav.cut_top(8.0);
+    ui.field(nav.cut_top(32.0), Field::Settings, tr("Search"), Some(g::SEARCH), 13.0);
+    nav.cut_top(6.0);
+    let wanted = ui.st.draft(Field::Settings).trim().to_lowercase();
+    let long = if wanted.is_empty() { Page::ALL.len() as f32 * LINE + 2.0 * GROUP } else { find(ui, &wanted).len().max(1) as f32 * HIT };
+    // As far down as the glass is straight; what goes on fades there.
+    ui.out.rail = Some((rect(nav.x, nav.y, nav.w, ui.p.area().h - nav.y - 8.0), long + 10.0));
+    page_of(ui, a, p);
+}
+
+/// The list of pages, or what was found in them.
+pub fn rail(ui: &mut Ui, p: Page) {
+    let c = ui.c;
+    let mut nav = ui.p.area();
     let wanted = ui.st.draft(Field::Settings).trim().to_lowercase();
     if wanted.is_empty() {
-        const APART: f32 = 11.0;
-        let high = ((nav.h - APART) / Page::ALL.len() as f32).min(32.0);
         for x in Page::ALL {
-            if x == Page::General {
-                let r = nav.cut_top(APART);
-                ui.p.fill(rect(r.x + 8.0, r.cy() - 0.5, r.w - 16.0, 1.0), 0.0, c.line);
+            if matches!(x, Page::Wifi | Page::General) {
+                let r = nav.cut_top(GROUP);
+                let name = if x == Page::General { rancor_core::APP } else { "Windows" };
+                ui.text(name, rect(r.x + 10.0, r.bottom() - 21.0, r.w - 20.0, 16.0), 11.0, 600, c.faint);
             }
-            let r = nav.cut_top(high).inset(0.0, 0.5);
+            let r = nav.cut_top(LINE).inset(0.0, 1.0);
             let on = x == p;
             let (gl, name) = page(x);
             if on {
                 ui.out.choice = Some((r, 9.0));
             }
             ui.spot(r, name, 9.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
-            let mut q = r.inset(8.0, 0.0);
+            let mut q = r.inset(10.0, 0.0);
             tile(ui, q.cut_left(20.0).center(20.0, 20.0), if x == Page::Wifi { super::system::net(ui.st) } else { gl }, tint(x));
-            q.cut_left(9.0);
-            ui.text(name, q, 12.5, if on { 600 } else { 400 }, c.text);
+            q.cut_left(10.0);
+            ui.text(name, q, 13.0, if on { 600 } else { 400 }, c.text);
             if x == Page::About && ui.st.update.newer().is_some() {
                 ui.p.circle(r.right() - 14.0, r.cy(), 3.5, c.accent);
             }
@@ -110,26 +124,28 @@ pub fn draw(ui: &mut Ui, p: Page) {
     } else {
         let found = find(ui, &wanted);
         if found.is_empty() {
-            ui.center(tr("Nothing found"), nav.cut_top(60.0), 12.5, 400, c.faint);
+            ui.center(tr("Nothing found"), nav.cut_top(HIT), 13.0, 400, c.faint);
         }
         for (x, what) in found {
-            if nav.h < 40.0 {
-                break;
-            }
-            let r = nav.cut_top(42.0).inset(0.0, 1.0);
+            let r = nav.cut_top(HIT).inset(0.0, 1.0);
             let (gl, name) = page(x);
             ui.spot(r, &format!("{what}, {name}"), 9.0, Act::Open(What::Settings(x)));
-            let mut q = r.inset(8.0, 0.0);
+            let mut q = r.inset(10.0, 0.0);
             tile(ui, q.cut_left(20.0).center(20.0, 20.0), gl, tint(x));
-            q.cut_left(9.0);
+            q.cut_left(10.0);
             if what.is_empty() {
-                ui.text(name, q, 12.5, 400, c.text);
+                ui.text(name, q, 13.0, 400, c.text);
             } else {
-                ui.text(&what, rect(q.x, q.y + 4.0, q.w, 17.0), 12.5, 400, c.text);
-                ui.text(name, rect(q.x, q.y + 20.0, q.w, 15.0), 11.0, 400, c.faint);
+                ui.text(&what, rect(q.x, q.cy() - 17.0, q.w, 18.0), 13.0, 400, c.text);
+                ui.text(name, rect(q.x, q.cy() + 1.0, q.w, 15.0), 11.0, 400, c.faint);
             }
         }
     }
+}
+
+/// What is next to the list.
+fn page_of(ui: &mut Ui, a: Rect, p: Page) {
+    let c = ui.c;
     ui.p.fill(rect(a.x, a.y + 16.0, 1.0, a.h - 32.0), 0.0, c.line);
     let mut a = a.inset(26.0, 16.0);
     let mut head = a.cut_top(42.0);
@@ -147,7 +163,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     }
     head.cut_left(14.0);
     ui.text(page(p).1, head, 17.0, 600, c.text);
-    a.cut_top(8.0);
+    a.cut_top(12.0);
     // Measure the page by laying it out without painting.
     let h = List::measure(ui, a.w, p).0;
     ui.out.body = Some((a, h + 12.0));
@@ -235,8 +251,8 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
         }
     }
     pub fn section(&mut self, s: &str) {
-        self.a.cut_top(if std::mem::take(&mut self.first) { 0.0 } else { 20.0 });
-        let r = self.a.cut_top(26.0);
+        self.a.cut_top(if std::mem::take(&mut self.first) { 2.0 } else { 22.0 });
+        let r = self.a.cut_top(27.0);
         self.joined = false;
         if !self.dry {
             self.ui.text(s, rect(r.x + SIDE, r.y, r.w - 2.0 * SIDE, 20.0), 13.0, 600, self.ui.c.dim);
@@ -261,9 +277,9 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
     fn words(&self, q: Rect, w: f32, title: &str, sub: &str) {
         let c = self.ui.c;
         if sub.is_empty() {
-            self.ui.text(title, rect(q.x, q.y, w, q.h), 13.5, 400, c.text);
+            self.ui.text(title, rect(q.x, q.y, w, q.h), 13.0, 400, c.text);
         } else {
-            self.ui.text(title, rect(q.x, q.y + 9.0, w, 20.0), 13.5, 400, c.text);
+            self.ui.text(title, rect(q.x, q.y + 9.0, w, 20.0), 13.0, 400, c.text);
             self.ui.text(sub, rect(q.x, q.y + 28.0, w, 17.0), 12.0, 400, c.faint);
         }
     }
@@ -302,7 +318,7 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
     pub fn item(&mut self, glyph: char, on: bool, title: &str, sub: &str, label: &str, act: Act) {
         let w = if label.is_empty() { 0.0 } else { self.ui.p.measure(label, 13.0, 600) + 28.0 };
         let Some((i, q)) = self.led(title, sub, w) else { return };
-        self.ui.p.icon(glyph, i, 17.0, if on { self.ui.c.accent } else { self.ui.c.dim });
+        self.ui.sign(glyph, i, 17.0, if on { self.ui.c.accent } else { self.ui.c.dim });
         if !label.is_empty() {
             self.ui.button(rect(q.right() - w, q.cy() - 14.0, w, 28.0), None, label, Kind::Normal, act).detail = title.into();
         }
@@ -362,8 +378,8 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
         let c = self.ui.c;
         let mut q = r.inset(SIDE, 12.0);
         let mut top = q.cut_top(20.0);
-        self.ui.right(value, top.cut_right(200.0), 12.5, 400, c.dim);
-        self.ui.text(title, top, 13.5, 600, c.text);
+        self.ui.right(value, top.cut_right(200.0), 13.0, 400, c.dim);
+        self.ui.text(title, top, 13.0, 600, c.text);
         self.ui.text(sub, q.cut_top(18.0), 12.0, 400, c.faint);
         q.cut_top(8.0);
         let b = q.cut_top(14.0);
@@ -399,7 +415,7 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
         if !open.is_empty() {
             self.ui.spot(r.inset(6.0, 1.0), name, 9.0, Act::Url(open.into())).detail = value.into();
         }
-        self.ui.right(value, q.cut_right(120.0), 12.5, 400, c.dim);
+        self.ui.right(value, q.cut_right(120.0), 13.0, 400, c.dim);
         self.ui.text(name, q, 13.0, 400, c.text);
     }
     /// A little air at the end of a card.
@@ -408,8 +424,8 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
     }
     /// One of a few next to each other, one of many in a menu.
     pub fn choose(&mut self, title: &str, sub: &str, items: &[(String, bool, Act)]) {
-        let w = (items.iter().map(|i| self.ui.p.measure(&i.0, 12.5, 600)).fold(0.0, f32::max) + 24.0) * items.len() as f32;
-        if items.len() <= 3 && w < (self.a.w - 32.0) * 0.52 {
+        let w = (items.iter().map(|i| self.ui.p.measure(&i.0, 13.0, 600)).fold(0.0, f32::max) + 24.0) * items.len() as f32;
+        if items.len() <= 3 && w < (self.a.w - 32.0) * 0.56 {
             let Some(q) = self.row(title, sub, w) else { return };
             let from = self.ui.out.spots.len();
             self.ui.segments(rect(q.right() - w, q.cy() - 15.0, w, 30.0), items);
@@ -467,11 +483,12 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
     pub fn note(&mut self, s: &str) {
         let w = self.a.w - 2.0 * SIDE;
         let h = self.ui.p.shared().measure(s, 12.0, 400, Some(w)).1;
-        self.first = false;
         self.joined = false;
-        let r = self.a.cut_top(h + 14.0);
+        // At the top of a page there is air already.
+        let over = if std::mem::take(&mut self.first) { 2.0 } else { 9.0 };
+        let r = self.a.cut_top(over + h + 9.0);
         if !self.dry {
-            self.ui.para(s, rect(r.x + SIDE, r.y + 7.0, w, h), 12.0, self.ui.c.dim);
+            self.ui.para(s, rect(r.x + SIDE, r.y + over, w, h), 12.0, self.ui.c.dim);
         }
     }
 }
@@ -860,10 +877,10 @@ fn rows(l: &mut List, p: Page) {
                 ("Esc", tr("Close")),
             ] {
                 if let Some(q) = l.row(t, "", 190.0) {
-                    let w = l.ui.p.measure(k, 12.5, 600) + 20.0;
+                    let w = l.ui.p.measure(k, 13.0, 600) + 20.0;
                     let r = rect(q.right() - w, q.cy() - 13.0, w, 26.0);
                     l.ui.p.fill(r, 8.0, l.ui.c.track);
-                    l.ui.center(k, r, 12.5, 600, l.ui.c.dim);
+                    l.ui.center(k, r, 13.0, 600, l.ui.c.dim);
                 }
             }
             l.note(tr("While a window that runs as administrator is in front, Windows keeps these keys to itself."));

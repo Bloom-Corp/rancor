@@ -10,7 +10,7 @@ use rancor_core::Rect;
 const PAD: f32 = 18.0;
 const ROW: f32 = 38.0;
 /// The columns with numbers.
-const COL: f32 = 104.0;
+const COL: f32 = 116.0;
 
 pub fn size(ctx: Ctx) -> (f32, f32) {
     (780.0_f32.min(ctx.w - 24.0), 640.0_f32.min(ctx.h - 90.0))
@@ -32,7 +32,7 @@ pub fn draw(ui: &mut Ui) {
     head.cut_right(12.0);
     let both = [(tr("Apps").to_string(), st.activity.apps, Act::Programs(true)), (tr("Everything").to_string(), !st.activity.apps, Act::Programs(false))];
     ui.segments(head.cut_right(200.0).center(200.0, 32.0), &both);
-    ui.text(tr("Activity Monitor"), head, 17.0, 600, c.text);
+    ui.text(tr("Activity Monitor"), head.inset(12.0, 0.0), 17.0, 600, c.text);
     a.cut_top(10.0);
 
     // The order is chosen in the heads of the columns.
@@ -65,7 +65,7 @@ pub fn draw(ui: &mut Ui) {
         Some(l) => l.name.clone(),
         None => tr("{} processes").replace("{}", &n.to_string()),
     };
-    ui.text(&say, foot.inset(12.0, 0.0), 12.5, 400, c.dim);
+    ui.text(&say, foot.inset(12.0, 0.0), 13.0, 400, c.dim);
     a.cut_bottom(12.0);
 
     let s = &st.stats;
@@ -127,9 +127,7 @@ pub fn body(ui: &mut Ui) {
         let r = rect(a.x, a.y + 3.0 + n as f32 * ROW, a.w, ROW);
         let on = st.activity.chosen.as_ref() == Some(&l.p.exe);
         if on {
-            // For the keyboard to bring it into view.
             ui.out.choice = Some((r.inset(0.0, 1.0), 11.0));
-            ui.p.fill(r.inset(0.0, 1.0), 11.0, c.raised);
         }
         let (cpu, memory, disk) = (share(l.p.cpu), bytes(l.p.memory), if l.p.disk < 1024.0 { "–".into() } else { speed(l.p.disk) });
         let s = ui.spot(r.inset(0.0, 1.0), &l.name, 11.0, Act::PickProgram(l.p.exe.clone()));
@@ -144,7 +142,7 @@ pub fn body(ui: &mut Ui) {
         let mut q = r.inset(12.0, 0.0);
         for (v, by) in [(&disk, By::Disk), (&memory, By::Memory), (&cpu, By::Cpu)] {
             let lit = by == st.activity.by;
-            ui.right(v, q.cut_right(COL), 12.5, if lit { 600 } else { 400 }, if lit { c.text } else { c.dim });
+            ui.right(v, q.cut_right(COL), 13.0, if lit { 600 } else { 400 }, if lit { c.text } else { c.dim });
         }
         ui.picture(&l.icon, q.cut_left(24.0).center(24.0, 24.0));
         q.cut_left(11.0);

@@ -51,7 +51,7 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
         self.add(w, |ui, r| ui.text(s, r, size, weight, col));
     }
     pub fn icon(&mut self, glyph: char, size: f32, col: Color) {
-        self.add(size + 2.0, |ui, r| ui.p.icon(glyph, r, size, col));
+        self.add(size + 2.0, |ui, r| ui.sign(glyph, r, size, col));
     }
 }
 
@@ -329,13 +329,13 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
                 f.text(&format!("{} {}", day.d, weekday_short(day.weekday())), 12.0, 400, c.dim);
                 f.gap(6.0);
-                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 12.5, 600, c.text);
+                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.0, 600, c.text);
             });
             if let Some(w) = &st.weather {
                 chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
                     f.text(sky_glyph(w.sky, w.day), 12.0, 400, c.text);
                     f.gap(4.0);
-                    f.text(&degrees(st, w.temp), 12.5, 600, c.text);
+                    f.text(&degrees(st, w.temp), 13.0, 600, c.text);
                 });
             }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
@@ -356,7 +356,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
                 if let Some(b) = &st.battery {
                     f.gap(7.0);
-                    f.sized(&b.percent.to_string(), "88", 12.5, 600, c.text);
+                    f.sized(&b.percent.to_string(), "88", 13.0, 600, c.text);
                     f.gap(4.0);
                     f.add(24.0, |ui, r| battery(ui, r, b));
                 }
@@ -373,7 +373,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
             f.icon(g::MEMORY, 13.0, c.accent);
             f.gap(6.0);
-            f.sized(&percent(v), "88%", 12.5, 600, c.text);
+            f.sized(&percent(v), "88%", 13.0, 600, c.text);
             f.gap(5.0);
             f.sized(&bytes(s.mem_used), &bytes(s.mem_total), 12.0, 400, c.dim);
             f.gap(6.0);
@@ -383,7 +383,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let v = st.stats.cpu;
             f.icon(g::CPU, 13.0, c.accent);
             f.gap(6.0);
-            f.sized(&percent(v), "88%", 12.5, 600, c.text);
+            f.sized(&percent(v), "88%", 13.0, 600, c.text);
             f.gap(6.0);
             f.add(30.0, |ui, r| {
                 let mut h: Vec<f32> = st.cpu.iter().copied().collect();
@@ -398,7 +398,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let v = if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 };
             f.icon(g::DISK, 13.0, c.accent);
             f.gap(6.0);
-            f.text(&bytes(d.free), 12.5, 600, c.text);
+            f.text(&bytes(d.free), 13.0, 600, c.text);
             f.gap(5.0);
             f.text(tr("free"), 12.0, 400, c.dim);
             f.gap(6.0);
@@ -438,7 +438,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.text(&p.name, 12.0, 400, c.dim);
                     f.gap(5.0);
                 }
-                f.sized(&percent(shown), "88%", 12.5, 600, c.text);
+                f.sized(&percent(shown), "88%", 13.0, 600, c.text);
             }
             if !any {
                 f.icon(g::BOLT, 12.0, c.dim);
@@ -450,7 +450,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let today = st.github.iter().find(|d| d.0 == day).map_or(0, |d| d.2);
             f.icon(g::CODE, 13.0, c.text);
             f.gap(6.0);
-            f.text(&today.to_string(), 12.5, 600, c.text);
+            f.text(&today.to_string(), 13.0, 600, c.text);
             f.gap(4.0);
             f.text(tr("today"), 12.0, 600, c.text);
             f.gap(7.0);
@@ -466,13 +466,13 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(3.0);
             }
             f.gap(5.0);
-            f.text(&span(st.screen.total(day)), 12.5, 600, c.text);
+            f.text(&span(st.screen.total(day)), 13.0, 600, c.text);
         }
         Island::World => {
             f.icon(g::GLOBE, 13.0, c.accent);
             f.gap(6.0);
             match world(st) {
-                Some((city, time)) => f.sized(&format!("{city} {time}"), &format!("{city} {}", st.clock(20 * 60)), 12.5, 600, c.text),
+                Some((city, time)) => f.sized(&format!("{city} {time}"), &format!("{city} {}", st.clock(20 * 60)), 13.0, 600, c.text),
                 None => f.text(tr("World clock"), 12.0, 400, c.dim),
             }
         }
@@ -610,7 +610,7 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(16.0);
             f.add(7.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.0, c.accent));
             f.gap(8.0);
-            f.text(&greeting(st), 12.5, 600, c.text);
+            f.text(&greeting(st), 13.0, 600, c.text);
             f.gap(18.0);
         }
         Pill::Agents => {
@@ -629,8 +629,8 @@ fn pill(f: &mut Flow, st: &State) {
                 _ if waits => plural(n, "agent waits for you", "agents wait for you", ["agent czeka na Ciebie", "agenci czekają na Ciebie", "agentów czeka na Ciebie"]),
                 _ => plural(n, "agent at work", "agents at work", ["agent pracuje", "agenci pracują", "agentów pracuje"]),
             };
-            let w = f.sh.measure(&title, 12.5, 600, None).0.ceil() + 2.0;
-            f.add(w.clamp(60.0, 200.0), |ui, r| ui.text(&title, r, 12.5, 600, if n > 1 && waits { c.warn } else { c.text }));
+            let w = f.sh.measure(&title, 13.0, 600, None).0.ceil() + 2.0;
+            f.add(w.clamp(60.0, 200.0), |ui, r| ui.text(&title, r, 13.0, 600, if n > 1 && waits { c.warn } else { c.text }));
             if n == 1 {
                 f.gap(8.0);
                 f.text(doing(a.phase), 12.0, 400, if waits { c.warn } else { c.dim });
@@ -656,11 +656,11 @@ fn pill(f: &mut Flow, st: &State) {
             // Always as wide, so that the bar stands still from one song to the next.
             f.add(if st.cfg.home.lyrics { 264.0 } else { 208.0 }, |ui, r| {
                 if let Some(l) = st.line() {
-                    let w = ui.p.measure(l, 12.5, 600).max(1.0);
+                    let w = ui.p.measure(l, 13.0, 600).max(1.0);
                     return ui.words("lyrics", r.center(r.w, 18.0), l, Ui::style((12.5 * r.w / w).clamp(10.0, 12.5), 600, c.text, Align::Left));
                 }
-                let full = ui.p.measure(&t.title, 12.5, 600).ceil() + 1.0;
-                let style = Ui::style(12.5, 600, c.text, Align::Left);
+                let full = ui.p.measure(&t.title, 13.0, 600).ceil() + 1.0;
+                let style = Ui::style(13.0, 600, c.text, Align::Left);
                 if full > r.w && st.cfg.look.marquee && st.look.animations {
                     ui.out.marquee = Some((r.center(r.w, 18.0), t.title.clone(), style));
                     return;
@@ -721,10 +721,10 @@ fn pill(f: &mut Flow, st: &State) {
             });
             f.gap(13.0);
             let body = n.body.replace('\n', " · ");
-            let w = f.sh.measure(&n.title, 13.5, 600, None).0.max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
+            let w = f.sh.measure(&n.title, 13.0, 600, None).0.max(f.sh.measure(&body, 13.0, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
             f.add(w, |ui, r| {
-                ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
-                ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
+                ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.0, 600, c.text);
+                ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 13.0, 400, c.dim);
             });
             f.gap(8.0);
             f.add(30.0, |ui, r| {
@@ -748,7 +748,7 @@ fn pill(f: &mut Flow, st: &State) {
                 }
             });
             f.gap(11.0);
-            f.text(tr("Screenshot"), 12.5, 600, c.text);
+            f.text(tr("Screenshot"), 13.0, 600, c.text);
             f.gap(7.0);
             f.text(tr("Drag it anywhere"), 12.0, 400, c.dim);
             f.gap(18.0);
@@ -792,7 +792,7 @@ fn pill(f: &mut Flow, st: &State) {
                 f.add(22.0, |ui, r| ui.p.ring(r.cx(), r.cy(), 9.0, 3.0, v as f32 / 100.0, col, c.track));
             } else {
                 f.gap(10.0);
-                f.text(tr("Connected"), 12.5, 400, c.dim);
+                f.text(tr("Connected"), 13.0, 400, c.dim);
             }
             f.gap(14.0);
         }
@@ -805,7 +805,7 @@ fn pill(f: &mut Flow, st: &State) {
             let w = f.sh.measure(&e.title, 13.0, 600, None).0.min(210.0).ceil() + 1.0;
             f.add(w, |ui, r| ui.text(&e.title, r, 13.0, 600, c.text));
             f.gap(8.0);
-            f.text(&if min > 0 { format!("{} {min} min", tr("in")) } else { tr("now").to_string() }, 12.5, 400, c.dim);
+            f.text(&if min > 0 { format!("{} {min} min", tr("in")) } else { tr("now").to_string() }, 13.0, 400, c.dim);
             f.gap(18.0);
         }
     }

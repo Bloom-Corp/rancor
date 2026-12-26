@@ -84,7 +84,7 @@ pub(super) fn status(f: &mut Flow, st: &State) {
         title(f, 7.0, tr("Weather"), super::bar::degrees(st, w.temp), Act::Toggle(What::Weather), |f| {
             f.text(sky_glyph(w.sky, w.day), 12.0, 400, c.text);
             f.gap(4.0);
-            f.text(&super::bar::degrees(st, w.temp), 12.5, 400, c.text);
+            f.text(&super::bar::degrees(st, w.temp), 13.0, 400, c.text);
         });
     }
     title(f, 8.0, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), |f| {

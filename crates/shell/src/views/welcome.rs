@@ -133,7 +133,7 @@ pub fn draw(ui: &mut Ui, step: u8) {
                     ui.center(k, q, 13.0, 700, c.on_accent);
                     x += q.w + 5.0;
                 }
-                ui.text(what, rect(r.x + 14.0, r.y + 39.0, r.w - 24.0, 20.0), 13.5, 400, c.text);
+                ui.text(what, rect(r.x + 14.0, r.y + 39.0, r.w - 24.0, 20.0), 13.0, 400, c.text);
             }
             ui.button(next, None, tr("Let’s go"), Kind::Primary, Act::Close);
         }
@@ -194,7 +194,7 @@ fn shape(ui: &mut Ui, r: Rect, style: Style, name: &str, sub: &str, on: bool) {
     }
     a.cut_top(5.0);
     ui.text(name, a.cut_top(22.0).inset(5.0, 0.0), 15.0, 700, c.text);
-    ui.text(sub, a.cut_top(18.0).inset(5.0, 0.0), 12.5, 400, c.dim);
+    ui.text(sub, a.cut_top(18.0).inset(5.0, 0.0), 13.0, 400, c.dim);
     if on {
         chosen(ui, r);
     }
@@ -237,7 +237,7 @@ fn pane(ui: &mut Ui, r: Rect, kind: Glass, name: &str, on: bool) {
 }
 fn head(ui: &mut Ui, a: &mut Rect, title: &str, sub: &str) {
     ui.text(title, a.cut_top(38.0), 28.0, 700, ui.c.text);
-    ui.text(sub, a.cut_top(24.0), 14.5, 400, ui.c.dim);
+    ui.text(sub, a.cut_top(24.0), 14.0, 400, ui.c.dim);
     a.cut_top(16.0);
 }
 pub fn mark(ui: &Ui, r: Rect) {

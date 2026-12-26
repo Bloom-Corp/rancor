@@ -124,6 +124,9 @@ pub mod g {
     pub const CHARGING: [char; 11] = ['\u{E85A}', '\u{E85B}', '\u{E85C}', '\u{E85D}', '\u{E85E}', '\u{E85F}', '\u{E860}', '\u{E861}', '\u{E862}', '\u{E83E}', '\u{EA93}'];
 }
 
+/// The key that chooses, drawn as a sign.
+pub const ENTER: &str = "\u{21b5}";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     Button,
@@ -259,6 +262,8 @@ pub struct Out {
     pub spots: Vec<Spot>,
     /// Where the scrolled part goes and how tall it is.
     pub body: Option<(Rect, f32)>,
+    /// A list at the side that scrolls by itself, next to the part above.
+    pub rail: Option<(Rect, f32)>,
     /// What the scrolled part is, if it is read from its end.
     pub tail: Option<String>,
     pub caret: Option<Rect>,
@@ -359,6 +364,46 @@ impl<'a, 'p> Ui<'a, 'p> {
             askew: None,
         });
         self.out.spots.last_mut().unwrap()
+    }
+    /// A sign. That of a weak wireless net keeps its missing arcs, only fainter, so that it is as large as the others.
+    pub fn sign(&self, glyph: char, r: Rect, size: f32, col: Color) {
+        if g::WIFI[1..4].contains(&glyph) {
+            self.p.icon(g::WIFI[4], r, size, col.alpha(col.a * 0.3));
+        }
+        self.p.icon(glyph, r, size, col);
+    }
+    /// How wide a key is drawn.
+    fn cap(&self, key: &str) -> f32 {
+        if key == ENTER {
+            26.0
+        } else {
+            (self.p.measure(key, 11.0, 600) + 13.0).max(22.0).ceil()
+        }
+    }
+    /// A key as it looks on the keyboard, at the right end of `r`.
+    pub fn key(&self, r: &mut Rect, key: &str) {
+        let w = self.cap(key);
+        let k = r.cut_right(w).center(w, 22.0);
+        self.p.fill(k, 7.0, self.c.track);
+        if key == ENTER {
+            self.p.icon(g::ENTER, k, 11.0, self.c.dim);
+        } else {
+            self.center(key, k, 11.0, 600, self.c.dim);
+        }
+        r.cut_right(4.0);
+    }
+    /// What keys do, along the lower edge of a panel.
+    pub fn keys(&self, r: &mut Rect, all: &[(&[&str], &str)]) {
+        for (keys, what) in all {
+            for key in *keys {
+                let mut k = r.cut_left(self.cap(key) + 4.0);
+                k.w -= 4.0;
+                self.key(&mut k, key);
+            }
+            r.cut_left(3.0);
+            let w = self.p.measure(what, 12.0, 400) + 18.0;
+            self.text(what, r.cut_left(w), 12.0, 400, self.c.faint);
+        }
     }
     pub fn icon_button(&mut self, r: Rect, glyph: char, label: &str, act: Act) -> &mut Spot {
         self.p.icon(glyph, r, 15.0, self.c.dim);
