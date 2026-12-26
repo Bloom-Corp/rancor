@@ -563,7 +563,8 @@ impl App {
     }
     /// Does the island open when it is pointed at? Not while it says something that has a use of its own.
     fn can_peek(&self) -> bool {
-        let own = matches!(self.st.pill(), Pill::Call | Pill::Toast | Pill::Shot | Pill::Code) || matches!(&self.st.flash, Some((Flash::Loaded(_), _)));
+        let own = matches!(self.st.pill(), Pill::Call | Pill::Toast | Pill::Shot | Pill::Code)
+            || matches!(&self.st.flash, Some((Flash::Loaded(_) | Flash::Made(..) | Flash::Worn(..) | Flash::Drive(..) | Flash::Filmed(_), _)));
         self.st.cfg.island.peek && !own
     }
     pub fn hide_tip(&mut self) {
@@ -897,7 +898,7 @@ impl App {
             }
         }
     }
-    fn slide_end(&mut self, s: &Slide) {
+    pub fn slide_end(&mut self, s: &Slide) {
         self.st.sliding = None;
         if matches!(s, Slide::Dock | Slide::Growth) {
             // Pictures as sharp as the new size needs.
@@ -1146,7 +1147,7 @@ impl App {
         }
         self.volume_shown();
     }
-    fn volume_shown(&mut self) {
+    pub fn volume_shown(&mut self) {
         self.st.volume_until = Some(Instant::now() + Duration::from_millis(1500));
         self.dirty |= topic::SOUND | topic::PILL;
     }
@@ -1699,6 +1700,19 @@ impl App {
                 }
                 self.choose(if back { -1 } else { 1 });
             }
+            Key::Ring => self.toggle_ring(),
+            Key::Draw => self.toggle_sketch(),
+            Key::Profile(n) => {
+                if let Some(p) = self.st.cfg.profiles.all.get(n) {
+                    self.toggle_profile(p.name.clone());
+                }
+            }
+            Key::Tap => self.ring_catch(),
+            Key::Taken(vk, shift) if self.sketch_on() => self.board_key(vk, shift),
+            Key::Taken(vk, shift) => self.ring_key(vk, shift),
+            Key::Pick => self.ring_pick(),
+            Key::Picked => self.ring_picked(),
+            Key::Cleaned => self.end_clean(),
             Key::SwitchKey(k) => self.switch_key(VIRTUAL_KEY(k)),
             Key::SwitchDone => {
                 let to = self.st.switch.get(self.st.selected).copied();

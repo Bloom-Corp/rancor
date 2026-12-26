@@ -136,11 +136,19 @@ fn entries() -> Vec<Entry> {
                 command = format!("MsiExec.exe /X{k}");
             }
             if !command.is_empty() {
-                out.push(Entry { key: format!("{n}{k}"), name, place: text("InstallLocation"), icon: text("DisplayIcon"), command });
+                out.push(Entry { key: format!("{n}{k}"), name, maker: text("Publisher"), place: text("InstallLocation"), icon: text("DisplayIcon"), command });
             }
         }
     }
     out
+}
+/// Everything in that list and everything in the Start menu, as names, makers and files.
+pub fn programs() -> Vec<rancor_core::leftover::Program> {
+    use rancor_core::leftover::Program;
+    let stem = |p: &str| crate::util::file_stem(removal::icon(p).as_str());
+    let mut v: Vec<Program> = entries().into_iter().map(|e| Program { stem: stem(&e.icon), name: e.name, maker: e.maker }).collect();
+    v.extend(installed().into_iter().map(|a| Program { stem: stem(&a.target), name: a.name, maker: String::new() }));
+    v
 }
 /// Whether an entry is still in the list.
 pub fn listed(e: &Entry) -> bool {

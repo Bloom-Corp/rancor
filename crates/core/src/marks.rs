@@ -150,6 +150,52 @@ impl Mark {
     }
 }
 
+/// What somebody meant to draw by hand: a line, a circle or a box. Nothing if it is only a scribble.
+pub fn tidy(v: &[At]) -> Option<Shape> {
+    let (a, z) = (*v.first()?, *v.last()?);
+    let b = Mark { shape: Shape::Pen(v.to_vec()), color: 0, width: 0.0 }.bounds();
+    let size = b.w.hypot(b.h);
+    if v.len() < 5 || size < 24.0 {
+        return None;
+    }
+    let far = (a.0 - z.0).hypot(a.1 - z.1);
+    if far > size * 0.7 {
+        let off = v.iter().map(|p| near(*p, a, z)).fold(0.0, f32::max);
+        // Almost level or almost upright was meant to be exactly that.
+        let s = straight(a, z);
+        let end = if (s.0 - z.0).hypot(s.1 - z.1) < far * 0.06 { s } else { z };
+        return (off < far * 0.07).then_some(Shape::Line(a, end));
+    }
+    if far > size * 0.3 || b.w < 14.0 || b.h < 14.0 {
+        return None;
+    }
+    // How far from the line of either the pointer was, for the distance it went there.
+    let (mut round, mut square, mut long) = (0.0, 0.0, 0.0);
+    for w in v.windows(2) {
+        let n = (w[0].0 - w[1].0).hypot(w[0].1 - w[1].1);
+        let (x, y) = ((w[1].0 - b.cx()) / (b.w / 2.0), (w[1].1 - b.cy()) / (b.h / 2.0));
+        round += (x.hypot(y) - 1.0).abs() * n;
+        square += (x.abs().max(y.abs()) - 1.0).abs() * n;
+        long += n;
+    }
+    // Something that goes around more than once, or back and forth, is no shape.
+    if long > (b.w + b.h) * 2.6 || long < (b.w + b.h) * 1.3 {
+        return None;
+    }
+    let (round, square) = (round / long, square / long);
+    let mut to = (b.right(), b.bottom());
+    // Nobody can draw a circle that is as wide as it is high.
+    if (b.w / b.h - 1.0).abs() < 0.14 {
+        let n = (b.w + b.h) / 2.0;
+        to = (b.x + n, b.y + n);
+    }
+    match (round.min(square) < 0.13, round < square) {
+        (false, _) => None,
+        (_, true) => Some(Shape::Oval((b.x, b.y), to)),
+        (_, false) => Some(Shape::Box((b.x, b.y), to)),
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 struct State {
     marks: Vec<Mark>,
@@ -282,6 +328,25 @@ mod tests {
         Mark { shape, color: 0, width: 4.0 }
     }
 
+    #[test]
+    fn what_was_meant_by_it() {
+        // By hand: never quite on the line.
+        let shaky = |i: usize| ((i * 7919 % 13) as f32 - 6.0) * 0.5;
+        let line: Vec<At> = (0..40).map(|i| (100.0 + i as f32 * 6.0, 50.0 + shaky(i))).collect();
+        assert_eq!(tidy(&line), Some(Shape::Line(line[0], straight(line[0], line[39]))));
+        let turn = |n: f32| -> Vec<At> { (0..60).map(|i| i as f32 / 59.0 * n * std::f32::consts::TAU).enumerate().map(|(i, t)| (200.0 + 60.0 * t.cos() + shaky(i), 200.0 + 58.0 * t.sin())).collect() };
+        let Some(Shape::Oval(a, b)) = tidy(&turn(0.97)) else { panic!("a circle") };
+        assert!(((b.0 - a.0) - (b.1 - a.1)).abs() < 0.01 && (b.0 - a.0 - 118.0).abs() < 8.0);
+        let mut path = vec![];
+        for (from, to) in [((10.0, 10.0), (210.0, 14.0)), ((210.0, 14.0), (207.0, 110.0)), ((207.0, 110.0), (12.0, 108.0)), ((12.0, 108.0), (11.0, 16.0))] {
+            path.extend((0..20).map(|i| i as f32 / 20.0).enumerate().map(|(i, t): (usize, f32)| (from.0 + (to.0 - from.0) * t + shaky(i) * 0.4, from.1 + (to.1 - from.1) * t + shaky(i + 3) * 0.4)));
+        }
+        assert!(matches!(tidy(&path), Some(Shape::Box(..))));
+        // A scribble, a hook, something tiny, and twice around stay as they are.
+        let scribble: Vec<At> = (0..60).map(|i| (i as f32 * 2.0, if i % 4 < 2 { 0.0 } else { 60.0 })).collect();
+        let hook: Vec<At> = (0..30).map(|i| (i as f32 * 5.0, 0.0)).chain((0..30).map(|i| (145.0, i as f32 * 5.0))).collect();
+        assert_eq!([tidy(&scribble), tidy(&hook), tidy(&line[..3]), tidy(&turn(2.0)), tidy(&[])], [None, None, None, None, None]);
+    }
     #[test]
     fn everything_can_be_taken_back() {
         let mut s = Sheet::new((400.0, 300.0));

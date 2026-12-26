@@ -42,6 +42,15 @@ cargo test --workspace
 2. Set the same version in `Cargo.toml`, and run `cargo check` so that `Cargo.lock` follows. If the dependencies have changed, run
    `node tools/licences.js` too.
 3. Commit, then `git tag vx.y.z` and `git push origin main vx.y.z`.
+4. When the release is there, fetch its `rancor.exe`, sign it, and add the signature to the release. No copy offers it before that.
+
+   ```
+   cargo run -p rancor-platform --example sign -- <key file> x.y.z rancor.exe
+   gh release upload vx.y.z rancor.exe.sig
+   ```
+
+The private key belongs to whoever makes the releases and never into the repository or its workflows. A fork needs a pair of its own: run the example with `new <key file>`
+to make one, and give its public half to the build as `RANCOR_KEY`.
 
 [The workflow](.github/workflows/release.yml) compares the three, tests, builds and publishes. It also tells the program which repository it comes from (`RANCOR_REPO`), so a fork
 looks for updates in its own releases. Every copy of Rancor offers the new version within six hours,

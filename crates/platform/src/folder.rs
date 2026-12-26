@@ -328,6 +328,12 @@ pub enum Make {
     Small,
     /// One document with a picture on every page.
     Pdf,
+    /// As phones keep them: half as large, where Windows can write them.
+    Heic,
+    /// As good as possible, but no more bytes than this.
+    Below(u64),
+    /// The longer side is so many pixels at most. It stays the kind of file it is.
+    Within(u32),
 }
 /// What came of it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -422,9 +428,13 @@ fn split(p: &str) -> (String, String) {
 
 /// Do it on a thread of its own and tell what came of it. Questions of the shell belong to `win`.
 pub fn work(win: isize, job: Job, done: impl FnOnce(Done) + Send + 'static) {
+    work_on(win, job, |_| (), done)
+}
+/// The same, and `step` hears how much of it is done, 0–1, where that is known.
+pub fn work_on(win: isize, job: Job, step: impl Fn(f32) + Send + 'static, done: impl FnOnce(Done) + Send + 'static) {
     let run = move || unsafe {
         let ole = OleInitialize(None);
-        let d = perform(win, &job).unwrap_or(Done { failed: true, ..Default::default() });
+        let d = perform_on(win, &job, &step).unwrap_or(Done { failed: true, ..Default::default() });
         done(d);
         if ole.is_ok() {
             OleUninitialize();
@@ -434,6 +444,9 @@ pub fn work(win: isize, job: Job, done: impl FnOnce(Done) + Send + 'static) {
 }
 /// The calling thread needs to be a single-threaded apartment.
 pub fn perform(win: isize, job: &Job) -> Result<Done> {
+    perform_on(win, job, &|_| ())
+}
+fn perform_on(win: isize, job: &Job, step: &dyn Fn(f32)) -> Result<Done> {
     unsafe {
         match job {
             Job::Pack(from, to) => return Ok(pack(from, to)),
@@ -464,7 +477,7 @@ pub fn perform(win: isize, job: &Job) -> Result<Done> {
                 let done: Vec<String> = p.iter().filter(|f| turn(f, *right).is_some()).cloned().collect();
                 return Ok(Done { made: vec![], failed: done.len() < p.len(), undo: (!done.is_empty()).then_some(Job::Turn(done, !right)) });
             }
-            Job::Make(m, p) => return Ok(make(*m, p)),
+            Job::Make(m, p) => return Ok(make(*m, p, step)),
             _ => {}
         }
         let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
@@ -533,7 +546,7 @@ pub fn perform(win: isize, job: &Job) -> Result<Done> {
 /// The longer side of a picture that is to be sent, and of one on a page.
 const SENT: u32 = 1600;
 const PAGE: u32 = 2400;
-fn make(m: Make, from: &[String]) -> Done {
+fn make(m: Make, from: &[String], step: &dyn Fn(f32)) -> Done {
     let free = |f: &str, ext: &str| {
         let (dir, _) = split(f);
         let dir = Path::new(&dir).to_path_buf();
@@ -544,20 +557,37 @@ fn make(m: Make, from: &[String]) -> Done {
     if m == Make::Pdf {
         let Some(first) = from.first() else { return Done::default() };
         let to = free(first, "pdf");
-        let page = |f: &String| {
+        let page = |(i, f): (usize, &String)| {
+            step(i as f32 / from.len() as f32);
             let p = image::load(f, PAGE).ok()?;
             Some(rancor_core::paper::Page { w: p.w, h: p.h, jpeg: image::jpeg(&p).ok()? })
         };
-        let pages: Vec<_> = from.iter().filter_map(page).collect();
+        let pages: Vec<_> = from.iter().enumerate().filter_map(page).collect();
         if !pages.is_empty() && std::fs::write(&to, rancor_core::paper::pdf(&pages)).is_ok() {
             made.push(to.to_string_lossy().into_owned());
         }
         return Done { undo: (!made.is_empty()).then(|| Job::Bin(made.clone())), failed: made.is_empty() || pages.len() < from.len(), made };
     }
-    for f in from {
-        let to = free(f, if m == Make::Png { "png" } else { "jpg" });
-        let ok = image::load(f, if m == Make::Small { SENT } else { 0 }).and_then(|p| image::save(&to, &p)).is_ok();
-        if !ok {
+    for (i, f) in from.iter().enumerate() {
+        step(i as f32 / from.len() as f32);
+        let ext = rancor_core::listing::extension(f);
+        let to = match m {
+            Make::Png => "png",
+            Make::Heic => "heic",
+            Make::Within(_) if ext == "png" || ext == "heic" && image::heic() => ext.as_str(),
+            _ => "jpg",
+        };
+        let to = free(f, to);
+        let most = match m {
+            Make::Small => SENT,
+            Make::Within(n) => n,
+            _ => 0,
+        };
+        let made_it = image::load(f, most).and_then(|p| match m {
+            Make::Below(n) => std::fs::write(&to, below(&p, n)?).map_err(|_| E_FAIL.into()),
+            _ => image::save(&to, &p),
+        });
+        if made_it.is_err() {
             let _ = std::fs::remove_file(&to);
             continue;
         }
@@ -568,6 +598,19 @@ fn make(m: Make, from: &[String]) -> Done {
         made.push(to.to_string_lossy().into_owned());
     }
     Done { undo: (!made.is_empty()).then(|| Job::Bin(made.clone())), failed: made.len() < from.len(), made }
+}
+/// The best JPEG of it that has no more bytes than this.
+fn below(p: &image::Pixels, most: u64) -> Result<Vec<u8>> {
+    let p = image::on_paper(p);
+    let mut now: Option<(f32, image::Pixels)> = None;
+    let v = rancor_core::fit::below(most as usize, |q, k| {
+        if now.as_ref().is_none_or(|n| n.0 != k) {
+            let to = |v: u32| ((v as f32 * k).round() as u32).max(1);
+            now = Some((k, image::scaled(&p, (to(p.w), to(p.h)))?));
+        }
+        image::jpeg_at(&now.as_ref().unwrap().1, q)
+    })?;
+    v.ok_or(E_FAIL.into())
 }
 /// The same file with its picture turned. It is written beside it first, so there is a whole one at any time.
 fn turn(f: &str, right: bool) -> Option<()> {
@@ -765,6 +808,25 @@ mod tests {
         assert_eq!(r.made, [s("a.pdf")]);
         let pdf = std::fs::read(s("a.pdf")).unwrap();
         assert!(pdf.starts_with(b"%PDF") && pdf.windows(9).any(|w| w == b"/Count 2 "));
+        // As large as asked for, in bytes and in pixels.
+        let noise = image::Pixels {
+            w: 900,
+            h: 600,
+            bgra: (0..540_000u32)
+                .flat_map(|i| {
+                    let v = i.wrapping_mul(2_654_435_761);
+                    [v as u8, (v >> 9) as u8, (v >> 17) as u8, 255]
+                })
+                .collect(),
+        };
+        image::save(&d.join("n.png"), &noise).unwrap();
+        let r = perform(0, &Job::Make(Make::Below(60_000), vec![s("n.png")])).unwrap();
+        assert_eq!(r.made, [s("n.jpg")]);
+        let size = std::fs::metadata(s("n.jpg")).unwrap().len();
+        assert!((20_000..=60_000).contains(&size), "{size}");
+        assert!(perform(0, &Job::Make(Make::Below(20), vec![s("n.png")])).unwrap().failed);
+        let r = perform(0, &Job::Make(Make::Within(300), vec![s("n.png")])).unwrap();
+        assert_eq!((r.made.clone(), image::size(&r.made[0]).unwrap()), (vec![s("n 2.png")], (300, 200)));
         // What is no picture is left out and told about.
         std::fs::write(s("c.jpg"), "no").unwrap();
         let r = perform(0, &Job::Make(Make::Png, vec![s("c.jpg")])).unwrap();

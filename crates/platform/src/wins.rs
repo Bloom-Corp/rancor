@@ -186,6 +186,10 @@ pub fn foreground() -> isize {
 pub fn root_owner(h: isize) -> isize {
     unsafe { id(GetAncestor(hwnd(h), GA_ROOTOWNER)) }
 }
+/// The window at this point of the desktop.
+pub fn at(x: i32, y: i32) -> isize {
+    unsafe { id(GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT)) }
+}
 pub fn pid(h: HWND) -> u32 {
     let mut p = 0;
     unsafe { GetWindowThreadProcessId(h, Some(&mut p)) };

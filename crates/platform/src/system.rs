@@ -121,13 +121,17 @@ pub fn look() -> System {
         rest: [rest(false), rest(true)],
         input: input(),
         computer: computer(),
-        dark_apps: reg_u32(HKEY_CURRENT_USER, PERSONALIZE, "AppsUseLightTheme") == Some(0),
+        dark_apps: dark_now(),
         junk: crate::tidy::Junk::ALL.iter().map(|j| (*j, crate::tidy::on(*j))).collect(),
         tidied: crate::tidy::changed(),
         opens: crate::defaults::look(),
         pointers: crate::dress::pointers(),
         sounds: crate::dress::sounds(),
     }
+}
+/// Whether programs are dark.
+pub fn dark_now() -> bool {
+    reg_u32(HKEY_CURRENT_USER, PERSONALIZE, "AppsUseLightTheme") == Some(0)
 }
 /// `false`: Windows did not take it.
 pub fn change(d: &Do) -> bool {

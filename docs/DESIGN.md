@@ -344,12 +344,16 @@ process means nothing. An app counts as gone when its entry is, and only then do
 ## Updating
 
 `shell/update.rs` does it, `core/release.rs` reads what GitHub says. Which repository to ask is put in while building, from `RANCOR_REPO`; the release
-workflow sets it, and a copy built by hand has none and never asks. Rancor looks 40 seconds after it starts and every six hours, and tells about each
-version once. It never installs anything by itself.
+workflow sets it, and a copy built by hand has none and never asks. Rancor looks 40 seconds after it starts and every six hours, and shows a card
+with what was added and improved. *Later* asks again the next day, *Skip* never for that version, and one that failed to install counts as skipped.
+Only if the user says so does it install by itself: when nobody has been at the computer for a while, and not during a game, a film, a call or a
+recording (`release::Memory::may`).
 
 A release counts if it is neither a draft nor a preview, its number is higher, and it has a file `rancor.exe` in this repository with a
-SHA-256 sum. The sum is the one GitHub works out for every uploaded file, and nothing is run before it matches. It guards against a broken download, not
-against somebody who can publish releases here; that would take a signature.
+SHA-256 sum. The sum is the one GitHub works out for every uploaded file, and nothing is run before it matches. It guards against a broken
+download. Against somebody who can publish releases here there is a signature: `rancor.exe.sig`, ECDSA over P-256, of the version and the sum together, so an
+old file cannot come back under a new number. The public key is in `core/release.rs` (a fork gives its own as `RANCOR_KEY`), `platform/sign.rs` checks it
+with what Windows has for that, and a release without the file is not offered. The private key is on no server.
 
 A running program cannot be overwritten, but it can be renamed. So:
 
@@ -370,6 +374,29 @@ So two things have to stay as they are, because older versions rely on them: the
 
 GitHub answers “not found” for a repository that is not public. In that case Rancor asks `gh`, GitHub's own command line tool, if it is installed;
 it signs in by itself, and Rancor never sees a token.
+
+## Profiles
+
+A profile (`core/profile.rs`) says what should be different, and everything it does not mention stays. Before one goes on, the shell keeps how those things were;
+when it goes off, exactly these go back, but not what the user has changed since. What was kept is on the disk, so after a crash or a power cut the next start still knows
+what to put back. The power mode goes back whenever Rancor ends. One that came by itself also goes by itself, and one that was taken off by hand stays off until its reason comes anew.
+Ports and repositories are looked at only while the panel is open. The branch comes from `git` itself, if there is one.
+
+## Tools at the pointer
+
+`ring.rs` is one window for four things: tools, files, places for a window, and the name of a file. The hook for the mouse exists only while the
+Windows key is down. What is being dragged is not known before something is asked to take it, so for a moment there is a small window under the
+pointer that says yes and never takes anything. What the ring does with files goes through `work`, which keeps how to undo it. The shelf (`basket.rs`) holds
+paths, not files.
+
+`core/plain.rs` understands a sentence in the search. It knows a few verbs, sizes, times and kinds of files, and says what it understood in the row, so nothing
+happens that nobody meant. There is no model behind it and nothing goes online.
+
+## What programs leave behind
+
+Nothing in Windows says to whom a folder belongs, only its name does. `core/leftover.rs` compares it with the name, the maker and the file of the program that is
+gone. Folders of Windows, of drivers and of makers are never offered, nor what another installed program could need; a name that is only similar is offered but not ticked.
+It all goes to the Recycle Bin.
 
 ## The first minute
 
@@ -393,7 +420,7 @@ In `%LOCALAPPDATA%\Rancor` (or the folder in `RANCOR_HOME`):
 | `files.json`, `tags.json`, `dock.json` | places and pins of Files; which file has which colours; apps used lately |
 | `taskbar.txt` | there only while the taskbar is hidden |
 | `timer.json` | there only during an update: the timer that was running |
-| `update.json` | which version ran last, and which one you have been told about |
+| `update.json` | which version ran last, which one you have been told about, and those you skipped |
 | `claude.json` | the last plan limits Claude Code reported |
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |
 
@@ -413,4 +440,4 @@ Every file is written next to the old one and then swapped in, so a power cut le
 ## Left out on purpose
 
 - An assistant to chat with: not before 1.0. It needs keys, a renderer for answers, and a good reason to be in a shell.
-- Updates that install themselves: a shell should not restart in the middle of something.
+- Updates that install themselves without having been asked to: a shell should not restart in the middle of something.

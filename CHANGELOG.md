@@ -3,6 +3,31 @@
 What is under a version here becomes the text of its release. Everything up to 0.4.0 is the history of
 [Smooth](https://github.com/fursonek/smooth), from which Rancor was made.
 
+## 0.9.0
+
+### New
+
+- **Profiles for work, games and code.** Win+F1 to F4 puts one on: its dock, its look, its windows and files, who may interrupt, how the computer behaves.
+  The same key takes it off, and everything it changed goes back. A profile can also come by itself with a game, a second screen, a Wi-Fi or your
+  working hours. Each has a panel: the day and who may interrupt, your games and the load, or your code, its branches and what waits on a port.
+- **A ring of tools around the pointer** with Win+Q. Flick towards one, or press its letter. You choose what is in it.
+- **Alt while you drag files** opens a ring for them: convert, make smaller, turn, zip, rename, move, copy, or send to the phone. Every one can be undone.
+- **Shake what you drag** and a small shelf comes to the pointer. It keeps the files until you drag them out somewhere else.
+- **Win and the right button** puts the window under the pointer in a half, a corner, a third, or on the next screen.
+- **Say it in plain words** in the search: `make this smaller than 2 MB`, `quiet until 3`, `convert these to a pdf`, `stay awake for 2 hours`. It means the
+  files you chose in Explorer or copied last.
+- **Draw on the screen** with Win+Shift+D: arrows, boxes and notes over everything, which fade by themselves if you like.
+- **Dim the rest:** everything but the window in front gets darker.
+- **Clean the keyboard:** the keys sleep for two minutes. Both Shift keys or a click wake them.
+- **What a program leaves behind.** After you uninstall one, Rancor looks for its old settings and caches. You choose what goes, and it goes to the Recycle Bin.
+
+### Better
+
+- **New versions ask first.** You see what was added and what was improved, and install it, put it off until tomorrow, or skip it. If you would rather not be asked, let
+  them install by themselves; they wait until nobody is at the computer. Or switch it off altogether.
+- **New versions are signed,** and Rancor installs none whose signature is not right.
+- **Undo is easy to reach:** the island does not open over it any more.
+
 ## 0.8.0
 
 ### New

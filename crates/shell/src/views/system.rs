@@ -329,6 +329,10 @@ fn apps(l: &mut List) {
             l.thing(&IconRef::App(st.cfg.bar.icons.get(&a.id).cloned().unwrap_or(a.id.clone())), &a.name, &from, label, act);
         }
     }
+    l.section(tr("Afterwards"));
+    l.toggle(tr("Look for what was left behind"), tr("Settings and caches of a program that is gone. You choose what goes, and it goes to the Recycle Bin"), st.cfg.general.leftovers, |c| {
+        c.general.leftovers ^= true
+    });
     l.section(tr("More in Windows"));
     windows(l, tr("Parts of Windows and everything else"), "", "appsfeatures");
 }

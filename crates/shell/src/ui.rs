@@ -60,6 +60,7 @@ pub mod g {
     pub const ISLAND: char = '\u{E000}';
     pub const SUN: char = '\u{E706}';
     pub const NIGHT: char = '\u{F08C}';
+    pub const DIM: char = '\u{E793}';
     pub const TIMER: char = '\u{E916}';
     pub const CLOCK: char = '\u{E823}';
     pub const CPU: char = '\u{E950}';
@@ -111,6 +112,8 @@ pub mod g {
     pub const REDO: char = '\u{E7A6}';
     pub const CUT: char = '\u{E8C6}';
     pub const ALL: char = '\u{E8B3}';
+    /// What lies on the small shelf.
+    pub const SHELF: char = '\u{E7B8}';
     pub const SAVE: char = '\u{E74E}';
     pub const OPEN: char = '\u{E8E5}';
     pub const EJECT: char = '\u{F847}';

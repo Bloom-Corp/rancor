@@ -3,6 +3,7 @@ use super::welcome::mark;
 use crate::state::*;
 use crate::ui::*;
 use rancor_compose::painter::Shared;
+use rancor_core::config::Updates;
 use rancor_core::i18n::tr;
 use rancor_core::release::{Note, Release, Version};
 use rancor_core::{rect, Rect};
@@ -13,15 +14,35 @@ const HEAD: f32 = 46.0;
 const FOOT: f32 = 38.0;
 /// The notes scroll when there are more than fit in here.
 const NOTES: f32 = 280.0;
+/// The switch below them.
+const ALONE: f32 = 46.0;
+/// What the parts of the changelog are about.
+fn part(t: &str) -> &str {
+    match t {
+        "New" => tr("Added"),
+        "Better" => tr("Improved"),
+        "Fixed" => tr("Fixed"),
+        "Security" => tr("Security"),
+        t => t,
+    }
+}
+/// Only while there is something to choose.
+fn alone(st: &State) -> f32 {
+    if st.update.newer().is_some() && !st.update.busy() {
+        ALONE
+    } else {
+        0.0
+    }
+}
 
 /// Each note with its place in a column of this width, and the height of them all.
 fn places<'a>(sh: &Shared, r: &'a Release, w: f32) -> (Vec<(&'a Note, Rect)>, f32) {
     let mut y = 0.0;
     let list = r.notes.iter().enumerate().map(|(i, n)| {
         let (text, x, size, weight, gap) = match n {
-            Note::Head(t) => (t, 0.0, 13.0, 600, if i > 0 { 12.0 } else { 0.0 }),
-            Note::Item(t) => (t, 16.0, 13.0, 400, 7.0),
-            Note::Text(t) => (t, 0.0, 13.0, 400, 7.0),
+            Note::Head(t) => (part(t), 0.0, 14.0, 650, if i > 0 { 16.0 } else { 0.0 }),
+            Note::Item(t) => (t.as_str(), 16.0, 13.0, 400, 7.0),
+            Note::Text(t) => (t.as_str(), 0.0, 13.0, 400, 7.0),
         };
         let h = sh.measure(text, size, weight, Some(w - x)).1.ceil();
         y += if i > 0 { gap } else { 0.0 };
@@ -42,7 +63,7 @@ fn trouble(st: &State, sh: &Shared) -> f32 {
 pub fn size(st: &State, sh: &Shared, ctx: Ctx) -> (f32, f32) {
     let notes = st.update.release.as_ref().map_or(0.0, |r| places(sh, r, W - 2.0 * PAD).1);
     let notes = if notes > 0.0 { notes.min(NOTES) + 16.0 } else { 0.0 };
-    (W, (PAD + HEAD + notes + trouble(st, sh) + 18.0 + FOOT + PAD - 4.0).min(ctx.h - 24.0))
+    (W, (PAD + HEAD + notes + trouble(st, sh) + alone(st) + 18.0 + FOOT + PAD - 4.0).min(ctx.h - 24.0))
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -68,6 +89,15 @@ pub fn draw(ui: &mut Ui) {
 
     let mut foot = a.cut_bottom(FOOT);
     a.cut_bottom(18.0);
+    if alone(st) > 0.0 {
+        let r = a.cut_bottom(ALONE);
+        let mut r = rect(r.x, r.y + 14.0, r.w, r.h - 14.0);
+        let itself = st.cfg.general.updates == Updates::Itself;
+        let label = tr("Install new ones by itself from now on");
+        let to = if itself { Updates::Tell } else { Updates::Itself };
+        ui.toggle(r.cut_right(46.0), itself, label, Act::Set(std::rc::Rc::new(move |c| c.general.updates = to)));
+        ui.text(label, r, 13.0, 400, c.text);
+    }
     if let Stage::Failed(e) = &u.stage {
         let r = a.cut_bottom(trouble(st, ui.p.shared()));
         ui.para(e, rect(r.x, r.y + 16.0, r.w, r.h - 16.0), 12.5, c.bad);
@@ -111,8 +141,9 @@ pub fn draw(ui: &mut Ui) {
         foot.cut_right(6.0);
     };
     if newer {
-        last(if matches!(u.stage, Stage::Failed(_)) { tr("Try again") } else { tr("Update now") }, Kind::Primary, Act::Update);
-        last(tr("Later"), Kind::Quiet, Act::Close);
+        last(if matches!(u.stage, Stage::Failed(_)) { tr("Try again") } else { tr("Install") }, Kind::Primary, Act::Update);
+        last(tr("Later"), Kind::Normal, Act::UpdateLater);
+        last(tr("Skip"), Kind::Quiet, Act::UpdateSkip);
     } else {
         last(tr("Close"), Kind::Normal, Act::Close);
     }
@@ -124,7 +155,7 @@ pub fn body(ui: &mut Ui) {
     let w = ui.p.area().w;
     for (n, at) in places(ui.p.shared(), r, w).0 {
         match n {
-            Note::Head(t) => ui.text(t, at, 13.0, 600, c.dim),
+            Note::Head(t) => ui.text(part(t), at, 14.0, 650, c.text),
             Note::Text(t) => drop(ui.para(t, at, 13.0, c.text)),
             Note::Item(t) => {
                 ui.p.circle(5.0, at.y + 9.0, 2.2, c.accent);

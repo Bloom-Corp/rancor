@@ -364,12 +364,16 @@ pub fn board(x: i32, y: i32, w: i32, h: i32) -> Result<isize> {
 /// The same, but clicks and the wheel go through to what is below.
 pub fn pane(x: i32, y: i32, w: i32, h: i32) -> Result<isize> {
     let win = board(x, y, w, h)?;
+    through(win);
+    Ok(win)
+}
+/// Clicks go through it from now on.
+pub fn through(win: isize) {
     unsafe {
         let had = GetWindowLongPtrW(hwnd(win), GWL_EXSTYLE);
         SetWindowLongPtrW(hwnd(win), GWL_EXSTYLE, had | (WS_EX_TRANSPARENT | WS_EX_LAYERED).0 as isize);
         let _ = SetLayeredWindowAttributes(hwnd(win), COLORREF(0), 255, LWA_ALPHA);
     }
-    Ok(win)
 }
 /// It is in no picture of the screen from now on.
 pub fn unseen(win: isize) {
@@ -404,6 +408,12 @@ pub fn region(input: isize, boxes: &[(i32, i32, i32, i32, i32)]) {
 pub fn visible(h: isize, on: bool) {
     unsafe {
         let _ = ShowWindow(hwnd(h), if on { SW_SHOWNOACTIVATE } else { SW_HIDE });
+    }
+}
+/// Somewhere else, and nothing but that.
+pub fn carry(h: isize, x: i32, y: i32) {
+    unsafe {
+        let _ = SetWindowPos(hwnd(h), None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     }
 }
 pub fn raise(h: isize) {

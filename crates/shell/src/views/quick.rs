@@ -10,6 +10,16 @@ use std::rc::Rc;
 const W: f32 = 384.0;
 const PAD: f32 = 16.0;
 const TRAY_COLS: usize = 8;
+/// Without the last row of tiles.
+fn main_height(st: &State, ctx: Ctx) -> f32 {
+    let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
+    let n = tray(st).len().div_ceil(TRAY_COLS) as f32;
+    PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 3.0 * 66.0 + 2.0 * 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
+}
+/// Those come on screens with room for them.
+fn roomy(st: &State, ctx: Ctx) -> bool {
+    main_height(st, ctx) + 74.0 <= ctx.h - 24.0
+}
 
 fn tray(st: &State) -> Vec<usize> {
     st.tray.iter().enumerate().filter(|(_, i)| !i.hidden && !i.of_windows() && i.image.is_some()).map(|(i, _)| i).collect()
@@ -33,11 +43,7 @@ fn brightness(st: &State, ctx: Ctx) -> Option<&rancor_platform::power::Screen> {
 
 pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
     let h = match q {
-        Quick::Main => {
-            let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
-            let n = tray(st).len().div_ceil(TRAY_COLS) as f32;
-            PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 3.0 * 66.0 + 2.0 * 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
-        }
+        Quick::Main => main_height(st, ctx) + if roomy(st, ctx) { 74.0 } else { 0.0 },
         // As long as the list, but it neither jumps with every net that comes and goes nor gets too short to say something.
         Quick::Wifi => net_height(st.net.networks.len().clamp(4, 7) as f32 * LINE + asked(st)),
         Quick::Bluetooth => net_height(st.net.devices.len().clamp(3, 7) as f32 * LINE),
@@ -96,7 +102,7 @@ fn wide(ui: &mut Ui, r: Rect, glyph: char, title: &str, sub: &str, on: bool, act
     ui.text(sub, rect(a.x, a.cy() + 1.0, a.w, 16.0), 12.0, 400, c.dim);
 }
 
-fn small(ui: &mut Ui, r: Rect, glyph: char, label: &str, on: Option<bool>, act: Act) {
+pub(super) fn small(ui: &mut Ui, r: Rect, glyph: char, label: &str, on: Option<bool>, act: Act) {
     let c = ui.c;
     let lit = on == Some(true);
     ui.pane(r, 22.0, if lit { c.accent } else { c.card });
@@ -170,7 +176,8 @@ fn main(ui: &mut Ui, mut a: Rect) {
 
     let focus = st.timer.as_ref().is_some_and(|t| t.focus);
     let deaf = st.sound.deaf == Some(true);
-    let tiles: [(char, &str, Option<bool>, Act); 12] = [
+    let worn = st.profile.as_ref();
+    let tiles: [(char, &str, Option<bool>, Act); 16] = [
         (g::BELL, tr("Quiet"), Some(st.cfg.alerts.do_not_disturb), Act::Set(Rc::new(|c| c.alerts.do_not_disturb ^= true))),
         (g::FOCUS, tr("Focus"), Some(focus), if focus { Act::TimerStop } else { Act::Focus }),
         (g::BRUSH, if c.dark { tr("Dark") } else { tr("Light") }, Some(c.dark), {
@@ -186,9 +193,13 @@ fn main(ui: &mut Ui, mut a: Rect) {
         (g::NIGHT, tr("Night light"), None, Act::Url("ms-settings:nightlight".into())),
         (g::CAST, tr("Cast"), None, Act::Url("ms-settings-connectabledevices:devicediscovery".into())),
         (g::ACCESS, tr("Accessibility"), None, Act::Url("ms-settings:easeofaccess".into())),
+        (worn.map_or(g::PERSON, |p| crate::profile::glyph(p.0)), worn.map_or(tr("Profiles"), |p| crate::ring::tr_name(&p.1)), Some(worn.is_some()), Act::Open(What::Profile)),
+        (g::EDIT, tr("Draw"), None, Act::Sketch),
+        (g::SHELF, tr("Shelf"), None, Act::Basket),
+        (g::DIM, tr("Dim the rest"), Some(st.cfg.tiles.dim), Act::Dim),
     ];
     let mut it = tiles.into_iter();
-    for _ in 0..3 {
+    for _ in 0..if roomy(st, ui.ctx) { 4 } else { 3 } {
         for r in a.cut_top(66.0).columns(4, 8.0) {
             if let Some((gl, l, on, act)) = it.next() {
                 small(ui, r, gl, l, on, act);

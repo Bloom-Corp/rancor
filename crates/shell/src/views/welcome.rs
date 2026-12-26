@@ -16,7 +16,7 @@ pub fn size(ctx: Ctx, step: u8) -> (f32, f32) {
         1 => (720.0, 486.0),
         2 => (720.0, 462.0),
         3 => (640.0, 432.0),
-        _ => (640.0, 424.0),
+        _ => (640.0, 502.0),
     };
     (w.min(ctx.w - 24.0), h.min(ctx.h - 90.0))
 }
@@ -111,14 +111,16 @@ pub fn draw(ui: &mut Ui, step: u8) {
             }
         }
         _ => {
-            head(ui, &mut a, tr("Six keys, and it is yours."), tr("The rest finds you. All keys are in the settings."));
-            let keys: [(&[&str], &str); 6] = [
+            head(ui, &mut a, tr("Eight moves, and it is yours."), tr("The rest finds you. All keys are in the settings."));
+            let keys: [(&[&str], &str); 8] = [
                 (&["Win"], tr("Search everything")),
                 (&["Win", "Tab"], tr("All windows at once")),
                 (&["Win", "N"], tr("Notification Centre")),
                 (&["Win", "V"], tr("What you copied")),
                 (&["Win", "Shift", "S"], tr("Catch the screen and draw on it")),
-                (&["Alt", "Tab"], tr("Switch windows")),
+                (&["Win", "Q"], tr("Tools around the pointer")),
+                (&["Win", "F1"], tr("Ready for work, games or code")),
+                (&[tr("Shake")], tr("A shelf for what you are dragging")),
             ];
             let two = a.columns(2, 12.0);
             for (i, (caps, what)) in keys.into_iter().enumerate() {

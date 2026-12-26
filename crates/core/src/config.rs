@@ -1,6 +1,8 @@
 //! Settings. One TOML file; anything missing or wrong falls back to its default.
 use crate::color::{Color, TINT};
 use crate::feeds::Town;
+use crate::profile::Profiles;
+use crate::ring::Tool;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -182,6 +184,8 @@ pub struct Config {
     pub share: Share,
     pub games: Games,
     pub tiles: Tiles,
+    pub ring: Ring,
+    pub profiles: Profiles,
     pub desktop: Desktop,
     pub lock: Lock,
     pub themes: Themes,
@@ -225,8 +229,41 @@ pub struct General {
     pub clock: Clock,
     pub week_starts_monday: bool,
     pub welcomed: bool,
-    /// Ask GitHub for new versions.
-    pub updates: bool,
+    /// Ask GitHub for new versions, and what to do about them.
+    pub updates: Updates,
+    /// Look for what a program left behind once it is uninstalled.
+    pub leftovers: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Updates {
+    /// Say what is new in it, and let the user choose.
+    #[default]
+    Tell,
+    /// Put it in place when nobody is there.
+    Itself,
+    Off,
+}
+impl Updates {
+    pub const ALL: [Updates; 3] = [Updates::Tell, Updates::Itself, Updates::Off];
+}
+impl<'de> Deserialize<'de> for Updates {
+    /// It used to be only on or off.
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Updates, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Any {
+            Old(bool),
+            New(String),
+        }
+        Ok(match Any::deserialize(d)? {
+            Any::Old(false) => Updates::Off,
+            Any::New(s) if s == "off" => Updates::Off,
+            Any::New(s) if s == "itself" => Updates::Itself,
+            _ => Updates::Tell,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -438,6 +475,8 @@ pub struct Alerts {
     /// Say how full the battery of headphones is when they connect.
     pub headphones: bool,
     pub muted: Vec<String>,
+    /// Only these show themselves; nobody in here: all do.
+    pub only: Vec<String>,
 }
 
 impl Alerts {
@@ -509,10 +548,13 @@ pub struct Keys {
     pub note: bool,
     pub beam: bool,
     pub lang: bool,
+    pub draw: bool,
+    /// The Windows key itself does nothing, as games like it.
+    pub no_win: bool,
 }
 impl Default for Keys {
     fn default() -> Self {
-        Self { run: true, files: true, settings: true, tools: true, widgets: true, note: true, beam: true, lang: true }
+        Self { run: true, files: true, settings: true, tools: true, widgets: true, note: true, beam: true, lang: true, draw: true, no_win: false }
     }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -544,6 +586,9 @@ pub struct Tiles {
     pub titles: bool,
     /// Red, yellow and green over the buttons of the window in front.
     pub lights: bool,
+    /// Everything but the window in front is darker, by so many hundredths.
+    pub dim: bool,
+    pub dim_by: u8,
     /// Which corner a floating window rests in, and how wide it is, as it was left last.
     pub float_corner: u8,
     pub float_width: u16,
@@ -560,7 +605,28 @@ pub enum Corners {
 }
 impl Default for Tiles {
     fn default() -> Self {
-        Self { edges: true, keys: true, gap: 8, border: false, corners: Corners::Auto, titles: false, lights: false, float_corner: 3, float_width: 340 }
+        Self { edges: true, keys: true, gap: 8, border: false, corners: Corners::Auto, titles: false, lights: false, dim: false, dim_by: 35, float_corner: 3, float_width: 340 }
+    }
+}
+
+/// The things to do around the pointer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ring {
+    /// Win+Q.
+    pub on: bool,
+    /// Alt, while files are on the pointer.
+    pub files: bool,
+    /// Files that are shaken get a small shelf right there.
+    pub shake: bool,
+    /// The Windows key and the right button move windows.
+    pub windows: bool,
+    /// What is in it, from the top and clockwise.
+    pub tools: Vec<Tool>,
+}
+impl Default for Ring {
+    fn default() -> Self {
+        Self { on: true, files: true, shake: true, windows: true, tools: Tool::ALL.to_vec() }
     }
 }
 
@@ -712,7 +778,8 @@ impl Default for General {
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,
-            updates: true,
+            updates: Updates::Tell,
+            leftovers: true,
         }
     }
 }
@@ -778,7 +845,20 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, night: false, night_from: 22 * 60, night_to: 7 * 60, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, headphones: true, muted: vec![] }
+        Self {
+            do_not_disturb: false,
+            night: false,
+            night_from: 22 * 60,
+            night_to: 7 * 60,
+            in_pill: true,
+            codes: true,
+            seconds: 6,
+            agents: Agents::Off,
+            shots: true,
+            headphones: true,
+            muted: vec![],
+            only: vec![],
+        }
     }
 }
 impl Default for Games {
@@ -840,6 +920,8 @@ impl Config {
             share: section(&t, "share"),
             games: section(&t, "games"),
             tiles: section(&t, "tiles"),
+            ring: section(&t, "ring"),
+            profiles: section(&t, "profiles"),
             desktop: section(&t, "desktop"),
             lock: section(&t, "lock"),
             themes: section(&t, "themes"),
@@ -882,6 +964,10 @@ impl Config {
             self.look.accent.clear();
         }
         self.tiles.gap = self.tiles.gap.min(24);
+        self.tiles.dim_by = self.tiles.dim_by.clamp(10, 80);
+        let mut tools = vec![];
+        self.ring.tools.retain(|t| !tools.contains(t) && (tools.push(*t), true).1);
+        self.profiles.repair();
         self.desktop.size = self.desktop.size.clamp(40, 128);
         let mut there = vec![];
         self.desktop.widgets.retain(|w| !there.contains(&w.piece) && (there.push(w.piece), true).1);
@@ -942,6 +1028,15 @@ mod tests {
     fn limits_count_down_unless_told_otherwise() {
         let ai = |s: &str| Config::parse(s).ai;
         assert_eq!((ai("").shown(0.25), ai("[ai]\ncount = \"used\"\n").shown(0.25)), (0.75, 0.25));
+    }
+    #[test]
+    fn whoever_wanted_no_updates_still_gets_none() {
+        let of = |s: &str| Config::parse(&format!("[general]\nupdates = {s}\nname = \"Ola\"\n")).general;
+        assert_eq!([of("false"), of("true"), of("\"itself\""), of("\"off\""), of("\"?\"")].map(|g| g.updates), [Updates::Off, Updates::Tell, Updates::Itself, Updates::Off, Updates::Tell]);
+        assert_eq!(of("false").name, "Ola");
+        let mut c = Config::default();
+        c.general.updates = Updates::Itself;
+        assert_eq!(Config::parse(&c.text()), c);
     }
     #[test]
     fn a_broken_file_is_kept() {

@@ -12,6 +12,7 @@ use rancor_core::edit::TextBox;
 use rancor_core::feeds::{Sky, Town, Weather};
 use rancor_core::i18n::tr;
 use rancor_core::ics::Event;
+use rancor_core::profile::For;
 use rancor_core::release::{Note, Release, Version};
 use rancor_core::removal::{Entry, Remove};
 use rancor_core::stash::{Picture, Sort, StashKind};
@@ -289,7 +290,26 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "switcher" => What::Switcher,
         "windows" => What::Windows("Notes".into()),
         "carried" => What::Carried(61),
+        "left" => {
+            use rancor_core::leftover::Sure;
+            let left = |p: &str, size, sure| (os::left::Left { path: format!(r"C:\Users\Mia\AppData\{p}"), size, sure }, sure == Sure::Yes);
+            st.left = (
+                "Harbour Notes".into(),
+                vec![left(r"Local\Harbour Notes", 214_000_000, Sure::Yes), left(r"Roaming\Harbour Notes", 3_400_000, Sure::Yes), left(r"Local\harbour-notes-updater", 88_000_000, Sure::Maybe)],
+            );
+            What::Left
+        }
         "quick" => What::Quick(Quick::Main),
+        "profile" | "profile-work" | "profile-gaming" | "profile-dev" => {
+            developer(st);
+            st.profile = match name {
+                "profile-work" => Some((For::Work, "Work".into())),
+                "profile-gaming" => Some((For::Gaming, "Gaming".into())),
+                "profile-dev" => Some((For::Dev, "Dev".into())),
+                _ => None,
+            };
+            What::Profile
+        }
         "wifi" => What::Quick(Quick::Wifi),
         "bluetooth" => What::Quick(Quick::Bluetooth),
         "sound" => What::Quick(Quick::Sound),
@@ -640,15 +660,33 @@ fn new_version(newer: bool) -> Update {
     let item = |t: &str| Note::Item(t.into());
     let notes = vec![
         Note::Head("New".into()),
-        item("Rancor updates itself: the pill tells when there is a new version, one click brings it."),
-        item("Windows can be moved to another screen by dragging their preview."),
+        item("A ring of tools around the pointer: Win+Q, a flick, done."),
+        item("Shake a file while you drag it, and a small shelf comes to hold it."),
+        item("Profiles for work, games and code: one key, and the whole computer is ready."),
         Note::Head("Better".into()),
         item("Alt+Tab lays windows out wider than tall."),
         item("Notifications show the picture of whoever wrote."),
     ];
     let version = if newer { Version(own.0, own.1 + 1, 0) } else { own };
-    let release = Release { version, notes, url: String::new(), api: String::new(), size: 1, sum: String::new(), page: String::new() };
-    Update { release: Some(release), stage: Stage::Rest, looked: Some(Date::new(2026, 5, 14).at(16 * 60)) }
+    let release = Release { version, notes, url: String::new(), api: String::new(), size: 1, sum: String::new(), sig: Default::default(), page: String::new() };
+    Update { release: Some(release), stage: Stage::Rest, looked: Some(Date::new(2026, 5, 14).at(16 * 60)), skipped: false }
+}
+
+/// For the panel of the profiles.
+fn developer(st: &mut State) {
+    use rancor_core::repo::Repo;
+    let port = |port, exe: &str, here| os::ports::Port { port, pid: 1, exe: exe.into(), here };
+    let repo = |name: &str, branch: &str, ahead, behind, changed| Repo { path: format!(r"C:\code\{name}"), name: name.into(), branch: branch.into(), ahead, behind, changed };
+    st.dev =
+        Dev { ports: vec![port(3000, "node", true), port(5173, "node", false), port(5432, "postgres", true)], repos: vec![repo("harbour", "main", 2, 0, 5), repo("lighthouse", "new-lamp", 0, 3, 0)] };
+    (st.stats.cpu, st.stats.mem_used, st.stats.mem_total) = (0.18, 9 << 30, 16 << 30);
+    st.mode = Some(os::power::Mode::Performance);
+    let ev = |title: &str, place: &str, from: i64, long: i64| Event { title: title.into(), place: place.into(), start: st.now + from, end: st.now + from + long, all_day: false };
+    st.events = vec![ev("Weekly planning", "Room 4", 1380, 1800), ev("Lunch with Mia", "", 7200, 3600)];
+    st.cfg.alerts.only = vec!["Mail".into(), "Notes".into()];
+    st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]);
+    let game = |id: &str, name: &str| os::apps::App { id: id.into(), name: name.into(), ..st.apps[0].clone() };
+    st.apps.extend([game("steam:1", "Tide Runner"), game("steam:2", "Night Bus"), game("lantern", "Lantern")]);
 }
 
 fn agent(title: &str, phase: Phase) -> Agent {

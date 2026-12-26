@@ -170,7 +170,20 @@ impl App {
                     if matches!(a.remove, Remove::Package(_)) {
                         self.say(&tr("Uninstalling {}").replace("{}", &a.name), "");
                     }
-                    jobs::uninstall(&self.link, a);
+                    jobs::uninstall(&self.link, a, self.st.cfg.general.leftovers);
+                }
+            }
+            Act::LeftPick(n) => {
+                if let Some(l) = self.st.left.1.get_mut(n) {
+                    l.1 ^= true;
+                    self.dirty |= topic::VIEW;
+                }
+            }
+            Act::LeftGo => {
+                let v: Vec<String> = std::mem::take(&mut self.st.left.1).into_iter().filter(|l| l.1).map(|l| l.0.path).collect();
+                self.close(true);
+                if !v.is_empty() {
+                    self.work(crate::ui::g::DELETE, tr("Cleaning up"), rancor_platform::folder::Job::Bin(v));
                 }
             }
             Act::HideApp(id) => self.set(|c| c.bar.hidden_apps.push(id)),
@@ -657,6 +670,113 @@ impl App {
                     crate::update::fetch(&self.link, r, self.run.trial);
                 }
             }
+            Act::UpdateLater | Act::UpdateSkip => {
+                if let Some(v) = self.st.update.newer().map(|r| r.version) {
+                    if matches!(a, Act::UpdateLater) {
+                        self.memory.later(v, util::now());
+                    } else {
+                        self.memory.skip(v);
+                        self.st.update.skipped = true;
+                    }
+                    let _ = rancor_core::store::save(&crate::update::memory_file(), &self.memory);
+                    self.dirty |= topic::UPDATE;
+                }
+                self.close(true);
+            }
+            Act::Ring => self.toggle_ring(),
+            Act::Basket => self.toggle_basket(),
+            Act::Sketch => self.toggle_sketch(),
+            Act::Dim => self.toggle_dim(),
+            Act::Clean => self.begin_clean(),
+            Act::QuietFor(secs) => {
+                self.st.hush = Some(self.st.now + secs);
+                let t = self.st.clock(rancor_core::date::minutes(self.st.now + secs));
+                self.close(false);
+                self.flash(Flash::Copied(tr("Quiet until {}").replace("{}", &t)), 2400);
+            }
+            Act::Loud(v) => {
+                self.slide_to(&Slide::Volume, v as f32 / 100.0);
+                self.slide_end(&Slide::Volume);
+                self.volume_shown();
+            }
+            Act::Bright(v) => {
+                if let Some(m) = self.st.screens.iter().find(|s| s.monitor == at.monitor).or(self.st.screens.first()).map(|s| s.monitor) {
+                    self.slide_to(&Slide::Brightness(m), v as f32 / 100.0);
+                    self.slide_end(&Slide::Brightness(m));
+                }
+                self.close(false);
+            }
+            Act::Desktop => {
+                self.close(false);
+                if !self.run.hands_off {
+                    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_D, VK_LWIN};
+                    keys::send(&[VK_LWIN], VK_D);
+                }
+            }
+            Act::Quiet if self.st.hush.take().is_some_and(|t| t > self.st.now) && !self.st.cfg.alerts.do_not_disturb => {
+                self.flash(Flash::Switch(crate::ui::g::MOON, tr("Do not disturb"), false), 1600);
+            }
+            Act::Quiet => {
+                self.set(|c| c.alerts.do_not_disturb ^= true);
+                let on = self.st.cfg.alerts.do_not_disturb;
+                self.flash(Flash::Switch(crate::ui::g::MOON, tr("Do not disturb"), on), 1600);
+            }
+            Act::Profile(name) => self.toggle_profile(name),
+            Act::EditProfile(n) => {
+                self.set_field(None);
+                self.st.drafts.remove(&Field::Profile);
+                self.st.editing = n;
+                self.dirty |= topic::VIEW;
+            }
+            Act::NewProfile => {
+                let names: Vec<String> = self.st.cfg.profiles.all.iter().map(|p| p.name.clone()).collect();
+                let name = (1..).map(|i| if i == 1 { tr("My profile").to_string() } else { format!("{} {i}", tr("My profile")) }).find(|n| !names.contains(n)).unwrap();
+                self.st.editing = names.len();
+                self.st.drafts.remove(&Field::Profile);
+                self.set(move |c| c.profiles.all.push(rancor_core::profile::Profile { name, ..Default::default() }));
+            }
+            Act::SuitProfile(n) => self.suit_profile(n),
+            Act::OpensWith(n, folder) => jobs::choose_open(&self.link, n, folder),
+            Act::Together => self.open_together(),
+            Act::StopPort(port, pid) => {
+                if !rancor_platform::ports::stop(port, pid) {
+                    self.say(tr("Windows did not allow it"), "");
+                }
+                self.peeks = 1;
+                self.later(Tick::Dev, 250);
+            }
+            Act::Terminal(dir) => {
+                self.close(false);
+                let dir = Some(dir).filter(|d| !d.is_empty()).or_else(|| self.code_folders().into_iter().next()).or_else(|| std::env::var("USERPROFILE").ok());
+                if let Some(d) = dir.filter(|_| !self.run.hands_off) {
+                    util::terminal(&d);
+                }
+            }
+            Act::Tidy => {
+                let text = match clipboard::read(self.link_host()) {
+                    Some(clipboard::Clip::Text(t)) => rancor_core::json::tidy(&t),
+                    _ => None,
+                };
+                match text {
+                    Some(t) if self.copy(&t) => self.flash(Flash::Copied(tr("The JSON is tidy").into()), 1800),
+                    _ => self.flash(Flash::Copied(tr("No JSON on the clipboard").into()), 2200),
+                }
+            }
+            Act::Look => {
+                self.open(What::Live, Some(at.monitor), None);
+                self.act(Act::Room(Room::Mirror), at);
+            }
+            Act::Todo(t) => {
+                let text = t.split_whitespace().collect::<Vec<_>>().join(" ");
+                self.st.todos.push(Todo { text, done: false, day: self.st.today() });
+                self.todos_changed();
+                self.flash(Flash::Copied(tr("Added to your to-dos").into()), 1800);
+            }
+            Act::Undo => self.take_back(),
+            Act::With(d, files) => {
+                self.close(false);
+                self.do_with(d, files);
+            }
             Act::ColorPicker => {
                 self.close(false);
                 crate::pick::colour(&self.link);
@@ -979,6 +1099,11 @@ impl App {
                     self.set_field(None);
                     self.keep_layout(name);
                 }
+            }
+            Field::Profile => {
+                self.set_field(None);
+                clear(self);
+                self.name_profile(text);
             }
             Field::Dress => {
                 let name = text.trim().to_string();

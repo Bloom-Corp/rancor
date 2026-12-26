@@ -8,6 +8,8 @@ pub struct Entry {
     /// Its place in the registry, to see later whether it is still there.
     pub key: String,
     pub name: String,
+    /// Who made it.
+    pub maker: String,
     /// The folder it was installed to, if it says so.
     pub place: String,
     pub icon: String,
@@ -33,7 +35,7 @@ fn path(s: &str) -> String {
     s.trim().trim_matches('"').replace('/', "\\").trim_end_matches('\\').to_lowercase()
 }
 /// `C:\Apps\Mail\mail.exe,0` → the path without the number of the icon.
-fn icon(s: &str) -> String {
+pub fn icon(s: &str) -> String {
     match s.rsplit_once(',') {
         Some((p, n)) if n.trim().parse::<i32>().is_ok() => path(p),
         _ => path(s),
@@ -154,7 +156,7 @@ pub fn msi(line: &str) -> String {
 mod tests {
     use super::*;
     fn e(name: &str, place: &str, icon: &str, command: &str) -> Entry {
-        Entry { key: format!("{name}|{command}"), name: name.into(), place: place.into(), icon: icon.into(), command: command.into() }
+        Entry { key: format!("{name}|{command}"), name: name.into(), maker: String::new(), place: place.into(), icon: icon.into(), command: command.into() }
     }
     fn found(l: &[Entry], name: &str, file: &str) -> Option<&'static str> {
         Entries::new(l.to_vec()).find(name, file).map(|e| &*e.name.clone().leak())

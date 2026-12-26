@@ -358,6 +358,56 @@ fn flash(f: &mut Flow, st: &State) {
             }
             f.gap(16.0);
         }
+        Flash::Work(glyph, doing, done) => {
+            f.gap(13.0);
+            f.add(22.0, |ui, r| {
+                ui.p.ring(r.cx(), r.cy(), 9.5, 2.4, *done as f32 / 100.0, BLUE, c.track);
+                ui.p.icon(*glyph, r, 9.0, c.text);
+            });
+            f.gap(9.0);
+            f.text(doing, 13.0, 600, c.text);
+            f.gap(20.0);
+            f.sized(&if *done > 0 { percent(*done as f32 / 100.0) } else { "…".to_string() }, "88%", 13.0, 600, c.dim);
+            f.gap(15.0);
+        }
+        Flash::Made(path, n, undo) => {
+            f.gap(9.0);
+            if path.is_empty() {
+                f.gap(4.0);
+                f.add(16.0, |ui, r| ui.p.icon(g::CHECK, r, 13.0, GREEN));
+            } else {
+                f.add(20.0, |ui, r| ui.picture(&IconRef::File(path.clone()), r.center(20.0, 20.0)));
+            }
+            f.gap(9.0);
+            let name = match n {
+                0 => tr("Done").to_string(),
+                1 => crate::ring::name(path).to_string(),
+                _ => rancor_core::i18n::plural(*n as u64, "file", "files", ["plik", "pliki", "plików"]),
+            };
+            let w = f.sh.measure(&name, 13.0, 600, None).0.ceil().min(200.0) + 1.0;
+            f.add(w, |ui, r| ui.text(&name, r, 13.0, 600, c.text));
+            f.gap(16.0);
+            f.text(if *undo { tr("Undo") } else { tr("Show") }, 13.0, 600, BLUE.mix(Color::WHITE, 0.25));
+            f.gap(16.0);
+        }
+        Flash::Copied(t) => {
+            f.gap(14.0);
+            f.add(16.0, |ui, r| ui.p.icon(g::CHECK, r, 13.0, GREEN));
+            f.gap(9.0);
+            f.text(t, 13.0, 600, c.text);
+            f.gap(17.0);
+        }
+        Flash::Worn(glyph, name, on) => {
+            f.gap(14.0);
+            f.add(18.0, |ui, r| ui.p.icon(*glyph, r, 16.0, if *on { st.pal.accent } else { c.faint }));
+            f.gap(9.0);
+            f.text(name, 13.0, 600, c.text);
+            f.gap(8.0);
+            f.text(if *on { tr("On") } else { tr("Off") }, 13.0, 400, c.dim);
+            f.gap(20.0);
+            f.text(tr("Undo"), 13.0, 600, BLUE.mix(Color::WHITE, 0.25));
+            f.gap(16.0);
+        }
         Flash::Lang(name, short) => {
             f.gap(13.0);
             f.add(26.0, |ui, r| {

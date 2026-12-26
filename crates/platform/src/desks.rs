@@ -42,6 +42,8 @@ pub enum Cmd {
     Move(isize, u128),
     /// One more, and this window goes there.
     MoveToNew(isize),
+    /// To the desktop beside this one, and we go with it. `true`: the one before.
+    Beside(isize, bool),
 }
 
 const SHELL: GUID = GUID::from_u128(0xC2F03A33_21F5_47FA_B4BB_156362A2F239);
@@ -184,6 +186,14 @@ impl Shell {
                     self.run(&Cmd::Add)?;
                     let new = self.desks()?.last().ok_or(E_FAIL)?.0;
                     self.run(&Cmd::Move(*h, new))
+                }
+                Cmd::Beside(h, back) => {
+                    let (all, now) = written();
+                    let i = now.and_then(|n| all.iter().position(|d| *d == n)).ok_or(E_FAIL)?;
+                    let to = if *back { i.checked_sub(1) } else { Some(i + 1) };
+                    let to = to.and_then(|i| all.get(i)).ok_or(E_INVALIDARG)?;
+                    self.run(&Cmd::Move(*h, *to))?;
+                    self.run(&Cmd::Go(*to))
                 }
                 Cmd::Move(h, id) => {
                     let all = self.desks()?;

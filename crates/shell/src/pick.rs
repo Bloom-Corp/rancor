@@ -17,6 +17,7 @@ pub enum Kind {
     Picture,
     Film,
     Backup,
+    Any,
 }
 /// Let the user choose one. Blocks, so call it on its own thread.
 pub fn file(kind: Kind) -> Option<String> {
@@ -26,11 +27,24 @@ pub fn file(kind: Kind) -> Option<String> {
         let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL).ok()?;
         let (name, kinds) = match kind {
             Kind::Picture => (tr("Picture"), w!("*.png;*.ico;*.jpg;*.jpeg;*.webp;*.bmp")),
+            Kind::Any => (tr("Files"), w!("*.*")),
             Kind::Film => (tr("Video"), w!("*.mp4;*.mov;*.mkv;*.webm;*.wmv;*.m4v;*.avi")),
             Kind::Backup => (tr("Settings of Rancor"), w!("*.rancor")),
         };
         let name = HSTRING::from(name);
         d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: kinds }]).ok()?;
+        d.Show(None).ok()?;
+        d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok().map(rancor_platform::util::take)
+    }
+}
+
+/// Let the user choose a folder. Blocks as well.
+pub fn folder() -> Option<String> {
+    unsafe {
+        CoUninitialize();
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL).ok()?;
+        d.SetOptions(d.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
         d.Show(None).ok()?;
         d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok().map(rancor_platform::util::take)
     }

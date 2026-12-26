@@ -67,9 +67,24 @@ pub enum Key {
     Beam,
     /// Win+Space: the next language of the keyboard, or with Shift the one before.
     Lang(bool),
+    /// Win+Q: a few things to do around the pointer.
+    Ring,
+    /// Win+Shift+D: a pen for the screen.
+    Draw,
+    /// Win+F1…F4, counted from 0.
+    Profile(usize),
+    /// Alt was tapped while something is on the pointer.
+    Tap,
+    /// A key pressed while `TAKING`, and whether Shift was held.
+    Taken(u16, bool),
+    /// The right button went down on a window with the Windows key held, and was let go again.
+    Pick,
+    Picked,
+    /// The keyboard has been cleaned: both Shift keys were pressed, or the time was up.
+    Cleaned,
 }
 /// Those with Win, each on its own switch: the key, whether Shift is held, what it is.
-pub const EXTRA: [(u16, bool, Key); 9] = [
+pub const EXTRA: [(u16, bool, Key); 15] = [
     (0x52, false, Key::Run),
     (0x45, false, Key::Files),
     (0x49, false, Key::Settings),
@@ -79,6 +94,12 @@ pub const EXTRA: [(u16, bool, Key); 9] = [
     (0x50, false, Key::Beam),
     (0x20, false, Key::Lang(false)),
     (0x20, true, Key::Lang(true)),
+    (0x51, false, Key::Ring),
+    (0x44, true, Key::Draw),
+    (0x70, false, Key::Profile(0)),
+    (0x71, false, Key::Profile(1)),
+    (0x72, false, Key::Profile(2)),
+    (0x73, false, Key::Profile(3)),
 ];
 /// A bit for each of those that are on, in the same order.
 pub static MORE: AtomicU32 = AtomicU32::new(0);
@@ -102,6 +123,35 @@ pub fn set_shorts(v: Vec<(String, String)>) {
     EXPAND.store(!v.is_empty(), Relaxed);
     *SHORTS.write().unwrap() = v;
 }
+/// Alt with something on the pointer opens the ring for it.
+pub static HAND: AtomicBool = AtomicBool::new(false);
+/// The Windows key and the right button move windows.
+pub static PICK: AtomicBool = AtomicBool::new(false);
+/// Every key goes to the shell until this moment, in milliseconds since the start of Windows. It has an end, so that no
+/// mistake of ours can take the keyboard away.
+static TAKING: AtomicU64 = AtomicU64::new(0);
+/// Every key goes nowhere until then.
+static CLEANING: AtomicU64 = AtomicU64::new(0);
+fn soon(ms: u64) -> u64 {
+    unsafe { GetTickCount64() + ms }
+}
+/// Have every key that is pressed, for so long at most; 0: no longer.
+pub fn take(ms: u64) {
+    TAKING.store(if ms == 0 { 0 } else { soon(ms) }, Relaxed);
+}
+/// The keys do nothing, for so long at most, or until both Shift keys are down.
+pub fn clean(ms: u64) {
+    CLEANING.store(if ms == 0 { 0 } else { soon(ms) }, Relaxed);
+}
+/// For how many milliseconds they still rest.
+pub fn cleaning() -> Option<u64> {
+    let t = CLEANING.load(Relaxed);
+    (t != 0).then(|| t.saturating_sub(soon(0))).filter(|t| *t > 0)
+}
+/// The Windows key does nothing at all, except for the ring and the profiles: one is the way out.
+pub static NO_WIN: AtomicBool = AtomicBool::new(false);
+/// Nothing but that: a game is running, and every other key is for it.
+pub static GAME: AtomicBool = AtomicBool::new(false);
 /// Print Screen alone does it as well.
 pub static PRINT: AtomicBool = AtomicBool::new(false);
 /// Set by the shell while the window switcher is open.
@@ -127,13 +177,17 @@ struct Machine {
     alt: bool,
     shift: bool,
     alt_kept: bool,
+    /// Alt went down with something on the pointer, and nothing else since.
+    tap: bool,
+    /// A window is being moved with the right button.
+    pick: bool,
     down: [bool; 256],
     /// Keys whose press never got to Windows.
     eaten: [bool; 256],
 }
 impl Default for Machine {
     fn default() -> Self {
-        Self { win: false, used: false, kept: false, alt: false, shift: false, alt_kept: false, down: [false; 256], eaten: [false; 256] }
+        Self { win: false, used: false, kept: false, alt: false, shift: false, alt_kept: false, tap: false, pick: false, down: [false; 256], eaten: [false; 256] }
     }
 }
 #[derive(Debug, PartialEq, Default)]
@@ -185,7 +239,31 @@ struct On {
     mac: bool,
     switching: bool,
     more: u32,
+    /// Something is on the pointer, and we want to know about Alt then.
+    pulling: bool,
+    taking: bool,
+    /// The Windows key rests.
+    no_win: bool,
 }
+
+const NONE: On = On {
+    win: false,
+    alt_tab: false,
+    overview: false,
+    volume: false,
+    clips: false,
+    shots: false,
+    print: false,
+    tiles: false,
+    emoji: false,
+    activity: false,
+    mac: false,
+    switching: false,
+    more: 0,
+    pulling: false,
+    taking: false,
+    no_win: false,
+};
 
 /// The modifiers as Windows sees them.
 struct Held {
@@ -216,6 +294,20 @@ impl Machine {
             self.down[VK_RWIN.0 as usize] = false;
         }
     }
+    /// The right button joins the Windows key: a window is being placed. Windows has not seen that button, so to it the
+    /// key was pressed alone, and its start menu would open once it is let go.
+    fn pick_up(&mut self) {
+        (self.pick, self.kept) = (true, true);
+        self.used = false;
+    }
+    /// While the keyboard is being cleaned; `true` when it is over.
+    fn rest(&mut self, vk: u16, down: bool) -> (bool, bool) {
+        let i = vk as usize & 255;
+        self.down[i] = down;
+        let swallow = if down { true } else { self.eaten[i] };
+        self.eaten[i] = down;
+        (swallow, self.down[VK_LSHIFT.0 as usize] && self.down[VK_RSHIFT.0 as usize])
+    }
     /// A release has to go where the press went. If Windows saw one and not the other, the key
     /// would stay down for every program.
     fn step(&mut self, vk: u16, down: bool, on: &On) -> Verdict {
@@ -242,7 +334,9 @@ impl Machine {
                     }
                 } else {
                     self.win = false;
-                    if !self.used && (on.win || self.kept) {
+                    if on.no_win {
+                        out.mask = true;
+                    } else if !self.used && (on.win || self.kept) {
                         out.mask = true;
                         if !self.kept {
                             out.key = Some(Key::Win);
@@ -257,6 +351,12 @@ impl Machine {
                         out.key = Some(Key::SwitchDone);
                     }
                     out.mask = std::mem::take(&mut self.alt_kept);
+                    if std::mem::take(&mut self.tap) && on.pulling {
+                        out.key = Some(Key::Tap);
+                        out.mask = true;
+                    }
+                } else if !was {
+                    self.tap = on.pulling && !self.win;
                 }
                 self.alt = down;
                 if self.win {
@@ -266,13 +366,19 @@ impl Machine {
             }
             VK_LSHIFT | VK_RSHIFT | VK_SHIFT => {
                 self.shift = down;
+                self.tap = false;
                 return out;
             }
             VK_LCONTROL | VK_RCONTROL | VK_CONTROL => {
                 self.used |= self.win && down;
+                self.tap = false;
                 return out;
             }
             _ => {}
+        }
+        self.tap = false;
+        if on.taking && (self.pick || !self.win && !self.alt) {
+            return Verdict { swallow: true, key: down.then_some(Key::Taken(vk, self.shift)), ..Default::default() };
         }
         if on.volume && !self.win {
             let k = match v {
@@ -316,6 +422,10 @@ impl Machine {
             if !self.alt && !self.down[VK_LCONTROL.0 as usize] && !self.down[VK_RCONTROL.0 as usize] {
                 let extra = EXTRA.iter().enumerate().find(|(i, e)| on.more & (1 << i) != 0 && (e.0, e.1) == (vk, self.shift)).map(|(_, e)| e.2);
                 let k = match vk {
+                    _ if on.no_win && !matches!(extra, Some(Key::Ring | Key::Profile(_))) => {
+                        self.kept = true;
+                        return Verdict { swallow: true, ..Default::default() };
+                    }
                     _ if extra.is_some() => extra,
                     0x56 if on.clips && !self.shift => Some(Key::Clips),
                     0x53 if on.shots && self.shift => Some(Key::Shot),
@@ -504,6 +614,23 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
             let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
             if k.dwExtraInfo != OURS {
                 let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+                if CLEANING.load(Relaxed) != 0 {
+                    let left = cleaning().is_some();
+                    let (swallow, over) = STATE.with_borrow_mut(|(m, _)| if left { m.rest(k.vkCode as u16, down) } else { (false, true) });
+                    if over {
+                        CLEANING.store(0, Relaxed);
+                        STATE.with_borrow(|(_, post)| {
+                            if let Some(p) = post {
+                                p(Key::Cleaned);
+                            }
+                        });
+                    }
+                    if left {
+                        return if swallow { LRESULT(1) } else { CallNextHookEx(None, code, w, l) };
+                    }
+                }
+                let alt = matches!(VIRTUAL_KEY(k.vkCode as u16), VK_LMENU | VK_MENU);
+                let game = GAME.load(Relaxed);
                 let on = On {
                     win: WIN.load(Relaxed),
                     alt_tab: ALT_TAB.load(Relaxed),
@@ -518,7 +645,11 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     mac: MAC.load(Relaxed),
                     switching: SWITCHING.load(Relaxed),
                     more: MORE.load(Relaxed),
+                    pulling: alt && HAND.load(Relaxed) && button(),
+                    taking: TAKING.load(Relaxed) > soon(0),
+                    no_win: NO_WIN.load(Relaxed),
                 };
+                let on = if game { On { more: on.more, no_win: on.no_win, ..NONE } } else { on };
                 let v = STATE.with_borrow_mut(|(m, post)| {
                     let held = |v: VIRTUAL_KEY| GetAsyncKeyState(v.0 as i32) < 0;
                     let v = VIRTUAL_KEY(k.vkCode as u16);
@@ -536,6 +667,9 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                         if let Some(p) = post.as_ref() {
                             p(Key::SwitchDone);
                         }
+                    }
+                    if down && matches!(v, VK_LWIN | VK_RWIN) && PICK.load(Relaxed) && !game {
+                        let _ = PostThreadMessageW(GetCurrentThreadId(), WATCH, WPARAM(1), LPARAM(0));
                     }
                     let v = m.step(k.vkCode as u16, down, &on);
                     if let (Some(key), Some(p)) = (v.key, post.as_ref()) {
@@ -562,6 +696,44 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     }
 }
 
+/// The button that pulls things, held down.
+fn button() -> bool {
+    held(if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 { VK_RBUTTON } else { VK_LBUTTON })
+}
+/// Listen to the mouse, or no longer. Only while the Windows key is down, so that it costs nothing otherwise.
+const WATCH: u32 = WM_APP + 7;
+unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    unsafe {
+        if code == HC_ACTION as i32 {
+            let win = held(VK_LWIN) || held(VK_RWIN);
+            let say = |k: Key| {
+                STATE.with_borrow(|(_, post)| {
+                    if let Some(p) = post {
+                        p(k);
+                    }
+                })
+            };
+            let picking = STATE.with_borrow(|(m, _)| m.pick);
+            match w.0 as u32 {
+                WM_RBUTTONDOWN if win && !picking && !held(VK_CONTROL) && !held(VK_MENU) => {
+                    // Letting go of the Windows key does not open anything afterwards.
+                    STATE.with_borrow_mut(|(m, _)| m.pick_up());
+                    say(Key::Pick);
+                    return LRESULT(1);
+                }
+                WM_RBUTTONUP if picking => {
+                    STATE.with_borrow_mut(|(m, _)| m.pick = false);
+                    say(Key::Picked);
+                    return LRESULT(1);
+                }
+                _ if !win && !picking => _ = PostThreadMessageW(GetCurrentThreadId(), WATCH, WPARAM(0), LPARAM(0)),
+                _ => {}
+            }
+        }
+        CallNextHookEx(None, code, w, l)
+    }
+}
+
 /// Install the hook. Does nothing if it is already there.
 pub fn start(post: Post<Key>) {
     if THREAD.load(Relaxed) != 0 {
@@ -575,7 +747,20 @@ pub fn start(post: Post<Key>) {
         THREAD.store(GetCurrentThreadId(), Relaxed);
         let _ = tx.send(());
         let mut m = MSG::default();
-        while GetMessageW(&mut m, None, 0, 0).as_bool() {}
+        let mut ears: Option<HHOOK> = None;
+        while GetMessageW(&mut m, None, 0, 0).as_bool() {
+            if m.message == WATCH {
+                match (m.wParam.0 != 0, ears.take()) {
+                    (true, None) => ears = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse), None, 0).ok(),
+                    (true, h) => ears = h,
+                    (false, Some(h)) => _ = UnhookWindowsHookEx(h),
+                    (false, None) => {}
+                }
+            }
+        }
+        if let Some(h) = ears {
+            let _ = UnhookWindowsHookEx(h);
+        }
         if let Ok(h) = h {
             let _ = UnhookWindowsHookEx(h);
         }
@@ -597,14 +782,32 @@ pub fn stop() {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
         SWITCHING.store(false, Relaxed);
+        take(0);
+        clean(0);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    const ALL: On =
-        On { win: true, alt_tab: true, overview: true, volume: true, clips: true, shots: true, print: true, tiles: true, emoji: true, activity: true, mac: false, switching: false, more: 0 };
+    const ALL: On = On {
+        win: true,
+        alt_tab: true,
+        overview: true,
+        volume: true,
+        clips: true,
+        shots: true,
+        print: true,
+        tiles: true,
+        emoji: true,
+        activity: true,
+        mac: false,
+        switching: false,
+        more: 0,
+        pulling: false,
+        taking: false,
+        no_win: false,
+    };
     fn run(m: &mut Machine, on: &On, keys: &[(u16, bool)]) -> Vec<Verdict> {
         keys.iter().map(|k| m.step(k.0, k.1, on)).collect()
     }
@@ -656,6 +859,16 @@ mod tests {
         let v = run(&mut Machine::default(), &ALL, &[(LWIN, true), (LWIN, true), (LWIN, false)]);
         assert_eq!(v[2], Verdict { mask: true, key: Some(Key::Win), ..Default::default() });
         assert!(v.iter().all(|v| !v.swallow));
+    }
+    #[test]
+    fn placing_a_window_opens_no_menu_afterwards() {
+        for win in [true, false] {
+            let mut m = Machine::default();
+            run(&mut m, &On { win, ..ALL }, &[(LWIN, true)]);
+            m.pick_up();
+            let v = run(&mut m, &On { win, ..ALL }, &[(LWIN, false)]);
+            assert_eq!((v[0].mask, v[0].key), (true, None));
+        }
     }
     #[test]
     fn windows_shortcuts_stay_with_windows() {
@@ -764,23 +977,51 @@ mod tests {
         assert!(!v[1].swallow, "Ctrl+Esc is something else");
     }
     #[test]
+    fn a_tap_on_alt_with_something_in_the_hand() {
+        let on = On { pulling: true, ..ALL };
+        let v = run(&mut Machine::default(), &on, &[(ALT, true), (ALT, true), (ALT, false)]);
+        assert_eq!((v[0].key, v[1].key, v[2].key, v[2].mask), (None, None, Some(Key::Tap), true));
+        // Windows sees all of it, so whoever wants Alt for something else still gets it.
+        assert!(v.iter().all(|v| !v.swallow));
+        // With another key it is the switcher, and with nothing in the hand it is just Alt.
+        assert_eq!(run(&mut Machine::default(), &on, &[(ALT, true), (TAB, true), (TAB, false), (ALT, false)])[3].key, None);
+        assert_eq!(run(&mut Machine::default(), &ALL, &[(ALT, true), (ALT, false)])[1], Verdict::default());
+        // It was let go before Alt was.
+        let mut m = Machine::default();
+        run(&mut m, &on, &[(ALT, true)]);
+        assert_eq!(m.step(ALT, false, &ALL).key, None);
+    }
+    #[test]
+    fn every_key_for_the_ring() {
+        let on = On { taking: true, ..ALL };
+        let v = run(&mut Machine::default(), &on, &[(0x41, true), (0x41, false), (VK_LSHIFT.0, true), (0x42, true), (VK_LSHIFT.0, false), (LWIN, true), (0x33, true)]);
+        assert_eq!((v[0].key, v[0].swallow, v[1].swallow, v[1].key), (Some(Key::Taken(0x41, false)), true, true, None));
+        assert_eq!((v[2].swallow, v[3].key), (false, Some(Key::Taken(0x42, true))));
+        assert_eq!(v[6].key, Some(Key::App(2, false)), "the Windows key still does what it does");
+    }
+    #[test]
+    fn nothing_gets_through_while_it_is_cleaned() {
+        let mut m = Machine::default();
+        // This one was down before, so its release belongs to Windows.
+        run(&mut m, &ALL, &[(0x41, true)]);
+        assert_eq!([m.rest(0x41, false), m.rest(0x42, true), m.rest(0x42, false), m.rest(LWIN, true)], [(false, false), (true, false), (true, false), (true, false)]);
+        assert_eq!(m.rest(VK_LSHIFT.0, true), (true, false));
+        assert_eq!(m.rest(VK_RSHIFT.0, true), (true, true));
+        // What was never seen going down is not seen coming up either.
+        assert!(run(&mut m, &ALL, &[(VK_LSHIFT.0, false), (LWIN, false)]).iter().all(|v| v.swallow));
+    }
+    #[test]
+    fn the_windows_key_can_rest() {
+        let on = On { no_win: true, more: 1 << 9 | 1 << 11, ..NONE };
+        let v = run(&mut Machine::default(), &on, &[(LWIN, true), (LWIN, false), (LWIN, true), (0x44, true), (0x44, false), (0x70, true), (0x70, false), (LWIN, false), (0x44, true)]);
+        assert_eq!((v[1].mask, v[1].key), (true, None));
+        assert_eq!((v[3].swallow, v[3].key, v[4].swallow), (true, None, true));
+        assert_eq!((v[5].key, v[7].mask, v[7].key), (Some(Key::Profile(0)), true, None));
+        assert_eq!(v[8], Verdict::default());
+    }
+    #[test]
     fn everything_off_changes_nothing() {
-        let off = On {
-            win: false,
-            alt_tab: false,
-            overview: false,
-            volume: false,
-            clips: false,
-            shots: false,
-            print: false,
-            tiles: false,
-            emoji: false,
-            activity: false,
-            mac: false,
-            switching: false,
-            more: 0,
-        };
-        let v = run(&mut Machine::default(), &off, &[(LWIN, true), (0x31, true), (0x56, true), (LWIN, false), (ALT, true), (TAB, true), (ALT, false), (VK_VOLUME_UP.0, true)]);
+        let v = run(&mut Machine::default(), &NONE, &[(LWIN, true), (0x31, true), (0x56, true), (LWIN, false), (ALT, true), (TAB, true), (ALT, false), (VK_VOLUME_UP.0, true)]);
         assert!(v.iter().all(|v| *v == Verdict::default()));
     }
 }

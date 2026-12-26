@@ -254,6 +254,16 @@ pub fn key(way: Way, shift: bool) {
         });
     }
 }
+/// To the next screen, in the same place there. May wait for the program.
+pub fn over(h: isize) {
+    unsafe {
+        let w = hwnd(h);
+        let Some((n, _, work, k)) = screen(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST)) else { return };
+        let max = IsZoomed(w).as_bool();
+        let zone = if max { None } else { seen(h).and_then(|r| Zone::of(r, work, gap(k))) };
+        next_screen(h, Way::Right, n, zone, max);
+    }
+}
 fn next_screen(h: isize, way: Way, now: isize, zone: Option<Zone>, max: bool) {
     let all = in_order();
     let (Some(i), n) = (all.iter().position(|m| *m == now), all.len()) else { return };

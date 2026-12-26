@@ -44,6 +44,11 @@ Needs Windows 11 on x64.
   those of an app, and the desktops.
 - **Search** on Win: apps, files, windows, settings, sums, units, days, what you copied and the web, and next to each result everything that can be done with it.
 - **All windows at once** on Win+Tab, live, with your desktops at the top.
+  It takes plain words too: `make this smaller than 2 MB`, `quiet until 3`.
+- **Profiles** for work, games and code on Win+F1 to F4: the dock, the look, what is open and who may interrupt. The same key puts everything back.
+- **Tools around the pointer** on Win+Q. Hold Alt while you drag files to convert, shrink, turn, zip or send them; shake them and a small shelf comes to
+  hold them. Win and the right button puts a window where you point.
+- **Drawing on the screen** on Win+Shift+D, over everything.
 - **Notification Centre** on Win+N: one pile per program, and widgets for music, calendar, weather, batteries, world clock, screen time, to-dos and more.
 - **Screenshots** on Win+Shift+S: an area, a window, the screen, the text on it, or a long page that scrolls by itself. **Recordings** on Win+Shift+R, with
   the sound of the computer.
@@ -67,8 +72,8 @@ Needs Windows 11 on x64.
 
 ## What goes online
 
-Copies from the release page ask GitHub a few times a day whether there is a new version; nothing installs by itself, and there is a switch for it. A copy
-you built yourself never asks. Everything else is off until you turn it on: weather, lyrics, calendars, GitHub contributions, currency
+Copies from the release page ask GitHub a few times a day whether there is a new version. You see what is new and choose: install, later, or skip. New ones install
+by themselves only if you say so, and you can switch it all off. A copy you built yourself never asks. Everything else is off until you turn it on: weather, lyrics, calendars, GitHub contributions, currency
 rates from the European Central Bank, and pictures of the apps on your iPhone, which come from Apple. The page for the phone is reachable only in your own network, under a secret address, and is not encrypted. There is no
 account and nothing is measured or reported. Settings and lists stay in `%LOCALAPPDATA%\Rancor`.
 

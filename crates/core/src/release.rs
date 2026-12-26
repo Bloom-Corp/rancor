@@ -8,6 +8,19 @@ use std::fmt;
 pub const REPO: Option<&str> = option_env!("RANCOR_REPO");
 /// The file of a release that is the program.
 const FILE: &str = "rancor.exe";
+/// The file with the signature for it.
+const SIGNATURE: &str = "rancor.exe.sig";
+/// Whoever has the other half of this key publishes Rancor. The sum that GitHub keeps says that a file arrived whole; this
+/// says who made it, so that nobody who gets into the account on GitHub can send something to everybody. A fork that wants to
+/// update itself has a key of its own, and says so while it builds.
+pub const KEY: &str = match option_env!("RANCOR_KEY") {
+    Some(k) => k,
+    None => "4ca6217d636515cd12279bdc89fbb7071075e302cb5f253b47c200f3e908d122b3e3907e8f8cdae449b9647b1a0c39f82844de8b2a53bcfbdd8ea7b5a84117e2",
+};
+/// What is signed: which version it is, and the sum of the file.
+pub fn signed(version: &str, sum: &str) -> String {
+    format!("Rancor {version} {}", sum.to_lowercase())
+}
 
 /// The same program under a name like `rancor-setup.exe` or `rancor-setup (1).exe` installs itself when it is opened.
 pub fn sets_up(file: &str) -> bool {
@@ -53,7 +66,15 @@ pub struct Release {
     pub size: u64,
     /// SHA-256 in small hexadecimal letters.
     pub sum: String,
+    /// Where the signature is, both ways again.
+    pub sig: (String, String),
     pub page: String,
+}
+impl Release {
+    /// Something in it cannot wait.
+    pub fn urgent(&self) -> bool {
+        self.notes.iter().any(|n| matches!(n, Note::Head(t) if t.eq_ignore_ascii_case("security")))
+    }
 }
 
 /// The answer of `/repos/…/releases/latest`. A release that lacks anything needed to check the file is none.
@@ -63,7 +84,10 @@ pub fn read(json: &str, repo: &str) -> Option<Release> {
     if ["draft", "prerelease"].iter().any(|k| v.get(k).and_then(Value::as_bool).unwrap_or(false)) {
         return None;
     }
-    let file = v.get("assets")?.as_array()?.iter().find(|a| text(a, "name") == FILE)?;
+    let find = |name: &str| v.get("assets")?.as_array()?.iter().find(|a| text(a, "name") == name);
+    let file = find(FILE)?;
+    // It comes a few minutes after the program. Until then there is nothing to offer.
+    let sig = find(SIGNATURE)?;
     let digest = text(file, "digest").to_lowercase();
     let r = Release {
         version: Version::parse(&text(&v, "tag_name"))?,
@@ -72,10 +96,11 @@ pub fn read(json: &str, repo: &str) -> Option<Release> {
         api: text(file, "url"),
         size: file.get("size")?.as_u64()?,
         sum: digest.strip_prefix("sha256:")?.into(),
+        sig: (text(sig, "browser_download_url"), text(sig, "url")),
         page: text(&v, "html_url"),
     };
-    let ours = r.url.starts_with(&format!("https://github.com/{repo}/releases/download/"))
-        && r.api.starts_with(&format!("https://api.github.com/repos/{repo}/releases/assets/"))
+    let ours = [&r.url, &r.sig.0].iter().all(|u| u.starts_with(&format!("https://github.com/{repo}/releases/download/")))
+        && [&r.api, &r.sig.1].iter().all(|u| u.starts_with(&format!("https://api.github.com/repos/{repo}/releases/assets/")))
         && r.page.starts_with(&format!("https://github.com/{repo}/releases/"));
     let whole = r.sum.len() == 64 && r.sum.bytes().all(|b| b.is_ascii_hexdigit()) && (1..=LARGEST).contains(&r.size);
     (ours && whole).then_some(r)
@@ -130,7 +155,15 @@ pub struct Memory {
     pub told: String,
     /// One that did not start and was taken back.
     pub failed: String,
+    /// One the user does not want to hear about again.
+    pub skipped: String,
+    /// When to ask once more about the one that was told, and how often that was done. In seconds, like all times here.
+    pub next: i64,
+    pub times: u32,
+    /// From when on it may be put in place without asking.
+    pub ready: i64,
 }
+const DAY: i64 = 86_400;
 #[derive(Clone, Debug, PartialEq)]
 pub enum News {
     Updated,
@@ -141,17 +174,51 @@ impl Memory {
     pub fn begin(&mut self, own: Version) -> Option<News> {
         let was = Version::parse(&std::mem::replace(&mut self.ran, own.to_string()));
         match std::mem::take(&mut self.failed) {
-            f if !f.is_empty() => Some(News::Failed(f)),
+            f if !f.is_empty() => {
+                // Trying it again and again would not make it better.
+                self.skipped.clone_from(&f);
+                Some(News::Failed(f))
+            }
             _ => was.filter(|w| *w < own).map(|_| News::Updated),
         }
     }
-    /// Whether this version is still news. It is only once.
-    pub fn tell(&mut self, v: Version) -> bool {
-        let new = Version::parse(&self.told).is_none_or(|t| t < v);
-        if new {
-            self.told = v.to_string();
+    pub fn skips(&self, v: Version) -> bool {
+        self.skipped == v.to_string()
+    }
+    /// Is it time to say that this version is here? The next day once more, and after three times only every week.
+    pub fn tell(&mut self, v: Version, now: i64) -> bool {
+        let told = Version::parse(&self.told);
+        if self.skips(v) || told > Some(v) {
+            return false;
         }
-        new
+        if told != Some(v) {
+            (self.told, self.times) = (v.to_string(), 0);
+        } else if now < self.next {
+            return false;
+        }
+        self.times += 1;
+        self.next = now + if self.times < 3 { DAY } else { 7 * DAY };
+        true
+    }
+    pub fn later(&mut self, v: Version, now: i64) {
+        (self.told, self.next, self.times) = (v.to_string(), now + DAY, 1);
+    }
+    pub fn skip(&mut self, v: Version) {
+        self.skipped = v.to_string();
+    }
+    /// May it be put in place without asking? Not everybody gets a version on the same day: should something be wrong
+    /// with it, that is noticed while only few have it. `chance` is any number.
+    pub fn may(&mut self, v: Version, urgent: bool, now: i64, chance: u32) -> bool {
+        if self.skips(v) {
+            return false;
+        }
+        if urgent {
+            return true;
+        }
+        if self.told != v.to_string() || self.ready == 0 {
+            (self.told, self.ready) = (v.to_string(), now + chance as i64 % (2 * DAY));
+        }
+        now >= self.ready
     }
 }
 
@@ -177,6 +244,10 @@ mod tests {
                 "name": "rancor.exe", "size": 3000000, "digest": "sha256:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD",
                 "url": "https://api.github.com/repos/OWNER/rancor/releases/assets/1",
                 "browser_download_url": "https://github.com/OWNER/rancor/releases/download/v0.3.0/rancor.exe",
+            }, {
+                "name": "rancor.exe.sig", "size": 129, "digest": "",
+                "url": "https://api.github.com/repos/OWNER/rancor/releases/assets/2",
+                "browser_download_url": "https://github.com/OWNER/rancor/releases/download/v0.3.0/rancor.exe.sig",
             }],
         });
         change(&mut v);
@@ -211,11 +282,42 @@ mod tests {
         assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "https://github.com/OWNER/rancor-shell/releases/download/v0.3.0/rancor.exe".into()), None);
         assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "http://github.com/OWNER/rancor/releases/download/v0.3.0/rancor.exe".into()), None);
         assert_eq!(read(r#"{"message": "Not Found"}"#, "OWNER/rancor"), None);
+        // Not signed yet, or the signature is somewhere else.
+        assert_eq!(answer(|v| drop(v["assets"].as_array_mut().unwrap().pop())), None);
+        assert_eq!(answer(|v| v["assets"][1]["browser_download_url"] = "https://github.com/OTHER/rancor/releases/download/v0.3.0/rancor.exe.sig".into()), None);
     }
     #[test]
-    fn told_once() {
-        let mut m = Memory::default();
-        assert!(m.tell(Version(0, 3, 0)) && !m.tell(Version(0, 3, 0)) && !m.tell(Version(0, 2, 9)) && m.tell(Version(0, 3, 1)));
+    fn what_cannot_wait() {
+        assert!(!answer(|_| {}).unwrap().urgent());
+        assert!(answer(|v| v["body"] = "### Security\n- A hole is closed".into()).unwrap().urgent());
+        assert_eq!(signed("0.3.0", "BA78"), "Rancor 0.3.0 ba78");
+        assert!(KEY.len() == 128 && KEY.bytes().all(|b| b.is_ascii_hexdigit()));
+    }
+    #[test]
+    fn told_now_and_then() {
+        let (mut m, v) = (Memory::default(), Version(0, 3, 0));
+        assert!(m.tell(v, 0) && !m.tell(v, 100) && !m.tell(Version(0, 2, 9), DAY * 9));
+        assert!(m.tell(v, DAY) && !m.tell(v, DAY + 5) && m.tell(v, 2 * DAY));
+        assert!(!m.tell(v, 3 * DAY) && m.tell(v, 9 * DAY), "only every week by now");
+        // A newer one begins anew.
+        assert!(m.tell(Version(0, 3, 1), 9 * DAY));
+        m.later(Version(0, 3, 1), 9 * DAY);
+        assert!(!m.tell(Version(0, 3, 1), 9 * DAY + 100) && m.tell(Version(0, 3, 1), 10 * DAY));
+    }
+    #[test]
+    fn skipped_for_good() {
+        let (mut m, v) = (Memory::default(), Version(0, 3, 0));
+        m.skip(v);
+        assert!(!m.tell(v, 100 * DAY) && !m.may(v, true, 100 * DAY, 0));
+        assert!(m.tell(Version(0, 3, 1), 0) && m.may(Version(0, 3, 1), true, 0, 0));
+    }
+    #[test]
+    fn by_itself_within_two_days() {
+        let (mut m, v) = (Memory::default(), Version(0, 3, 0));
+        assert!(!m.may(v, false, 1000, 3 * 86_400));
+        assert!(!m.may(v, false, 1000 + DAY - 1, 7), "the day was chosen once");
+        assert!(m.may(v, false, 1000 + DAY, 7));
+        assert!(m.may(Version(0, 4, 0), true, 5, 999_999), "a hole does not wait");
     }
     #[test]
     fn after_an_update() {
@@ -229,5 +331,6 @@ mod tests {
         m.failed = "0.3.1".into();
         assert_eq!(m.begin(Version(0, 2, 0)), Some(News::Failed("0.3.1".into())));
         assert_eq!(m.begin(Version(0, 2, 0)), None);
+        assert!(m.skips(Version(0, 3, 1)));
     }
 }

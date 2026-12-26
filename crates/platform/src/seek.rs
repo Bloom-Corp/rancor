@@ -2,7 +2,7 @@
 use crate::util::cursor;
 use crate::Post;
 use rancor_core::shake::Shake;
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::time::Duration;
 use windows::core::w;
 use windows::Win32::Foundation::*;
@@ -13,19 +13,27 @@ use windows::Win32::UI::Input::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 static THREAD: AtomicU32 = AtomicU32::new(0);
+/// Somebody wants to know as well when it is shaken with something on it.
+pub static HAND: AtomicBool = AtomicBool::new(false);
 /// A fast mouse moves a thousand times a second. So often is enough.
 const EVERY: Duration = Duration::from_millis(9);
 
+fn down(k: VIRTUAL_KEY) -> bool {
+    unsafe { GetAsyncKeyState(k.0 as i32) < 0 }
+}
+/// The button that pulls things is held.
+fn pulling() -> bool {
+    down(if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 { VK_RBUTTON } else { VK_LBUTTON })
+}
 fn free() -> bool {
-    let down = |k: VIRTUAL_KEY| unsafe { GetAsyncKeyState(k.0 as i32) } < 0;
     // Whoever holds a button is drawing or pulling something, and a game has no pointer.
     let mut i = CURSORINFO { cbSize: size_of::<CURSORINFO>() as u32, ..Default::default() };
     let there = unsafe { GetCursorInfo(&mut i) }.is_ok() && i.flags == CURSOR_SHOWING;
     there && ![VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].into_iter().any(down)
 }
 
-/// Say so again and again while it is shaken. Does nothing if it listens already.
-pub fn start(post: Post<()>) {
+/// Say so again and again while it is shaken; `true`: with something on it. Does nothing if it listens already.
+pub fn start(post: Post<bool>) {
     if THREAD.load(Relaxed) != 0 {
         return;
     }
@@ -47,7 +55,10 @@ pub fn start(post: Post<()>) {
             let (x, y) = cursor();
             if s.at(GetTickCount64(), x as f32, y as f32) {
                 if free() {
-                    post(());
+                    post(false);
+                } else if HAND.load(Relaxed) && pulling() {
+                    post(true);
+                    s.forget();
                 } else {
                     s.forget();
                 }

@@ -92,6 +92,9 @@ pub(super) fn status(f: &mut Flow, st: &State) {
         let all = st.langs.iter().map(|x| (x.name.clone(), x.id == st.lang, Act::Lang(x.id))).collect();
         title(f, 7.0, tr("Language of the keyboard"), name, Act::Choose(std::rc::Rc::new(all)), |f| f.text(l, 12.0, 600, c.text));
     }
+    if let Some(p) = &st.profile {
+        title(f, 7.0, tr("Profiles"), crate::ring::tr_name(&p.1).into(), Act::Toggle(What::Profile), |f| f.icon(crate::profile::glyph(p.0), 14.0, c.text));
+    }
     title(f, 8.0, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), |f| {
         if st.awake.is_some() {
             f.icon(g::CUP, 14.0, c.text);

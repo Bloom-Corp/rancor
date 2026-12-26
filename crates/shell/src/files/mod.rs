@@ -5,7 +5,7 @@ mod art;
 mod browser;
 mod desk;
 mod drag;
-mod ink;
+pub mod ink;
 pub mod kit;
 mod look;
 mod scroll;
@@ -125,6 +125,11 @@ pub fn no_desktop() {
 /// Draw on a picture.
 pub fn draw_on(path: &str) -> bool {
     begin(What::Draw, "--draw", path)
+}
+
+/// Show a file in the preview.
+pub fn look_at(path: &str) -> bool {
+    begin(What::Preview, "--preview", path)
 }
 
 /// Show a folder, the bin or a file in its folder. `what` may also be one of the names the shell

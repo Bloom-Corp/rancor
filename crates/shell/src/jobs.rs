@@ -64,6 +64,8 @@ pub enum Msg {
     Icon(String, Option<Pixels>),
     /// The id and the name of an app that is gone, or what went wrong.
     Uninstalled(String, String, Result<(), String>),
+    /// What that program left behind.
+    Left(String, Vec<os::left::Left>),
     Apps(Vec<os::apps::App>),
     /// What is pinned to the taskbar: the id and the program.
     Pins(Vec<(String, String)>),
@@ -79,12 +81,14 @@ pub enum Msg {
     /// Everything out of one file; nothing if it is none of ours.
     Restored(Option<std::collections::BTreeMap<String, String>>),
     BackedUp(Result<String, String>),
-    /// The mouse is being shaken.
-    Shaken(()),
+    /// The mouse is being shaken; `true`: with something on it.
+    Shaken(bool),
     /// A long picture is being taken.
     Rolled(os::roll::Seen),
     Recent(Vec<(String, String)>),
     Files(String, Vec<os::files::Hit>),
+    /// What is chosen in the window of Explorer that was in front.
+    Chosen(Vec<String>),
     /// The words of the song with this name, if there are any.
     Lyrics(String, Option<Lyrics>),
     Rates(Option<rancor_core::convert::Rates>),
@@ -103,6 +107,13 @@ pub enum Msg {
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
     Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
     Wallpapers(Vec<String>),
+    /// So much of the work with files is done, 0–1; and all of it.
+    Step(f32),
+    Worked(os::folder::Done),
+    /// These files go to this folder; `true`: they move there.
+    ChosenPlace(bool, Vec<String>, String),
+    /// How everything is before a profile changes it, and which one is wanted.
+    Outside(Box<rancor_core::profile::Things>, crate::profile::Wish),
     /// Something on the screen moves and wants to be told of every frame.
     Beat,
     /// Apps that run without a window, and their processes.
@@ -123,6 +134,9 @@ pub enum Msg {
     Part(Option<(Part, u64)>),
     ChosenIcon(String, String),
     ChosenFilm(String),
+    /// This opens with that profile.
+    ChosenOpen(usize, String),
+    Dev(crate::state::Dev),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
 }
@@ -445,7 +459,7 @@ pub fn apps(link: &Link) {
 }
 /// Remove an app, and tell when it is gone. An uninstaller asks questions and starts others to do the
 /// work, so what counts is the list of Windows. After ten minutes nobody waits any more.
-pub fn uninstall(link: &Link, a: os::apps::App) {
+pub fn uninstall(link: &Link, a: os::apps::App, look: bool) {
     let link = link.clone();
     thread("uninstall", move || {
         let there = || match &a.remove {
@@ -468,7 +482,22 @@ pub fn uninstall(link: &Link, a: os::apps::App) {
             }
             Err(e) => Err(e),
         };
-        link.send(Msg::Uninstalled(a.id, a.name, done));
+        let gone = done.is_ok();
+        link.send(Msg::Uninstalled(a.id, a.name.clone(), done));
+        // Packages leave nothing, and games of Steam leave what somebody has played.
+        if let (true, true, Remove::Entry(e)) = (gone, look, &a.remove) {
+            use rancor_core::leftover::Program;
+            // The uninstaller may still be busy with its last files.
+            std::thread::sleep(Duration::from_secs(6));
+            let stem = |p: &str| os::util::file_stem(p);
+            let was = Program { name: a.name.clone(), maker: e.maker.clone(), stem: stem(&a.target) };
+            // Its own shortcut may be there a little longer.
+            let others: Vec<Program> = os::apps::programs().into_iter().filter(|p| p.name != a.name && p.name != e.name).collect();
+            let v = os::left::find(&was, &others);
+            if !v.is_empty() {
+                link.send(Msg::Left(a.name, v));
+            }
+        }
     });
 }
 pub fn describe(link: &Link, exe: String) {
@@ -800,6 +829,25 @@ pub fn choose_film(link: &Link) {
         if let Some(p) = crate::pick::file(crate::pick::Kind::Film) {
             link.send(Msg::ChosenFilm(p));
         }
+    });
+}
+/// Let the user choose what opens with a profile: a folder, or a file.
+pub fn choose_open(link: &Link, n: usize, folder: bool) {
+    let link = link.clone();
+    thread("open", move || {
+        let p = if folder { crate::pick::folder() } else { crate::pick::file(crate::pick::Kind::Any) };
+        if let Some(p) = p {
+            link.send(Msg::ChosenOpen(n, p));
+        }
+    });
+}
+/// Which servers run, and what git says about those folders.
+pub fn dev(link: &Link, folders: Vec<String>, old: Option<Vec<rancor_core::repo::Repo>>) {
+    let link = link.clone();
+    thread("dev", move || {
+        let ports = os::ports::open();
+        let repos = old.unwrap_or_else(|| os::git::find(&folders).iter().filter_map(|p| os::git::look(p)).collect());
+        link.send(Msg::Dev(crate::state::Dev { ports, repos }));
     });
 }
 /// Let the user choose a picture for an app.

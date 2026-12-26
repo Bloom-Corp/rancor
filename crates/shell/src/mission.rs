@@ -490,7 +490,7 @@ impl App {
         }
         self.dirty |= crate::views::topic::VIEW;
     }
-    fn desks_to(&mut self) -> &std::sync::mpsc::Sender<Cmd> {
+    pub fn desks_to(&mut self) -> &std::sync::mpsc::Sender<Cmd> {
         self.to.desks.get_or_insert_with(|| rancor_platform::desks::start(self.link.post(crate::jobs::Msg::Desks)))
     }
     /// Go back to where the windows are, in front the one that was chosen.

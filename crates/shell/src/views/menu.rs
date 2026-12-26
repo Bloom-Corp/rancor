@@ -369,13 +369,15 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
         }
         Menu::Bar => {
             let mut v = vec![];
-            if st.update.newer().is_some() {
+            if st.update.news().is_some() {
                 v = vec![i(g::DOWNLOAD, tr("Update Rancor"), Act::Open(What::Update)), None];
             }
             v.extend([
                 i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
                 i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
                 None,
+                i(g::PERSON, tr("Profiles"), Act::Open(What::Profile)),
+                i(g::MORE, tr("Ring"), Act::Ring),
                 i(g::SPEED, tr("Activity Monitor"), Act::Open(What::Activity)),
                 i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
                 None,

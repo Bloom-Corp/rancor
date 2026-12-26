@@ -241,11 +241,17 @@ pub fn save_png(path: &std::path::Path, p: &Pixels) -> Result<()> {
 pub fn savable(ext: &str) -> bool {
     matches!(ext.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "bmp")
 }
+/// How good pictures are kept that lose something on the way.
+const GOOD: f32 = 0.93;
 /// As the bytes of a JPEG file.
 pub fn jpeg(p: &Pixels) -> Result<Vec<u8>> {
+    jpeg_at(&on_paper(p), GOOD)
+}
+/// The same as good as asked for, 0–1. Nothing in it may be transparent.
+pub fn jpeg_at(p: &Pixels, quality: f32) -> Result<Vec<u8>> {
     unsafe {
         let s = SHCreateMemStream(None).ok_or(Error::from(E_FAIL))?;
-        write_to(&s, &on_paper(p), GUID_ContainerFormatJpeg, GUID_WICPixelFormat24bppBGR)?;
+        write_to(&s, p, GUID_ContainerFormatJpeg, GUID_WICPixelFormat24bppBGR, quality)?;
         let mut n = 0;
         s.Seek(0, STREAM_SEEK_END, Some(&mut n))?;
         s.Seek(0, STREAM_SEEK_SET, None)?;
@@ -254,8 +260,33 @@ pub fn jpeg(p: &Pixels) -> Result<Vec<u8>> {
         (got as u64 == n).then_some(out).ok_or(Error::from(E_FAIL))
     }
 }
+/// Can Windows write the pictures of phones here? It needs an addition from its store for that.
+pub fn heic() -> bool {
+    use std::sync::OnceLock;
+    static CAN: OnceLock<bool> = OnceLock::new();
+    *CAN.get_or_init(|| {
+        let p = Pixels { w: 64, h: 64, bgra: vec![255; 64 * 64 * 4] };
+        let to = std::env::temp_dir().join(format!("rancor-heic-{}.heic", std::process::id()));
+        let ok = save(&to, &p).is_ok() && std::fs::metadata(&to).is_ok_and(|m| m.len() > 0);
+        let _ = std::fs::remove_file(&to);
+        ok
+    })
+}
+/// As large as asked for, as sharp as possible.
+pub fn scaled(p: &Pixels, (w, h): (u32, u32)) -> Result<Pixels> {
+    if (w, h) == (p.w, p.h) {
+        return Ok(p.clone());
+    }
+    unsafe {
+        let f = wic()?;
+        let bmp = f.CreateBitmapFromMemory(p.w, p.h, &GUID_WICPixelFormat32bppPBGRA, p.w * 4, &p.bgra)?;
+        let s = f.CreateBitmapScaler()?;
+        s.Initialize(&bmp, w.max(1), h.max(1), WICBitmapInterpolationModeFant)?;
+        copy_out(&f, &s.cast()?, 0)
+    }
+}
 /// Some kinds of files know nothing of transparency: it becomes white paper.
-fn on_paper(p: &Pixels) -> Pixels {
+pub fn on_paper(p: &Pixels) -> Pixels {
     let mut p = p.clone();
     for q in p.bgra.as_chunks_mut::<4>().0 {
         let rest = 255 - q[3];
@@ -267,6 +298,7 @@ fn on_paper(p: &Pixels) -> Pixels {
 pub fn save(path: &std::path::Path, p: &Pixels) -> Result<()> {
     match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
         "png" => save_png(path, p),
+        "heic" => write(path, &on_paper(p), GUID_ContainerFormatHeif, GUID_WICPixelFormat32bppBGRA),
         e @ ("jpg" | "jpeg" | "bmp") => write(path, &on_paper(p), if e == "bmp" { GUID_ContainerFormatBmp } else { GUID_ContainerFormatJpeg }, GUID_WICPixelFormat24bppBGR),
         _ => Err(E_INVALIDARG.into()),
     }
@@ -275,10 +307,10 @@ fn write(path: &std::path::Path, p: &Pixels, container: GUID, format: GUID) -> R
     unsafe {
         let s = wic()?.CreateStream()?;
         s.InitializeFromFilename(&HSTRING::from(path.as_os_str()), GENERIC_WRITE.0)?;
-        write_to(&s.cast()?, p, container, format)
+        write_to(&s.cast()?, p, container, format, GOOD)
     }
 }
-fn write_to(s: &IStream, p: &Pixels, container: GUID, format: GUID) -> Result<()> {
+fn write_to(s: &IStream, p: &Pixels, container: GUID, format: GUID, quality: f32) -> Result<()> {
     unsafe {
         let f = wic()?;
         let bmp = f.CreateBitmapFromMemory(p.w, p.h, &GUID_WICPixelFormat32bppPBGRA, p.w * 4, &p.bgra)?;
@@ -289,9 +321,9 @@ fn write_to(s: &IStream, p: &Pixels, container: GUID, format: GUID) -> Result<()
         let (mut fr, mut how) = (None, None);
         e.CreateNewFrame(&mut fr, &mut how)?;
         let fr = fr.ok_or(Error::from(E_FAIL))?;
-        if let Some(how) = how.as_ref().filter(|_| container == GUID_ContainerFormatJpeg) {
+        if let Some(how) = how.as_ref().filter(|_| [GUID_ContainerFormatJpeg, GUID_ContainerFormatHeif].contains(&container)) {
             let name = StructuredStorage::PROPBAG2 { pstrName: PWSTR(w!("ImageQuality").as_ptr() as _), ..Default::default() };
-            how.Write(1, &name, &windows::Win32::System::Variant::VARIANT::from(0.93f32))?;
+            how.Write(1, &name, &windows::Win32::System::Variant::VARIANT::from(quality))?;
         }
         fr.Initialize(how.as_ref())?;
         fr.SetSize(p.w, p.h)?;
@@ -435,6 +467,15 @@ mod tests {
             assert!(q.bgra[..3].iter().zip([200, 100, 50]).all(|(a, b)| a.abs_diff(b) < 6), "{ext}");
             assert_eq!(q.bgra[31 * 4 + 3], if ext == "png" { 0 } else { 255 }, "{ext}");
         }
+        if heic() {
+            let path = std::env::temp_dir().join(format!("rancor-test-{}.heic", std::process::id()));
+            save(&path, &Pixels { w: 80, h: 64, bgra: [200, 100, 50, 255].repeat(80 * 64) }).unwrap();
+            assert_eq!(size(&path.to_string_lossy()).unwrap(), (80, 64));
+            std::fs::remove_file(&path).unwrap();
+        }
+        let q = scaled(&p, (16, 8)).unwrap();
+        assert_eq!((q.w, q.h, q.bgra.len()), (16, 8, 512));
+        assert!(jpeg_at(&on_paper(&p), 0.2).unwrap().len() < jpeg_at(&on_paper(&p), 1.0).unwrap().len());
         assert!(savable("JPG") && !savable("webp"));
     }
     #[test]

@@ -91,7 +91,7 @@ pub fn draw(ui: &mut Ui) {
     let set = head.cut_right(24.0);
     ui.icon_button(rect(set.x, set.y + 2.0, 32.0, 32.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
     head.cut_right(6.0);
-    if let Some(r) = st.update.newer() {
+    if let Some(r) = st.update.news() {
         let b = head.cut_right(36.0).center(30.0, 30.0);
         ui.p.fill(b, 15.0, c.accent.alpha(0.18));
         ui.p.icon(g::DOWNLOAD, b, 14.0, c.accent);

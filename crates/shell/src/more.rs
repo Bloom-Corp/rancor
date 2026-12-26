@@ -52,6 +52,9 @@ impl App {
             Key::Note => k.note,
             Key::Beam => k.beam && self.st.beams > 1,
             Key::Lang(_) => k.lang && langs::ours(&self.st.langs),
+            Key::Ring => self.st.cfg.ring.on,
+            Key::Draw => k.draw,
+            Key::Profile(n) => self.st.cfg.profiles.on && self.st.cfg.profiles.all.len() > n,
             _ => false,
         };
         EXTRA.iter().enumerate().filter(|(_, e)| on(e.2)).fold(0, |v, (i, _)| v | 1 << i)

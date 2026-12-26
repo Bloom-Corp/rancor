@@ -405,6 +405,32 @@ impl App {
         let Ok(bgra) = self.gfx.offscreen(pw, ph, scale, |p| p.image_fit(&b, p.area(), 1.0)) else { return };
         self.hang_on(u64::MAX, Bitmap::new(pw, ph, bgra), (w, h), None, Load::Files(vec![path]));
     }
+    /// Several files, one picture on top of the other.
+    pub fn take_files(&mut self, id: u64, files: Vec<String>, scale: f32) {
+        let icons = self.st.icons.borrow();
+        let pics: Vec<Rc<Bitmap>> = files.iter().rev().take(3).filter_map(|f| icons.get(&format!("{}{f}", crate::icons::SHELF)).cloned().flatten()).collect();
+        drop(icons);
+        let (w, h) = (110.0, 84.0);
+        let (pw, ph) = ((w * scale).ceil() as u32, (h * scale).ceil() as u32);
+        let (accent, n) = (self.st.pal.accent, files.len());
+        let drawn = self.gfx.offscreen(pw, ph, scale, |p| {
+            for (i, b) in pics.iter().enumerate().rev() {
+                let (dx, turn) = [(0.0, 0.0), (-16.0, -7.0), (16.0, 7.0)][i];
+                let q = rect(w / 2.0 - 32.0 + if pics.len() == 1 { 0.0 } else { dx }, 10.0, 64.0, 64.0);
+                p.turned(turn, (q.cx(), q.cy()), |p| p.image_fit(b, q, 1.0));
+            }
+            if pics.is_empty() {
+                p.icon(crate::ui::g::FILE, p.area(), 40.0, rancor_core::color::Color::WHITE);
+            }
+            if n > 1 {
+                let q = rect(w - 36.0, 2.0, 24.0, 22.0);
+                p.fill(q, 11.0, accent);
+                p.text(&n.to_string(), q, crate::files::kit::style(12.0, 700, rancor_core::color::Color::WHITE, rancor_compose::Align::Center));
+            }
+        });
+        let Ok(bgra) = drawn else { return };
+        self.hang_on(id, Bitmap::new(pw, ph, bgra), (w, h), None, Load::Files(files));
+    }
     pub fn take_out(&mut self, id: u64, scale: f32) {
         let Some(item) = self.st.stash.get(id).cloned() else { return };
         let load = match &item.kind {
@@ -497,6 +523,9 @@ impl App {
     /// It was let go of, over a program that took it or not.
     pub fn taken(&mut self, yes: bool) {
         let Some(t) = self.taking.take() else { return };
+        if t.id == crate::basket::HAND && yes {
+            self.basket_taken();
+        }
         self.cancel(Tick::Level);
         let shot = self.st.shot.filter(|s| s.id == t.id);
         // A screenshot nobody wanted returns to the pill.

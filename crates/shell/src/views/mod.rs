@@ -5,11 +5,13 @@ pub mod centre;
 pub mod clips;
 pub mod emoji;
 pub mod home;
+pub mod left;
 pub mod live;
 pub mod mac;
 pub mod menu;
 pub mod messages;
 pub mod notes;
+pub mod profile;
 pub mod quick;
 pub mod settings;
 pub mod stack;
@@ -74,7 +76,9 @@ pub fn title(st: &State, w: &What) -> String {
         What::Notes(_) => tr("Notes").into(),
         What::Shot => tr("Screenshot").into(),
         What::Update => tr("New version").into(),
+        What::Left => tr("Left behind").into(),
         What::Quick(_) => tr("Quick settings").into(),
+        What::Profile => tr("Profiles").into(),
         What::Weather => tr("Weather").into(),
         What::Piece(p) => centre::label(*p).1.into(),
         What::Windows(id) => st.app_name(id),
@@ -121,9 +125,11 @@ pub fn topics(w: &What) -> u32 {
         What::Messages => NOTES | ICONS | EDIT | VIEW | CLOCK,
         What::Shot => PILL | LISTS | ICONS | VIEW,
         What::Update => UPDATE | VIEW,
+        What::Left => VIEW,
         What::Switcher => VIEW | ICONS | EDIT,
         What::Quick(_) => SOUND | NET | POWER | TRAY | ICONS | VIEW | EDIT | TIMER,
         What::Weather => WEATHER,
+        What::Profile => VIEW | AGENDA | CLOCK | STATS | APPS | ICONS | POWER | TIMER | PRIVACY | PILL,
         What::Piece(p) => {
             use rancor_core::config::Piece as P;
             match p {
@@ -174,6 +180,7 @@ pub fn key(st: &State, w: &What) -> String {
         // The list of pages stays, only what is next to it changes.
         What::Settings(_) => "settings".into(),
         What::Notes(_) => "notes".into(),
+        What::Profile => format!("profile{:?}", st.profile),
         w => format!("{w:?}"),
     }
 }
@@ -194,8 +201,10 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Notes(_) => notes::size(ctx),
         What::Shot => clips::shot_size(st),
         What::Update => update::size(st, sh, ctx),
+        What::Left => left::size(st, ctx),
         What::Switcher => switcher::size(st, ctx),
         What::Quick(q) => quick::size(st, ctx, *q),
+        What::Profile => profile::size(st, ctx),
         What::Widget(_) | What::Weather | What::Windows(_) => widgets::size(st, ctx, w),
         What::Carried(_) => widgets::PREVIEW,
         What::Piece(p) => centre::piece_size(st, *p),
@@ -243,7 +252,7 @@ pub fn radius(w: &What, h: f32) -> f32 {
         What::Stack(..) => 26.0,
         What::Widget(_) | What::Weather | What::Windows(_) => 28.0,
         // Runs along the round tiles in its corners.
-        What::Quick(_) => 42.0,
+        What::Quick(_) | What::Profile => 42.0,
         _ => 34.0,
     }
 }
@@ -263,8 +272,10 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Notes(n) => notes::draw(ui, *n),
         What::Shot => clips::shot(ui),
         What::Update => update::draw(ui),
+        What::Left => left::draw(ui),
         What::Switcher => switcher::draw(ui),
         What::Quick(q) => quick::draw(ui, *q),
+        What::Profile => profile::draw(ui),
         What::Widget(_) | What::Weather | What::Windows(_) | What::Carried(_) => widgets::draw(ui, w),
         What::Piece(p) => centre::piece(ui, *p),
         What::Menu(m) => menu::draw(ui, m),
@@ -316,8 +327,10 @@ pub fn body(ui: &mut Ui, w: &What) {
         What::Messages => messages::body(ui),
         What::Notes(_) => notes::body(ui),
         What::Quick(q) => quick::body(ui, *q),
+        What::Profile => profile::body(ui),
         What::Settings(p) => settings::body(ui, *p),
         What::Update => update::body(ui),
+        What::Left => left::body(ui),
         What::Stack(k, d) => stack::body(ui, k, d),
         What::Widget(_) | What::Weather | What::Windows(_) => widgets::body(ui, w),
         _ => {}

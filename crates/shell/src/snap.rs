@@ -311,6 +311,8 @@ impl App {
         if self.run.hands_off || self.screens.is_empty() {
             return;
         }
+        self.drop_ring();
+        self.sketch_rests();
         // First the picture, so that whatever is open is in it.
         let photos: Vec<Option<Pixels>> = self.screens.iter().map(|s| os::snap::screen(rect(s.m.x as f32, s.m.y as f32, s.m.w as f32, s.m.h as f32))).collect();
         self.windows();

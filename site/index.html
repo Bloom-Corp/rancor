@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rancor: tear off the taskbar</title>
-<meta name="description" content="Rancor rips out the Windows 11 taskbar and puts in liquid glass: a menu bar, a dock and one search for everything. Free, open source, 9 MB.">
+<meta name="description" content="Rancor rips out the Windows 11 taskbar and puts in liquid glass: a menu bar, a dock and one search for everything. Free, open source, 10 MB.">
 <meta name="theme-color" content="#1a0410">
 <meta property="og:title" content="Rancor: tear off the taskbar">
 <meta property="og:description" content="A menu bar, a dock and one search for everything, in liquid glass. Free and open source, for Windows 11.">
@@ -20,7 +20,7 @@
 <body>
 <a class="skip" href="#install">Skip to the download</a>
 <main class="film">
-<i class="mark" data-id="top"></i><i class="mark" data-id="glass" style="--i:1"></i><i class="mark" data-id="search" style="--i:2"></i><i class="mark" data-id="windows" style="--i:3"></i><i class="mark" data-id="panels" style="--i:4"></i><i class="mark" data-id="island" style="--i:5"></i><i class="mark" data-id="files" style="--i:6"></i><i class="mark" data-id="draw" style="--i:7"></i><i class="mark" data-id="rest" style="--i:8"></i><i class="mark" data-id="install" style="--i:9"></i>
+<i class="mark" data-id="top"></i><i class="mark" data-id="glass" style="--i:1"></i><i class="mark" data-id="search" style="--i:2"></i><i class="mark" data-id="windows" style="--i:3"></i><i class="mark" data-id="panels" style="--i:4"></i><i class="mark" data-id="island" style="--i:5"></i><i class="mark" data-id="profiles" style="--i:6"></i><i class="mark" data-id="files" style="--i:7"></i><i class="mark" data-id="draw" style="--i:8"></i><i class="mark" data-id="rest" style="--i:9"></i><i class="mark" data-id="install" style="--i:10"></i>
 <div class="desk" data-bar="mac">
 <canvas id="gl" aria-hidden="true"></canvas>
 
@@ -39,7 +39,7 @@
     <div>
       <p>Rancor swaps the bottom of Windows&nbsp;11 for a menu bar, a dock and one search that finds everything. All of it in liquid glass.</p>
       <div class="acts"><a class="button" href="https://github.com/Bloom-Corp/rancor/releases/latest/download/rancor-setup.exe">Download for Windows 11</a><a class="plain watch" href="film.mp4" data-film><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>Watch the trailer</a></div>
-      <p class="small">Free and open source. 9 MB.</p>
+      <p class="small">Free and open source. 10 MB.</p>
     </div>
   </div>
 </section>
@@ -104,11 +104,21 @@
   </div>
 </section>
 
+<section class="ch fan modes" id="profiles">
+  <div class="pane p1" data-glass="38"><img src="img/work.webp" width="384" height="466" alt="The Work profile: what comes up today and who may interrupt"></div>
+  <div class="pane p2" data-glass="32"><img src="img/dev.webp" width="384" height="706" alt="The Dev profile: repositories with their branches, and programs that wait on a port"></div>
+  <div class="pane p3" data-glass="32"><img src="img/gaming.webp" width="384" height="448" alt="The Gaming profile: games, the load of the computer and its power mode"></div>
+  <div class="words">
+    <h2><span>One key,</span> <span>all set.</span></h2>
+    <p>Work, games or code. Win+F1 to F4 swaps the dock, the look, what is open and who may bother you. Press it again and everything is back.</p>
+  </div>
+</section>
+
 <section class="ch low-words" id="files">
   <div class="tilt"><img src="img/files.webp" width="1234" height="617" alt="Files with folders, pictures and documents" draggable="false"></div>
   <div class="words">
     <h2><span>Files,</span> <span>but quick.</span></h2>
-    <p>Columns, tabs and coloured tags that follow a file wherever it goes. Press Space to look inside pictures, film, PDF and code. Rename, turn or shrink a whole pile at once.</p>
+    <p>Columns, tabs, coloured tags, and a look inside on Space. Hold Alt while you drag a pile and shrink, turn or zip it right there. Shake it, and a shelf comes to hold it.</p>
   </div>
 </section>
 
@@ -165,7 +175,7 @@
 
 <div class="after">
   <section id="online"><h2>What goes online</h2><div>
-    <p>Rancor asks GitHub a few times a day whether there is a new version. There is a switch for that, and nothing installs by itself.</p>
+    <p>Rancor asks GitHub a few times a day whether there is a new version. You see what is new and choose. Nothing installs by itself unless you say so, and there is a switch for all of it.</p>
     <p>Weather, lyrics, calendars, currency rates and GitHub contributions stay off until you turn them on, and so do the two ways to your phone: Bluetooth, and a page that only your own network can reach. There is no account, and nothing you do is measured or reported. This page does not track you either.</p></div></section>
   <section id="leave"><h2>Getting rid of it</h2><div>
     <p>Quit Rancor from its menu and the Windows taskbar returns. To remove it, use Installed apps in Windows. It asks whether to delete your settings and notes too.</p>
@@ -174,6 +184,10 @@
     <div><dt><kbd>Win</kbd></dt><dd>Start and search</dd></div>
     <div><dt><kbd>Win</kbd><kbd>Tab</kbd></dt><dd>All windows and desktops</dd></div>
     <div><dt><kbd>Win</kbd><kbd>N</kbd></dt><dd>Notification Centre</dd></div>
+    <div><dt><kbd>Win</kbd><kbd>Q</kbd></dt><dd>Tools around the pointer</dd></div>
+    <div><dt><kbd>Win</kbd><kbd>F1</kbd></dt><dd>The first profile; F2 to F4 for the others</dd></div>
+    <div><dt><kbd>Win</kbd><kbd>Shift</kbd><kbd>D</kbd></dt><dd>Draw on the screen</dd></div>
+    <div><dt><kbd>Alt</kbd> while dragging</dt><dd>What can be done with these files</dd></div>
     <div><dt><kbd>Win</kbd><kbd>V</kbd></dt><dd>What you copied</dd></div>
     <div><dt><kbd>Win</kbd><kbd>T</kbd></dt><dd>The dock, from the keyboard</dd></div>
     <div><dt><kbd>Win</kbd><kbd>Shift</kbd><kbd>S</kbd></dt><dd>Screenshot</dd></div>

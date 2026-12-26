@@ -7,7 +7,7 @@ use rancor_core::i18n::tr;
 use rancor_core::release::{self, Memory, Release, LARGEST, REPO};
 use rancor_core::store;
 use rancor_platform::util::{sha256, thread};
-use rancor_platform::web;
+use rancor_platform::{sign, web};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -93,7 +93,21 @@ fn bytes(link: &Link, r: &Release) -> Result<Vec<u8>, String> {
     if b.len() as u64 != r.size || sha256(&b) != r.sum {
         return Err(tr("What arrived is not what was published").into());
     }
+    let s = match web::fetch(&r.sig.0, 4096, |_| {}) {
+        Err(e) if web::missing(&e) => {
+            let path = r.sig.1.strip_prefix("https://api.github.com/").unwrap_or(&r.sig.1);
+            gh(&["-H", "Accept: application/octet-stream", path]).ok_or(e.message())?
+        }
+        s => s.map_err(|e| e.message())?,
+    };
+    if !genuine(release::KEY, r, &s) {
+        return Err(tr("Its signature is not that of whoever makes Rancor").into());
+    }
     Ok(b)
+}
+fn genuine(key: &str, r: &Release, said: &[u8]) -> bool {
+    let (key, s) = (sign::pair(key), std::str::from_utf8(said).ok().and_then(sign::pair));
+    key.zip(s).is_some_and(|(k, s)| sign::genuine(&k, release::signed(&r.version.to_string(), &r.sum).as_bytes(), &s))
 }
 
 fn replace(exe: &Path, bytes: &[u8], r: &Release, trial: bool) -> Result<(), String> {
@@ -191,6 +205,20 @@ mod tests {
         assert_eq!(new(exe), Path::new(r"C:\Some.folder\rancor.new.exe"));
         assert_eq!(old(exe).with_extension("").with_extension("exe"), exe);
     }
+    fn some(n: u32) -> Release {
+        Release { version: release::Version(n, n, n), notes: vec![], url: String::new(), api: String::new(), size: 0, sum: "ab12".into(), sig: Default::default(), page: String::new() }
+    }
+    #[test]
+    fn only_with_the_right_signature() {
+        let (key, secret) = sign::make().unwrap();
+        let s = sign::hex(&sign::sign(&key, &secret, release::signed("9.9.9", "ab12").as_bytes()).unwrap()) + "\r\n";
+        let k = sign::hex(&key);
+        assert!(genuine(&k, &some(9), s.as_bytes()));
+        // An old version that was signed once does not pass for a new one, nor another file for this one.
+        assert!(!genuine(&k, &some(8), s.as_bytes()));
+        assert!(!genuine(&k, &Release { sum: "ab13".into(), ..some(9) }, s.as_bytes()));
+        assert!(!genuine(release::KEY, &some(9), s.as_bytes()) && !genuine(&k, &some(9), b"") && !genuine(&k, &some(9), b"<html>"));
+    }
     /// Something that is not the program must leave the running one alone.
     #[test]
     fn a_wrong_file_changes_nothing() {
@@ -198,7 +226,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let exe = dir.join("rancor.exe");
         std::fs::write(&exe, "the old one").unwrap();
-        let r = Release { version: release::Version(9, 9, 9), notes: vec![], url: String::new(), api: String::new(), size: 0, sum: String::new(), page: String::new() };
+        let r = some(9);
         assert!(replace(&exe, b"not a program", &r, false).is_err());
         assert_eq!(std::fs::read_to_string(&exe).unwrap(), "the old one");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);

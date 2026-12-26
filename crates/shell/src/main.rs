@@ -2,8 +2,11 @@
 mod activity;
 mod acts;
 mod app;
+mod basket;
 mod big;
+mod clean;
 mod clips;
+mod dim;
 mod drop;
 mod emoji;
 mod files;
@@ -21,11 +24,14 @@ mod notes;
 mod overlay;
 mod phone;
 mod pick;
+mod profile;
 mod render;
+mod ring;
 mod roll;
 mod saver;
 mod search;
 mod share;
+mod sketch;
 mod snap;
 mod state;
 mod surface;
@@ -134,7 +140,7 @@ fn run(trial: bool) {
     }
     let var = |k: &str| std::env::var(k).ok();
     let screens = var("RANCOR_SCREEN").map_or(0, |s| s.split(',').filter_map(|n| n.trim().parse::<u32>().ok()).filter(|n| *n < 32).fold(0, |bits, n| bits | 1 << n));
-    let how = app::Run { trial, hands_off: var("RANCOR_TEST").is_some(), pointer: var("RANCOR_TEST").is_some_and(|v| v == "pointer"), screens };
+    let how = app::Run { trial, keys: var("RANCOR_KEYS").is_some(), hands_off: var("RANCOR_TEST").is_some(), pointer: var("RANCOR_TEST").is_some_and(|v| v == "pointer"), screens };
     if !trial {
         // A copy that did not end properly may have left the taskbar hidden.
         rancor_platform::restore();

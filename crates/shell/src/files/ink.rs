@@ -44,7 +44,7 @@ pub enum Do {
     Undo,
     Redo,
 }
-const COLORS: [u32; 8] = [0xff3b30, 0xff9500, 0xffcc00, 0x34c759, 0x0a84ff, 0xaf52de, 0x1c1c1e, 0xffffff];
+pub const COLORS: [u32; 8] = [0xff3b30, 0xff9500, 0xffcc00, 0x34c759, 0x0a84ff, 0xaf52de, 0x1c1c1e, 0xffffff];
 /// How wide lines are, and how large writing, as it is seen when the whole picture is.
 const WIDTHS: [f32; 3] = [2.5, 4.5, 8.0];
 const SIZES: [f32; 3] = [16.0, 24.0, 40.0];
@@ -93,12 +93,12 @@ fn text_style(size: f32, color: Color) -> TextStyle {
 }
 const ENDLESS: f32 = 60_000.0;
 /// How large the writing is.
-fn measure(sh: &Shared, t: &str, size: f32) -> At {
+pub fn measure(sh: &Shared, t: &str, size: f32) -> At {
     let t = if t.is_empty() || t.ends_with('\n') { &format!("{t}|") } else { t };
     let (w, h) = sh.rich_size(t, size, 650, Some(ENDLESS), &[]);
     (w.ceil() + 2.0, h.ceil())
 }
-fn draw(p: &mut Painter, m: &Mark, blur: Option<Rc<Bitmap>>) {
+pub fn draw(p: &Painter, m: &Mark, blur: Option<Rc<Bitmap>>) {
     let (c, w) = (rgb(COLORS[m.color % COLORS.len()]), m.width);
     match &m.shape {
         Shape::Pen(v) => p.pen(v, w, c),
@@ -686,7 +686,7 @@ impl Ink {
     }
 }
 
-fn icon(p: &Painter, t: Tool, r: Rect, c: Color) {
+pub fn icon(p: &Painter, t: Tool, r: Rect, c: Color) {
     let (x, y) = (r.cx(), r.cy());
     let w = 1.7;
     match t {

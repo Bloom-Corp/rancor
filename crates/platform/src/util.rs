@@ -309,6 +309,16 @@ pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
     }
 }
 
+/// Like `thread`, for what must be alone in its place: dialogs, and what Explorer says about its windows. Elsewhere they
+/// answer with nothing at all.
+pub fn thread_alone(name: &str, f: impl FnOnce() + Send + 'static) {
+    thread(name, move || unsafe {
+        CoUninitialize();
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        f();
+    });
+}
+
 pub fn process_path(pid: u32) -> Option<String> {
     unsafe {
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;

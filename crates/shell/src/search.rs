@@ -186,6 +186,97 @@ fn typed(st: &State, q: &str) -> Option<Hit> {
     (!known).then(|| line(q, &path, if main { 90 } else { WEB - 2 }))
 }
 
+/// The files somebody means by "this": those that are chosen in Explorer, or that were copied last.
+fn these(st: &State) -> Vec<String> {
+    if !st.picked.is_empty() {
+        return st.picked.clone();
+    }
+    let last = st.stash.items.iter().find(|i| matches!(i.kind, rancor_core::stash::StashKind::Files(_)));
+    match last.filter(|i| rancor_platform::util::now() - i.at < 30 * 60).map(|i| &i.kind) {
+        Some(rancor_core::stash::StashKind::Files(v)) => v.clone(),
+        _ => vec![],
+    }
+}
+/// Something that was asked for in words. It says what was understood, so nothing happens that nobody meant.
+fn plain(st: &State, q: &str) -> Option<Hit> {
+    use crate::ring::{called, tr_name, Do};
+    use rancor_core::plain::{understand, Kind, Place, Wish};
+    use rancor_platform::folder::{known, Known, Make};
+    let all = &st.cfg.profiles.all;
+    let names: Vec<_> = all.iter().filter(|_| st.cfg.profiles.on).map(|p| (p.name.as_str(), p.kind)).collect();
+    let wish = understand(q, rancor_core::date::minutes(st.now), &names)?;
+    let long = |m: i64| rancor_core::date::exact(m * 60);
+    let clock = |m: i64| st.clock(rancor_core::date::minutes(st.now + m * 60));
+    let with = |glyph: char, says: String, d: Do| {
+        let files = these(st);
+        if files.is_empty() {
+            return hit(&says, tr("Copy the files first, or choose them in Explorer"), IconRef::Glyph(glyph), tr("Command"), Act::None, 980);
+        }
+        hit(&says, &called(&files), IconRef::Glyph(glyph), tr("Command"), Act::With(d, files), 980)
+    };
+    let to = |p: Place| match p {
+        Place::Desktop => (tr("Desktop"), known(Known::Desktop)),
+        Place::Documents => (tr("Documents"), known(Known::Documents)),
+        Place::Downloads => (tr("Downloads"), known(Known::Downloads)),
+        Place::Pictures => (tr("Pictures"), known(Known::Pictures)),
+    };
+    let command = |glyph: char, says: &str, sub: &str, act: Act| hit(says, sub, IconRef::Glyph(glyph), tr("Command"), act, 980);
+    Some(match wish {
+        Wish::Quiet(Some(m)) => command(g::MOON, &tr("Quiet until {}").replace("{}", &clock(m)), &long(m), Act::QuietFor(m * 60)),
+        Wish::Quiet(None) if st.cfg.alerts.do_not_disturb => return None,
+        Wish::Quiet(None) => command(g::MOON, tr("Do not disturb"), "", Act::Quiet),
+        Wish::Loud if st.cfg.alerts.do_not_disturb || st.hush.is_some() => command(g::BELL, tr("Notifications may interrupt again"), "", Act::Quiet),
+        Wish::Loud => return None,
+        Wish::Awake(Some(m)) => command(g::CUP, &tr("Stay awake until {}").replace("{}", &clock(m)), &long(m), Act::Awake(Some(m * 60))),
+        Wish::Awake(None) => command(g::CUP, tr("Stay awake"), "", Act::Awake(Some(i64::MAX))),
+        Wish::Sleepy => command(g::CUP, tr("Let the computer sleep"), "", Act::Awake(None)),
+        Wish::Timer(s) => command(g::TIMER, &format!("{} {}", tr("Timer"), rancor_core::date::exact(s)), "", Act::Timer(s)),
+        Wish::Below(n) => with(g::SMALLER, tr("Make smaller than {}").replace("{}", &size_name(n)), Do::Make(Make::Below(n))),
+        Wish::Within(n) => with(g::SMALLER, tr("No side longer than {}").replace("{}", &format!("{n} px")), Do::Make(Make::Within(n))),
+        Wish::Into(k) => {
+            let (name, m) = match k {
+                Kind::Jpeg => ("JPEG", Make::Jpeg),
+                Kind::Png => ("PNG", Make::Png),
+                Kind::Heic => ("HEIC", Make::Heic),
+                Kind::Pdf => ("PDF", Make::Pdf),
+            };
+            with(g::PICTURE, tr("Convert to {}").replace("{}", name), Do::Make(m))
+        }
+        Wish::Zip => with('\u{F012}', tr("Zip").into(), Do::Zip),
+        Wish::Unzip => with(g::OPEN, tr("Unpack").into(), Do::Unzip),
+        Wish::Rename => with(g::EDIT, tr("Rename").into(), Do::Rename),
+        Wish::Move(p) => {
+            let (name, dir) = to(p);
+            with(g::FOLDER, tr("Move to {}").replace("{}", name), Do::Move(dir?))
+        }
+        Wish::Copy(p) => {
+            let (name, dir) = to(p);
+            with(g::COPY, tr("Copy to {}").replace("{}", name), Do::Copy(dir?))
+        }
+        Wish::Profile(n) => {
+            let p = all.get(n)?;
+            if st.profile.as_ref().is_some_and(|w| w.1 == p.name) {
+                return None;
+            }
+            command(crate::profile::glyph(p.kind), &format!("{}: {}", tr("Profile"), tr_name(&p.name)), tr("Everything ready for it"), Act::Profile(p.name.clone()))
+        }
+        Wish::Leave => {
+            let (k, name) = st.profile.as_ref()?;
+            command(crate::profile::glyph(*k), &format!("{}: {}", tr("Leave the profile"), tr_name(name)), tr("Everything goes back to how it was"), Act::Profile(name.clone()))
+        }
+        Wish::Volume(n) => command(g::SPEAKER, &format!("{} {n}%", tr("Volume")), "", Act::Loud(n)),
+        Wish::Bright(n) => command(g::SUN, &format!("{} {n}%", tr("Brightness")), "", Act::Bright(n)),
+        Wish::Dim => command(g::NIGHT, tr("Dim the rest"), tr("Everything but the window in front"), Act::Dim),
+        Wish::Draw => command(g::EDIT, tr("Draw on the screen"), "", Act::Sketch),
+        Wish::CleanKeys => command(g::KEYBOARD, tr("Clean the keyboard"), tr("The keys rest for two minutes"), Act::Clean),
+        Wish::Desktop => command(g::SCREEN, tr("Show the desktop"), "", Act::Desktop),
+    })
+}
+fn size_name(n: u64) -> String {
+    let (v, unit) = if n >= 1_000_000 { (n as f64 / 1e6, "MB") } else { (n as f64 / 1e3, "KB") };
+    format!("{} {unit}", (v * 10.0).round() / 10.0)
+}
+
 /// Everything that can be answered at once. Files arrive later, from `file_hit`.
 pub fn results(st: &State, query: &str) -> Vec<Hit> {
     let q = query.trim();
@@ -208,6 +299,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         v.push(hit(&a, &b, IconRef::Glyph(g::CALENDAR), tr("Result"), Act::Copy(a.clone()), 1000));
     }
     v.extend(typed(st, q));
+    v.extend(plain(st, q));
     let words: Vec<&str> = q.split_whitespace().collect();
     if words.len() > 1 && ["awake", "czuwaj"].contains(&words[0].to_lowercase().as_str()) {
         if let Some(s) = quickadd::duration(&words[1..].join(" ")) {
@@ -229,7 +321,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 26] = [
+    let commands: [(&'static str, char, Act); 33] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
@@ -248,6 +340,13 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             let to = if st.pal.dark { rancor_core::config::Theme::Light } else { rancor_core::config::Theme::Dark };
             Act::Set(std::rc::Rc::new(move |c| c.look.theme = to))
         }),
+        ("Ring", g::MORE, Act::Ring),
+        ("Profiles", g::PERSON, Act::Open(What::Profile)),
+        ("Tidy JSON", g::CODE, Act::Tidy),
+        ("Draw on the screen", g::EDIT, Act::Sketch),
+        ("Shelf", g::SHELF, Act::Basket),
+        ("Dim the rest", g::DIM, Act::Dim),
+        ("Clean the keyboard", g::KEYBOARD, Act::Clean),
         ("Scrolling screenshot", g::LONG, Act::Snap(Mode::Long)),
         ("Copy text from the screen", g::TEXT, Act::Snap(Mode::Text)),
         ("Clipboard", g::STASH, Act::Open(What::Clips)),

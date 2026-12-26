@@ -37,6 +37,8 @@ fn tint(p: Page) -> Color {
         Page::Tidy => 0x34c759,
         Page::Look => 0x5e5ce6,
         Page::Tiles => 0x30b0c7,
+        Page::Ring => 0xaf52de,
+        Page::Profiles => 0xff9f0a,
         Page::Desktop => 0x34c759,
         Page::Bar | Page::Home | Page::Island => 0x3a3a3c,
         Page::Search => 0x64748b,
@@ -64,6 +66,8 @@ pub fn page(p: Page) -> (char, &'static str) {
         Page::Look => (g::BRUSH, tr("Appearance")),
         Page::Tiles => (g::HALF[0], tr("Window layout")),
         Page::Desktop => (g::SCREEN, tr("Desktop")),
+        Page::Ring => (g::MORE, tr("Ring and shelf")),
+        Page::Profiles => (g::PERSON, tr("Profiles")),
         Page::Bar => (g::APPS, tr("Bar")),
         Page::Island => (g::ISLAND, tr("Island")),
         Page::Home => (g::HOME, tr("Home panel")),
@@ -119,7 +123,7 @@ pub fn rail(ui: &mut Ui, p: Page) {
             tile(ui, q.cut_left(20.0).center(20.0, 20.0), if x == Page::Wifi { super::system::net(ui.st) } else { gl }, tint(x));
             q.cut_left(10.0);
             ui.text(name, q, 13.0, if on { 600 } else { 400 }, c.text);
-            if x == Page::About && ui.st.update.newer().is_some() {
+            if x == Page::About && ui.st.update.news().is_some() {
                 ui.p.circle(r.right() - 14.0, r.cy(), 3.5, c.accent);
             }
         }
@@ -781,6 +785,8 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("Type a sum to calculate it, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
         }
         Page::Phone => super::messages::page(l),
+        Page::Ring => super::profile::ring_page(l),
+        Page::Profiles => super::profile::page(l),
         Page::Alerts => {
             l.section(tr("Notifications"));
             l.toggle(tr("Do not disturb"), tr("New ones wait quietly in the home panel"), cfg.alerts.do_not_disturb, |c| c.alerts.do_not_disturb ^= true);
@@ -808,6 +814,10 @@ fn rows(l: &mut List, p: Page) {
                 picks!(cfg.alerts.agents, alerts.agents; tr("Off") => Agents::Off, tr("When needed") => Agents::Needed, tr("Also when done") => Agents::All),
             );
             l.section(tr("From other programs"));
+            if !cfg.alerts.only.is_empty() {
+                let names = cfg.alerts.only.iter().map(|id| st.app_name(id)).collect::<Vec<_>>().join(", ");
+                l.button(tr("Only these may interrupt"), &names, tr("Everybody"), Act::Set(Rc::new(|c| c.alerts.only.clear())));
+            }
             for id in &cfg.alerts.muted {
                 let k = id.clone();
                 l.button(&st.app_name(id), tr("Muted"), tr("Unmute"), Act::Set(Rc::new(move |c| c.alerts.muted.retain(|x| *x != k))));
@@ -868,6 +878,10 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Around windows"));
             l.toggle(tr("Red, yellow and green buttons"), tr("Over those of the window in front, in the colour of its title bar"), t.lights, |c| c.tiles.lights ^= true);
             l.toggle(tr("Mark the window in front"), tr("With a line in the accent colour"), t.border, |c| c.tiles.border ^= true);
+            l.toggle(tr("Dim the rest"), tr("Everything but the window in front gets darker"), t.dim, |c| c.tiles.dim ^= true);
+            if t.dim {
+                l.pick(tr("How dark"), "", picks!(t.dim_by, tiles.dim_by; tr("A little") => 20, tr("Normal") => 35, tr("A lot") => 55));
+            }
             l.pick(
                 tr("Corners"),
                 "",
@@ -900,6 +914,8 @@ fn rows(l: &mut List, p: Page) {
             l.toggle("Win+Shift+N", tr("Quick notes"), k.note, |c| c.keys.note ^= true);
             l.toggle("Win+P", tr("What a second screen shows. Only while one is connected"), k.beam, |c| c.keys.beam ^= true);
             l.toggle(tr("Win+Space"), tr("The next language of the keyboard. Only with more than one"), k.lang, |c| c.keys.lang ^= true);
+            l.toggle("Win+Shift+D", tr("Draw on the screen: arrows, boxes and notes over everything"), k.draw, |c| c.keys.draw ^= true);
+            l.toggle(tr("The Windows key does nothing"), tr("For games. Ring and profiles still answer"), k.no_win, |c| c.keys.no_win ^= true);
             l.section(tr("All shortcuts"));
             for (k, t) in [
                 ("Win", tr("Start and search")),
@@ -1043,7 +1059,22 @@ fn rows(l: &mut List, p: Page) {
                 (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
             }
             if rancor_core::release::REPO.is_some() {
-                l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
+                l.choose(
+                    tr("New versions"),
+                    match cfg.general.updates {
+                        Updates::Tell => tr("You see what is new and choose: install it, later, or skip it"),
+                        Updates::Itself => tr("Installed while nobody is at the computer, never during a game, a film or a call"),
+                        Updates::Off => tr("Rancor does not look for any"),
+                    },
+                    &Updates::ALL.map(|u| {
+                        let name = match u {
+                            Updates::Tell => tr("Tell me first"),
+                            Updates::Itself => tr("By themselves"),
+                            Updates::Off => tr("Off"),
+                        };
+                        (name.to_string(), cfg.general.updates == u, Act::Set(std::rc::Rc::new(move |c| c.general.updates = u)))
+                    }),
+                );
             }
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             l.note(tr("Built on Smooth by fursonek and contributors."));

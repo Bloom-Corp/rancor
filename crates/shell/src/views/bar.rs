@@ -160,6 +160,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                         To::Sender => Act::NoteOpen(t.note.id),
                         To::Thread(id) => Act::Agent(id.clone()),
                         To::Update => Act::Open(What::Update),
+                        To::Left => Act::Open(What::Left),
                     },
                 )
             }
@@ -172,6 +173,10 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                 let Some((Flash::Loaded(p), _)) = &st.flash else { return None };
                 (format!("{}: {}", tr("Downloaded"), p.rsplit('\\').next().unwrap_or(p)), Act::Reveal(p.clone()))
             }
+            Pill::Flash if matches!(&st.flash, Some((Flash::Made(..) | Flash::Worn(..), _))) => match &st.flash {
+                Some((Flash::Made(p, _, undo), _)) => (format!("{} {}", tr("Done"), crate::ring::name(p)), if *undo { Act::Undo } else { Act::Reveal(p.clone()) }),
+                _ => (tr("Undo").into(), Act::Undo),
+            },
             Pill::Flash if matches!(&st.flash, Some((Flash::Drive(..), _))) => {
                 let Some((Flash::Drive(l, name), _)) = &st.flash else { return None };
                 (format!("{}: {name}", tr("Open")), Act::Url(format!("{l}:\\")))
@@ -360,6 +365,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 });
             }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
+            if let Some(p) = &st.profile {
+                chunk(f, tr("Profiles"), crate::ring::tr_name(&p.1).into(), Act::Toggle(What::Profile), &mut |f| f.icon(crate::profile::glyph(p.0), 13.0, c.text));
+            }
             chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
                 if st.awake.is_some() {
                     f.icon(g::CUP, 13.0, c.text);

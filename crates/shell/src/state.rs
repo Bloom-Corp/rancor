@@ -47,12 +47,16 @@ pub enum What {
     Shot,
     /// A new version, and what is new in it.
     Update,
+    /// What an uninstalled program left behind.
+    Left,
     Switcher,
     Quick(Quick),
     Widget(Island),
     Weather,
     /// A widget on the desktop.
     Piece(rancor_core::config::Piece),
+    /// The profiles, and what is at hand in the one that is on.
+    Profile,
     /// The windows of one app.
     Windows(String),
     /// What is in a folder of the dock: which one, and the folder below it that is open.
@@ -147,6 +151,8 @@ pub enum Page {
     Look,
     Desktop,
     Tiles,
+    Ring,
+    Profiles,
     Bar,
     Island,
     Home,
@@ -160,7 +166,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 29] = [
+    pub const ALL: [Page; 31] = [
         Page::Wifi,
         Page::Bluetooth,
         Page::Sound,
@@ -179,6 +185,8 @@ impl Page {
         Page::Look,
         Page::Desktop,
         Page::Tiles,
+        Page::Ring,
+        Page::Profiles,
         Page::Bar,
         Page::Island,
         Page::Home,
@@ -270,6 +278,8 @@ pub enum Field {
     Layout,
     /// What the way it looks now is kept under.
     Dress,
+    /// How a profile is called.
+    Profile,
     Font,
     Filter,
     /// The search in what was copied.
@@ -406,6 +416,9 @@ pub enum Act {
     Field(Field),
     Submit(Field),
     Slide(Slide),
+    /// This folder that was left behind goes too, or stays; and off with them.
+    LeftPick(usize),
+    LeftGo,
     /// Offer these in a menu: the name, whether it is the one, what it does.
     Choose(Rc<Vec<(String, bool, Act)>>),
     /// To the page of the settings before or after this one.
@@ -467,7 +480,50 @@ pub enum Act {
     /// Ask for a new version now.
     LookForUpdate,
     Update,
+    /// Ask again tomorrow, or never about this one.
+    UpdateLater,
+    UpdateSkip,
     ColorPicker,
+    /// A few things to do around the pointer.
+    Ring,
+    /// The small shelf beside the pointer.
+    Basket,
+    /// Draw on the screen itself.
+    Sketch,
+    /// Everything but the window in front gets darker, or no longer.
+    Dim,
+    /// The keys rest while the keyboard is cleaned.
+    Clean,
+    Quiet,
+    /// Nobody interrupts for so many seconds.
+    QuietFor(i64),
+    /// Loud from 0 to 100, and bright.
+    Loud(u8),
+    Bright(u8),
+    Desktop,
+    /// Put on this profile; the one that is on is taken off.
+    Profile(String),
+    /// In the settings: look at this one, change something about it, find what suits it.
+    EditProfile(usize),
+    NewProfile,
+    SuitProfile(usize),
+    /// Let the user choose a file or a folder that opens with it.
+    OpensWith(usize, bool),
+    /// Open all that belongs to the profile that is on.
+    Together,
+    /// End the program that waits for connections there: the port, the process.
+    StopPort(u16, u32),
+    /// A console in that folder; without one in the first folder with code.
+    Terminal(String),
+    /// Make the JSON on the clipboard easy to read.
+    Tidy,
+    /// Into the mirror.
+    Look,
+    Todo(String),
+    /// Take back what was done with files, or the profile.
+    Undo,
+    /// Do this with files.
+    With(crate::ring::Do, Vec<String>),
     Quit,
     RestartExplorer,
 }
@@ -519,6 +575,8 @@ pub enum To {
     /// A thread of T3 Code.
     Thread(String),
     Update,
+    /// What a program left behind.
+    Left,
 }
 
 /// What is known about new versions.
@@ -529,6 +587,8 @@ pub struct Update {
     pub stage: Stage,
     /// When GitHub answered last, in local time.
     pub looked: Option<i64>,
+    /// The user does not want this one.
+    pub skipped: bool,
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Stage {
@@ -544,6 +604,10 @@ impl Update {
     /// A version newer than this one.
     pub fn newer(&self) -> Option<&Release> {
         self.release.as_ref().filter(|r| r.version > Version::own())
+    }
+    /// The same, if there is any point in showing it.
+    pub fn news(&self) -> Option<&Release> {
+        self.newer().filter(|_| !self.skipped)
     }
     pub fn busy(&self) -> bool {
         matches!(self.stage, Stage::Fetching(_) | Stage::Ready)
@@ -616,6 +680,14 @@ pub enum Flash {
     Out(String),
     /// The language of the keyboard: its name and two letters.
     Lang(String, String),
+    /// Something is being done with files: its sign, what, and how much of it, 0–100. 0: nobody knows.
+    Work(char, &'static str, u8),
+    /// This has come of it, and so many more; and whether it can be undone.
+    Made(String, usize, bool),
+    /// Something small has been done.
+    Copied(String),
+    /// Another profile: its sign and its name; and whether it was put on just now.
+    Worn(char, String, bool),
 }
 /// A file on its way here.
 #[derive(Clone, Debug, PartialEq)]
@@ -674,6 +746,12 @@ pub struct Emoji {
     pub group: rancor_core::emoji::Group,
     /// The last one used comes first.
     pub recent: Vec<String>,
+}
+/// What there is to see for somebody who writes programs. Only looked at while the panel is open.
+#[derive(Clone, Debug, Default)]
+pub struct Dev {
+    pub ports: Vec<os::ports::Port>,
+    pub repos: Vec<rancor_core::repo::Repo>,
 }
 pub struct State {
     pub cfg: Config,
@@ -738,6 +816,17 @@ pub struct State {
     pub rates: Option<rancor_core::convert::Rates>,
     pub net: os::net::Net,
     pub battery: Option<os::power::Battery>,
+    /// What was chosen in Explorer when the search was opened.
+    pub picked: Vec<String>,
+    /// Nobody interrupts until then.
+    pub hush: Option<i64>,
+    /// The profile that is on.
+    pub profile: Option<(rancor_core::profile::For, String)>,
+    /// Which of them the settings show.
+    pub editing: usize,
+    /// The program that was uninstalled, its folders, and which of them are to go.
+    pub left: (String, Vec<(os::left::Left, bool)>),
+    pub dev: Dev,
     /// What the glass is made of just now, never `Auto`.
     pub glass: rancor_core::config::Glass,
     pub screens: Vec<os::power::Screen>,
@@ -898,6 +987,12 @@ impl State {
             rates: None,
             net: Default::default(),
             battery: None,
+            picked: vec![],
+            hush: None,
+            profile: None,
+            editing: 0,
+            left: Default::default(),
+            dev: Dev::default(),
             glass: rancor_core::config::Glass::Live,
             screens: vec![],
             mode: None,
