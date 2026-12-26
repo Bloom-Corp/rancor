@@ -644,7 +644,7 @@ impl Overlay {
         }
 
         // The two are joined as soon as both are there.
-        if st.inky(&What::Island(Island::Second)) {
+        if st.inky(&What::Island(Island::Second)) && !st.notch() {
             let of = |i| self.bar.iter().find(|b| b.0 == i).map(|b| &b.1);
             if let (Some(a), Some(b)) = (of(Island::Pill), of(Island::Second)) {
                 b.join(a, layout::split(st) * self.scale)?;

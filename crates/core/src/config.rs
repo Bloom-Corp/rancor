@@ -322,7 +322,7 @@ impl Live {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Outline {
-    /// Part of the edge of the screen, as on a MacBook. Always black.
+    /// A part of the menu bar, which grows there.
     #[default]
     Notch,
     /// Floating a little below it, as on a phone.
@@ -334,7 +334,8 @@ pub enum Outline {
 pub struct Isle {
     pub on: bool,
     pub shape: Outline,
-    /// Black, or of the same glass as everything else.
+    /// Black, or of the same glass as everything else. As a part of the bar it takes that along.
+    #[serde(rename = "black")]
     pub ink: bool,
     /// It stays when nothing goes on.
     pub rest: bool,
@@ -349,7 +350,7 @@ pub struct Isle {
 }
 impl Default for Isle {
     fn default() -> Self {
-        Self { on: true, shape: Outline::Notch, ink: true, rest: true, peek: true, second: true, words: false, off: vec![] }
+        Self { on: true, shape: Outline::Notch, ink: false, rest: true, peek: true, second: true, words: false, off: vec![] }
     }
 }
 

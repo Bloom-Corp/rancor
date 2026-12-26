@@ -803,6 +803,8 @@ pub struct State {
     /// The pages of the settings one after another, and which of them is open.
     pub trail: (Vec<Page>, usize),
     /// The slider under the finger.
+    /// The cover of the song is on its way, so what is painted now leaves its place empty.
+    pub flying: std::cell::Cell<bool>,
     pub sliding: Option<Slide>,
     /// The screen that shows something new on trial.
     pub testing: Option<String>,
@@ -927,6 +929,7 @@ impl State {
             lines: HashMap::new(),
             trail: Default::default(),
             sliding: None,
+            flying: Default::default(),
             testing: None,
         }
     }
@@ -938,7 +941,7 @@ impl State {
     pub fn island(&self) -> bool {
         self.mac() && self.cfg.island.on
     }
-    /// Is it part of the edge of the screen?
+    /// Is it part of the menu bar, which grows where it is?
     pub fn notch(&self) -> bool {
         self.island() && self.cfg.island.shape == Outline::Notch
     }
@@ -946,9 +949,11 @@ impl State {
     pub fn hangs(&self, w: &What) -> bool {
         self.notch() && matches!(w, What::Island(Island::Pill) | What::Live | What::Code | What::Shot)
     }
-    /// What is black there, whatever the rest looks like: the island, and what it turns into.
+    /// What is black there, whatever the rest looks like: the island, and what it turns into. As a part of the bar it is
+    /// made of the same as the bar, so then all of that is black too.
     pub fn inky(&self, w: &What) -> bool {
-        self.island() && (self.cfg.island.ink || self.notch()) && matches!(w, What::Island(Island::Pill | Island::Second) | What::Live | What::Code | What::Shot)
+        let isle = matches!(w, What::Island(Island::Pill | Island::Second) | What::Live | What::Code | What::Shot);
+        self.island() && self.cfg.island.ink && (isle || self.notch() && matches!(w, What::Island(i) if *i != Island::Apps))
     }
     /// The colours for something.
     pub fn pal_of(&self, w: &What) -> Palette {

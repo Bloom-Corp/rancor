@@ -15,18 +15,18 @@ use std::time::{Duration, Instant};
 /// How high it is at rest, and while it says something.
 pub const REST: f32 = 24.0;
 const NEWS: f32 = 32.0;
-/// The same as part of the edge: as high as the menu bar, and as wide as on a MacBook.
+/// The same as part of the menu bar: as high as that.
 const NOTCH: f32 = crate::layout::MENU_H;
-const WIDE: f32 = 136.0;
 /// Its distance from the upper edge.
 pub const TOP: f32 = 2.0;
-/// How wide it is with nothing in it. Between two pictures there is as much room.
+/// How wide it is with nothing in it.
 const IDLE: f32 = 88.0;
-fn idle(st: &State) -> f32 {
+/// Between two signs, which take `used` of its width. In the bar nothing is around them, so they stay close.
+fn between(st: &State, used: f32) -> f32 {
     if st.notch() {
-        WIDE
+        9.0
     } else {
-        IDLE
+        IDLE - used
     }
 }
 /// How far from the middle of the screen the menus and the rest of the bar keep.
@@ -126,11 +126,19 @@ pub(super) fn small(f: &mut Flow, st: &State) -> bool {
     let k = f.h - 6.0;
     let short = |f: &Flow, s: &str, most: f32| f.sh.measure(s, 13.0, 600, None).0.ceil().min(most) + 1.0;
     match st.pill() {
-        Pill::Idle => f.add(idle(st), |ui, r| using(ui, rect(r.right() - 20.0, r.y, 12.0, r.h))),
+        Pill::Idle => f.add(IDLE, |ui, r| using(ui, rect(r.right() - 20.0, r.y, 12.0, r.h))),
         Pill::Media => {
             let Some(t) = &st.track else { return true };
             f.gap(3.5);
-            f.add(k, |ui, r| sign(ui, Live::Music, r.center(k, k)));
+            f.add(k, |ui, r| {
+                let r = r.center(k, k);
+                if st.cover.is_some() {
+                    ui.out.cover = Some((r, k * 0.28));
+                }
+                if !st.flying.get() {
+                    sign(ui, Live::Music, r);
+                }
+            });
             if worded(st) {
                 f.gap(9.0);
                 let line = st.line();
@@ -147,7 +155,7 @@ pub(super) fn small(f: &mut Flow, st: &State) -> bool {
                 });
                 f.gap(9.0);
             } else {
-                f.gap(idle(st) - k - 22.0);
+                f.gap(between(st, k - 22.0));
             }
             f.add(22.0, |ui, r| {
                 if st.on_phone() {
@@ -165,7 +173,7 @@ pub(super) fn small(f: &mut Flow, st: &State) -> bool {
             let Some(t) = &st.timer else { return true };
             f.gap(4.0);
             f.add(k, |ui, r| sign(ui, Live::Timer, r.center(k, k)));
-            f.gap(idle(st) - 54.0);
+            f.gap(between(st, 54.0));
             f.sized(&countdown(t.left().as_secs_f32().ceil() as i64), &countdown(t.total), 13.0, 600, if t.paused.is_some() { c.dim } else { AMBER });
             f.gap(10.0);
         }
@@ -173,14 +181,14 @@ pub(super) fn small(f: &mut Flow, st: &State) -> bool {
             let Some(t) = st.film else { return true };
             f.gap(4.0);
             f.add(k, |ui, r| sign(ui, Live::Film, r.center(k, k)));
-            f.gap(idle(st) - 58.0);
+            f.gap(between(st, 58.0));
             f.sized(&countdown(t.elapsed().as_secs() as i64), "8:88", 13.0, 600, RED);
             f.gap(10.0);
         }
         Pill::Loads => {
             f.gap(4.0);
             f.add(k, |ui, r| sign(ui, Live::Downloads, r.center(k, k)));
-            f.gap(idle(st) - 62.0);
+            f.gap(between(st, 62.0));
             f.sized(&bytes(st.loads.iter().map(|l| l.size).sum()), "888 MB", 12.0, 600, BLUE);
             f.gap(10.0);
         }
@@ -207,7 +215,7 @@ pub(super) fn small(f: &mut Flow, st: &State) -> bool {
                 let w = short(f, doing(a.phase), 190.0);
                 f.add(w, |ui, r| ui.text(doing(a.phase), r, 13.0, 600, AMBER));
             } else {
-                f.gap(idle(st) - k - 16.0);
+                f.gap(between(st, k - 16.0));
                 f.sized(&list.len().to_string(), "8", 13.0, 600, c.text);
             }
             f.gap(11.0);
@@ -351,9 +359,18 @@ fn flash(f: &mut Flow, st: &State) {
 // Opened: a row of rooms at the top and the chosen one below it.
 
 const PAD: f32 = 14.0;
-/// As high as the menu bar it lies in, and a little.
 const HEAD: f32 = 38.0;
+/// The row at the top. In the menu bar it is on the same line as everything there.
+pub fn head(st: &State) -> f32 {
+    if st.notch() {
+        NOTCH + 6.0
+    } else {
+        HEAD + free(st)
+    }
+}
 const GAP: f32 = 8.0;
+/// From the edge of a card to what is in it.
+const INSET: f32 = 16.0;
 const BODY: f32 = 148.0;
 const LEFT: f32 = 352.0;
 const RIGHT: f32 = 236.0;
@@ -390,7 +407,7 @@ pub fn size(st: &State) -> (f32, f32) {
         _ => (LEFT + GAP + RIGHT, BODY),
     };
     let f = free(st);
-    (w + 2.0 * (PAD + f), HEAD + h + PAD + 2.0 * f)
+    (w + 2.0 * (PAD + f), head(st) + h + PAD + f)
 }
 /// What tells one content of it from another.
 pub fn room_key(st: &State) -> String {
@@ -411,9 +428,11 @@ pub fn draw(ui: &mut Ui) {
     let s = ui.spot(whole, tr("Island"), 0.0, Act::None);
     s.glow = None;
     s.alt = Act::Open(What::Menu(Menu::Live(st.going().first().copied())));
-    let mut a = whole.inset(PAD + f, f);
-    head(ui, a.cut_top(HEAD));
-    a.cut_bottom(PAD);
+    let mut a = whole.inset(PAD + f, 0.0);
+    let top = a.cut_top(head(st));
+    // In the middle between the upper edge and what is below it, or of the bar.
+    row(ui, if st.notch() { rect(top.x, top.y, top.w, NOTCH) } else { top });
+    a.cut_bottom(PAD + f);
     if st.offered && st.cfg.share.on {
         let l = a.cut_left((a.w - GAP) / 2.0);
         a.cut_left(GAP);
@@ -430,12 +449,16 @@ pub fn draw(ui: &mut Ui) {
         Room::Mirror => mirror(ui, a),
     }
 }
-fn head(ui: &mut Ui, r: Rect) {
+fn row(ui: &mut Ui, r: Rect) {
     let (st, c) = (ui.st, ui.c);
-    let y = r.y + 6.0;
-    let mut x = r.x;
+    // The signs stand over what is in the cards, not over their edges: there the corner of the island is too near.
+    const KEY: (f32, f32) = (36.0, 26.0);
+    const SIGN: f32 = 16.0;
+    let y = r.y + (r.h - KEY.1) / 2.0;
+    let inner = INSET - (KEY.0 - SIGN) / 2.0;
+    let mut x = r.x + inner;
     let files = kept(st).len();
-    for (room, glyph, name) in [(Room::Home, g::HOUSE, tr("Home")), (Room::Shelf, g::STASH, tr("Shelf")), (Room::Phone, g::PHONE, tr("Phone")), (Room::Mirror, g::LENS, tr("Mirror"))] {
+    for (room, glyph, name) in [(Room::Home, g::HOME, tr("Home")), (Room::Shelf, g::STASH, tr("Shelf")), (Room::Phone, g::PHONE, tr("Phone")), (Room::Mirror, g::LENS, tr("Mirror"))] {
         if room == Room::Phone && !st.cfg.share.on {
             continue;
         }
@@ -446,23 +469,22 @@ fn head(ui: &mut Ui, r: Rect) {
         };
         let count = if room == Room::Shelf && files > 0 { files.to_string() } else { String::new() };
         let more = if count.is_empty() { 0.0 } else { ui.p.measure(&count, 12.0, 600) + 5.0 };
-        let b = rect(x, y, 34.0 + more, 25.0);
-        if on {
-            ui.p.fill(b, 12.5, c.track);
-        }
-        let col = if on { c.text } else { c.dim };
+        let b = rect(x, y, KEY.0 + more, KEY.1);
+        // The one that is open is white, the others step back.
+        let col = if on { c.text } else { c.text.alpha(0.42) };
+        let sign = rect(b.x, b.y, KEY.0, b.h);
         if room == Room::Shelf {
-            tray(ui, rect(b.x, b.y, 34.0, b.h).center(16.0, 13.0), col);
+            tray(ui, sign.center(SIGN, 13.0), col);
         } else {
-            ui.p.icon(glyph, rect(b.x, b.y, 34.0, b.h), 14.5, col);
+            ui.p.icon(glyph, sign, SIGN, col);
         }
-        ui.text(&count, rect(b.x + 28.0, b.y, more + 4.0, b.h), 12.0, 600, col);
-        ui.spot(b, name, 12.5, Act::Room(room)).role = Role::Radio(on);
-        x += b.w + 4.0;
+        ui.text(&count, rect(b.x + 30.0, b.y, more + 4.0, b.h), 12.0, 600, col);
+        ui.spot(b, name, KEY.1 / 2.0, Act::Room(room)).role = Role::Radio(on);
+        x += b.w;
     }
-    let gear = rect(r.right() - 34.0, y, 34.0, 25.0);
-    ui.p.icon(g::GEAR, gear, 14.0, c.dim);
-    ui.spot(gear, tr("Island settings…"), 12.5, Act::Open(What::Settings(Page::Island)));
+    let gear = rect(r.right() - inner - KEY.0, y, KEY.0, KEY.1);
+    ui.p.icon(g::SETTINGS, gear, SIGN, c.text.alpha(0.42));
+    ui.spot(gear, tr("Island settings…"), KEY.1 / 2.0, Act::Open(What::Settings(Page::Island)));
     if loud(st) {
         let v = if st.sound.muted { 0.0 } else { st.sound.volume };
         let m = rect(r.cx() - 72.0, y, 144.0, 25.0);
@@ -778,10 +800,15 @@ fn music(ui: &mut Ui, r: Rect) {
     let cover = a.cut_left(120.0);
     match &st.cover {
         Some(k) => {
-            ui.p.image(&k.1, cover, 18.0, 1.0);
-            ui.p.stroke(cover, 18.0, 1.0, c.line);
             // Whose music it is.
-            ui.picture(&IconRef::App(t.app.clone()), rect(cover.right() - 25.0, cover.bottom() - 25.0, 31.0, 31.0));
+            let badge = (IconRef::App(t.app.clone()), rect(cover.right() - 25.0, cover.bottom() - 25.0, 31.0, 31.0));
+            if !st.flying.get() {
+                ui.p.image(&k.1, cover, 18.0, 1.0);
+                ui.p.stroke(cover, 18.0, 1.0, c.line);
+                ui.picture(&badge.0, badge.1);
+            }
+            ui.out.cover = Some((cover, 18.0));
+            ui.out.badge = Some(badge);
         }
         None => {
             ui.p.fill(cover, 18.0, c.track);

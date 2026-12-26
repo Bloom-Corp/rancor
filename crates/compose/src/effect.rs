@@ -45,6 +45,19 @@ impl Effect {
     }
 }
 
+/// A drawn outline, handed to the compositor.
+#[implement(windows::Graphics::IGeometrySource2D, IGeometrySource2DInterop)]
+pub(crate) struct Outline(pub ID2D1Geometry);
+impl windows::Graphics::IGeometrySource2D_Impl for Outline_Impl {}
+impl IGeometrySource2DInterop_Impl for Outline_Impl {
+    fn GetGeometry(&self) -> Result<ID2D1Geometry> {
+        Ok(self.0.clone())
+    }
+    fn TryGetGeometryUsingFactory(&self, _: Ref<ID2D1Factory>) -> Result<ID2D1Geometry> {
+        Err(windows::Win32::Foundation::E_NOTIMPL.into())
+    }
+}
+
 impl IGraphicsEffect_Impl for Effect_Impl {
     fn Name(&self) -> Result<HSTRING> {
         Ok(HSTRING::new())

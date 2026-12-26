@@ -1,10 +1,10 @@
 //! A piece of glass together with what is in it. Painting happens only here; everything that
 //! moves is handed to the compositor.
-use crate::state::{Field, State, What};
+use crate::state::{Field, Room, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Mover, Out, Spot, Sprite, Ui};
 use crate::views;
 use rancor_compose::glass::{fade, go, scale, zoom};
-use rancor_compose::parts::{glide, soft_edge_of, soft_edges, Boxes, Caret, Frame, Lens, Marquee, Wave};
+use rancor_compose::parts::{glide, soft_edge_of, soft_edges, Boxes, Caret, Flight, Frame, Lens, Marquee, Wave};
 use rancor_compose::play;
 use rancor_compose::{Coat, Gfx, Glass, GlassStyle, Layer, Shape};
 use rancor_core::color::{Color, Palette};
@@ -1121,6 +1121,12 @@ pub struct Surface {
     joined: Cell<bool>,
     /// It hangs from the upper edge of the screen.
     hangs: bool,
+    /// The cover of the song on its way, with what lies on it, and when it is there.
+    flight: Option<(Flight, Option<Layer>, Instant)>,
+    /// Covers that go with the page they were on.
+    parting: Vec<(Flight, Option<Layer>, Instant)>,
+    /// The room that is open.
+    room: Room,
 }
 
 impl Surface {
@@ -1132,11 +1138,23 @@ impl Surface {
         }
         glass.coat(Self::coat(cx.st, what))?;
         let hangs = cx.st.hangs(what);
-        glass.flush(hangs)?;
+        glass.flush(hangs.then(|| (crate::layout::MENU_H * cx.scale).round()))?;
         glass.style(style, &cx.st.pal)?;
         glass.set_anchor(anchor.0, anchor.1)?;
-        let mut s =
-            Surface { what: what.clone(), key: views::key(cx.st, what), page: Page::new(cx, &glass)?, glass, old: vec![], rect: r, wider: Cell::new([0.0; 4]), joined: Cell::new(false), hangs };
+        let mut s = Surface {
+            what: what.clone(),
+            key: views::key(cx.st, what),
+            page: Page::new(cx, &glass)?,
+            glass,
+            old: vec![],
+            rect: r,
+            wider: Cell::new([0.0; 4]),
+            joined: Cell::new(false),
+            hangs,
+            flight: None,
+            parting: vec![],
+            room: cx.st.room,
+        };
         s.glass.shade(s.dark(r), Duration::ZERO)?;
         s.glass.move_to(s.shape(cx.scale, r), None)?;
         s.page.paint(cx, &s.glass, what, r)?;
@@ -1149,8 +1167,12 @@ impl Surface {
     /// The parts of a menu bar lie on it and need no glass of their own.
     pub fn coat(st: &State, w: &What) -> Coat {
         match w {
-            _ if st.inky(w) => Coat::Ink,
+            What::Island(Island::Menu) if st.inky(w) => Coat::Slab,
             What::Island(Island::Menu) => Coat::Flat,
+            // It lies in the bar as everything else does.
+            What::Island(Island::Second) if st.notch() => Coat::Bare,
+            What::Island(i) if st.notch() && !matches!(i, Island::Pill | Island::Apps) => Coat::Bare,
+            _ if st.inky(w) => Coat::Ink,
             What::Island(Island::Pill | Island::Second) if st.island() => Coat::Full,
             What::Island(Island::Apps) => Coat::Full,
             What::Island(Island::Pill) if crate::layout::banner(st) => Coat::Full,
@@ -1208,7 +1230,17 @@ impl Surface {
         let rooms = !other && *what == What::Live;
         self.what = what.clone();
         let sized = (px(r, cx.scale).w, px(r, cx.scale).h) != (self.page.size.w, self.page.size.h);
+        let now = Instant::now();
+        if same && self.flight.as_ref().is_some_and(|f| now >= f.2) && (sized || other || dirty & views::topics(what) != 0) {
+            self.land();
+        }
+        let way = std::mem::replace(&mut self.room, cx.st.room) as i32 - cx.st.room as i32;
         if !same {
+            // From the small one to the large one and back the cover is the same thing, so it goes there itself.
+            let from = self.page.out.cover.filter(|_| other).map(|(c, q)| (px(c.offset(self.rect.x, self.rect.y), cx.scale), q * cx.scale));
+            let gone = self.flight.take();
+            let fly = from.zip(spring).zip(cx.st.cover.as_ref());
+            cx.st.flying.set(fly.is_some());
             self.key = key;
             let ring = self.page.ring.as_ref().and_then(|f| f.at());
             let mut next = Page::new(cx, &self.glass)?;
@@ -1222,7 +1254,26 @@ impl Surface {
                 self.glass.pin(&next.above, next.size.w, next.size.h)?;
                 next.ring = Some(f);
             }
-            next.paint(cx, &self.glass, what, r)?;
+            let done = next.paint(cx, &self.glass, what, r);
+            cx.st.flying.set(false);
+            done?;
+            if let (Some(((from, on), k)), Some((c, q))) = (fly, next.out.cover) {
+                let f = Flight::new(cx.gfx, &k.1, from, (px(c.offset(r.x, r.y), cx.scale), q * cx.scale), on)?;
+                self.glass.content.Children()?.InsertAtTop(&f.visual)?;
+                let badge = match &next.out.badge {
+                    Some((i, b)) => {
+                        let l = cx.gfx.layer()?;
+                        Self::badge(cx, &l, what, i, *b)?;
+                        let at = px(b.offset(r.x, r.y), cx.scale);
+                        l.visual.SetOffset(Vector3 { X: at.x, Y: at.y, Z: 0.0 })?;
+                        self.glass.content.Children()?.InsertAtTop(&l.visual)?;
+                        fade(&l.visual, Some(0.0), 1.0, cx.motion.content_in(), cx.motion.content_in())?;
+                        Some(l)
+                    }
+                    None => None,
+                };
+                self.flight = Some((f, badge, now + Duration::from_millis(700)));
+            }
             let (out, into) = (cx.motion.content_out(), cx.motion.content_in());
             if !into.is_zero() {
                 let (ax, ay) = self.glass.anchor();
@@ -1230,17 +1281,41 @@ impl Surface {
                     fade(v, Some(0.0), 1.0, into, if rooms { Duration::ZERO } else { out.mul_f32(0.5) })?;
                     // It opens up together with the glass.
                     v.SetCenterPoint(Vector3 { X: next.size.w * ax, Y: next.size.h * ay, Z: 0.0 })?;
-                    if !rooms {
+                    if *what == What::Live && !rooms {
+                        scale(v, Some(0.9), 1.0, spring, Duration::ZERO)?;
+                    } else if !rooms {
                         zoom(v, Some(0.95), 1.0, into * 3)?;
+                    }
+                }
+                if rooms && way != 0 {
+                    // The rooms lie next to each other, under a row that stays.
+                    let (head, far) = ((views::live::head(cx.st) * cx.scale).round(), 36.0 * cx.scale * -way.signum() as f32);
+                    for (p, from, to) in [(&next, far, 0.0), (&self.page, 0.0, -far)] {
+                        let row = p.chrome.slide(head, from, to, cx.motion.panel_calm())?;
+                        p.root.Children()?.InsertAtBottom(&row)?;
                     }
                 }
             }
             let was = std::mem::replace(&mut self.page, next);
             let out = if rooms { into.mul_f32(0.6) } else { out };
             was.leave(out)?;
+            if let Some((f, badge, _)) = gone {
+                // On its page there is still an empty place for it. A new one sets out from where this one is.
+                let time = if fly.is_some() { Duration::ZERO } else { out };
+                fade(&f.visual, None, 0.0, time, Duration::ZERO)?;
+                badge.iter().try_for_each(|b| fade(&b.visual, None, 0.0, time, Duration::ZERO))?;
+                self.parting.push((f, badge, now + time));
+            }
             self.old.push((was, Instant::now() + out));
         } else if sized || other || dirty & views::topics(what) != 0 {
-            self.page.paint(cx, &self.glass, what, r)?;
+            cx.st.flying.set(self.flight.is_some());
+            let done = self.page.paint(cx, &self.glass, what, r);
+            cx.st.flying.set(false);
+            done?;
+            // Its icon may have been found in the meantime.
+            if let (Some((_, Some(l), _)), Some((i, b))) = (&self.flight, &self.page.out.badge) {
+                Self::badge(cx, l, what, i, *b)?;
+            }
         }
         self.rect = r;
         self.glass.coat(Self::coat(cx.st, what))?;
@@ -1249,11 +1324,27 @@ impl Surface {
         }
         self.glass.move_to(self.shape(cx.scale, r), spring)
     }
+    /// The cover has arrived, and from now on it is painted where it belongs.
+    fn land(&mut self) {
+        if let Some(f) = self.flight.take() {
+            Self::take_off(&self.glass, &f);
+        }
+    }
+    fn take_off(glass: &Glass, (f, badge, _): &(Flight, Option<Layer>, Instant)) {
+        if let Ok(c) = glass.content.Children() {
+            let _ = c.Remove(&f.visual);
+            badge.iter().for_each(|b| _ = c.Remove(&b.visual));
+        }
+    }
+    fn badge(cx: &Cx, l: &Layer, w: &What, i: &crate::state::IconRef, b: Rect) -> Result<()> {
+        l.paint(b.w, b.h, cx.scale, |p| Ui::of(p, cx.st, cx.ctx, w).picture(i, rect(0.0, 0.0, b.w, b.h)))
+    }
     /// Colours or sizes changed: start over, without a transition.
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
+        self.land();
         self.glass.coat(Self::coat(cx.st, &self.what))?;
         self.hangs = cx.st.hangs(&self.what);
-        self.glass.flush(self.hangs)?;
+        self.glass.flush(self.hangs.then(|| (crate::layout::MENU_H * cx.scale).round()))?;
         self.glass.style(style, &cx.st.pal)?;
         for (p, _) in self.old.drain(..) {
             p.remove(&self.glass);
@@ -1275,8 +1366,14 @@ impl Surface {
             }
             now < *t
         });
+        self.parting.retain(|f| {
+            if now >= f.2 {
+                Self::take_off(glass, f);
+            }
+            now < f.2
+        });
         let a = self.glass.tick(now).ok().flatten();
         let b = self.page.tick(now);
-        self.old.iter().map(|o| o.1).chain(a).chain(b).min()
+        self.old.iter().map(|o| o.1).chain(self.parting.iter().map(|f| f.2)).chain(a).chain(b).min()
     }
 }

@@ -182,6 +182,16 @@ impl Layer {
             Ok(())
         }
     }
+    /// What is below `head` comes from the side, or goes there; what is above it stays where it is.
+    pub fn slide(&self, head: f32, from: f32, to: f32, on: Option<rancor_motion::Spring>) -> Result<SpriteVisual> {
+        let c = &self.gfx.compositor;
+        let row = c.CreateSpriteVisual()?;
+        row.SetBrush(&self.brush)?;
+        row.SetSize(Vector2 { X: self.size.get().0 as f32, Y: head })?;
+        self.visual.SetClip(&c.CreateInsetClipWithInsets(0.0, head, 0.0, 0.0)?)?;
+        crate::glass::go(&self.visual, h!("Offset.X"), Some(from), to, on, std::time::Duration::ZERO)?;
+        Ok(row)
+    }
     /// Pixels that scale with the visual, for things that get magnified.
     pub fn stretch(&self) -> Result<()> {
         self.brush.SetStretch(CompositionStretch::Fill)

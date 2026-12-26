@@ -152,6 +152,17 @@ pub enum Coat {
     Bare,
     /// No glass at all but black, with a thin line around it. Call `style` after changing to this or from it.
     Ink,
+    /// Black from one side of the screen to the other.
+    Slab,
+}
+
+/// A corner between the lower edge of the bar and the side of what flows out of it.
+struct Ear {
+    root: ContainerVisual,
+    backdrop: SpriteVisual,
+    tint: SpriteVisual,
+    at: HSTRING,
+    size: HSTRING,
 }
 
 pub struct Glass {
@@ -179,9 +190,9 @@ pub struct Glass {
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
     on_glass: Cell<bool>,
-    /// The corners that flow into the edge of the screen, once it hangs from there.
-    ears: RefCell<Option<ContainerVisual>>,
-    flush: Cell<bool>,
+    /// Where it flows out of the bar, if it is a part of it, and how high that bar is.
+    ears: RefCell<Vec<Ear>>,
+    flush: Cell<Option<f32>>,
 }
 
 /// Room around the glass for the lines outside its edge.
@@ -192,7 +203,7 @@ impl Glass {
     pub fn new(gfx: &Rc<Gfx>, overlay: (f32, f32)) -> Result<Glass> {
         let c = &gfx.compositor;
         let props = c.CreatePropertySet()?;
-        for n in NAMES.iter().chain(&[h!("ax"), h!("ay"), h!("f")]) {
+        for n in NAMES.iter().chain(&[h!("ax"), h!("ay"), h!("f"), h!("b")]) {
             props.InsertScalar(n, 0.0)?;
         }
         let expr = |e: &HSTRING| -> Result<ExpressionAnimation> {
@@ -260,8 +271,8 @@ impl Glass {
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
             on_glass: Cell::new(true),
-            ears: RefCell::new(None),
-            flush: Cell::new(false),
+            ears: RefCell::new(vec![]),
+            flush: Cell::new(None),
         })
     }
 
@@ -274,37 +285,50 @@ impl Glass {
         self.shadow.SetIsVisible(matches!(c, Coat::Full | Coat::Ink))?;
         self.rim.SetIsVisible(matches!(c, Coat::Full | Coat::Ink))
     }
-    /// Hang from the upper edge of the screen, with corners that flow into it. Only for `Coat::Ink`; call `style` after.
-    pub fn flush(&self, on: bool) -> Result<()> {
-        if self.flush.replace(on) == on {
+    /// Be a part of the bar along the upper edge, which is `bar` pixels high: what is larger flows out of its lower
+    /// edge, through round corners of the same glass. Call `style` after.
+    pub fn flush(&self, bar: Option<f32>) -> Result<()> {
+        if self.flush.replace(bar) == bar {
             return Ok(());
         }
-        self.props.InsertScalar(h!("f"), if on { 1.0 } else { 0.0 })?;
-        if let Some(e) = self.ears.take() {
-            self.root.Children()?.Remove(&e)?;
+        self.props.InsertScalar(h!("f"), if bar.is_some() { 1.0 } else { 0.0 })?;
+        self.props.InsertScalar(h!("b"), bar.unwrap_or(0.0))?;
+        for e in self.ears.take() {
+            self.root.Children()?.Remove(&e.root)?;
         }
-        if !on {
-            return Ok(());
+        if bar.is_none() {
+            return self.shadow.SetClip(None::<&CompositionClip>);
         }
         let c = &self.gfx.compositor;
-        let both = c.CreateContainerVisual()?;
-        // Each is a ring, of which only the part in the corner is to be seen. They lie one pixel over the rest.
-        const THICK: f32 = 80.0;
-        for (at, mid) in [("g.px - g.w * g.ax - g.r * 0.55", "0"), ("g.px + g.w * (1 - g.ax) - 1", "g.r * 0.55 + 1")] {
-            let ring = c.CreateEllipseGeometry()?;
-            ring.StartAnimation(h!("Center"), &self.expr(&HSTRING::from(format!("Vector2({mid}, g.r * 0.55)")))?)?;
-            ring.StartAnimation(h!("Radius"), &self.expr(&HSTRING::from(format!("Vector2(g.r * 0.55 + {0}, g.r * 0.55 + {0})", THICK / 2.0)))?)?;
-            let shape = c.CreateSpriteShapeWithGeometry(&ring)?;
-            shape.SetStrokeThickness(THICK)?;
-            shape.SetStrokeBrush(&c.CreateColorBrushWithColor(ui_color(Color::BLACK))?)?;
-            let v = c.CreateShapeVisual()?;
-            v.Shapes()?.Append(&shape)?;
-            v.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(format!("Vector3({at}, g.py - g.h * g.ay, 0)")))?)?;
-            v.StartAnimation(h!("Size"), &self.expr(h!("Vector2(g.r * 0.55 + 1, g.r * 0.55)"))?)?;
-            both.Children()?.InsertAtTop(&v)?;
+        // The shape of a corner is drawn once, and made as large as it is needed.
+        const UNIT: f32 = 64.0;
+        // It is as round as there is room for below the bar.
+        let e = "(g.r * 0.55 * Clamp((g.h - g.b) / Max(g.r, 1), 0, 1))";
+        let mut ears = vec![];
+        for (left, edge, turn) in
+            [(format!("(g.px - g.w * g.ax - {e})"), "(g.px - g.w * g.ax)".to_string(), 1.0), ("(g.px + g.w * (1 - g.ax))".to_string(), "(g.px + g.w * (1 - g.ax))".to_string(), -1.0)]
+        {
+            let clip = c.CreateGeometricClipWithGeometry(&c.CreatePathGeometryWithPath(&corner(&self.gfx, UNIT)?)?)?;
+            clip.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(format!("Vector2({edge} - {turn} * {e}, g.b)")))?)?;
+            clip.StartAnimation(h!("Scale"), &self.expr(&HSTRING::from(format!("Vector2({turn} * {e} / {UNIT}, {e} / {UNIT})")))?)?;
+            let root = c.CreateContainerVisual()?;
+            root.SetClip(&clip)?;
+            let ear = Ear {
+                root,
+                backdrop: c.CreateSpriteVisual()?,
+                tint: c.CreateSpriteVisual()?,
+                at: HSTRING::from(format!("Vector3({left}, g.b, 0)")),
+                size: HSTRING::from(format!("Vector2({e}, {e})")),
+            };
+            for v in [&ear.backdrop, &ear.tint] {
+                v.StartAnimation(h!("Offset"), &self.expr(&ear.at)?)?;
+                v.StartAnimation(h!("Size"), &self.expr(&ear.size)?)?;
+                ear.root.Children()?.InsertAtTop(v)?;
+            }
+            self.root.Children()?.InsertAbove(&ear.root, &self.shadow)?;
+            ears.push(ear);
         }
-        self.root.Children()?.InsertAbove(&both, &self.shadow)?;
-        self.ears.replace(Some(both));
+        self.ears.replace(ears);
         Ok(())
     }
     /// More or less of the shadow, for something that lies flat while it is small.
@@ -414,11 +438,30 @@ impl Glass {
         tint.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
         tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.tint.0))?)?;
         tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1))?)?;
-        let ink = self.coat.get() == Coat::Ink;
+        let ink = matches!(self.coat.get(), Coat::Ink | Coat::Slab);
         if ink {
             self.tint.SetBrush(&c.CreateColorBrushWithColor(ui_color(Color::BLACK))?)?;
         } else {
+            if let Some(b) = self.flush.get() {
+                // As far as the bar goes it is coloured as that is, so that no edge is to be seen between them.
+                tint.SetMappingMode(CompositionMappingMode::Absolute)?;
+                tint.SetEndPoint(Vector2 { X: 0.0, Y: b })?;
+            }
             self.tint.SetBrush(&tint)?;
+        }
+        for e in &*self.ears.borrow() {
+            e.backdrop.SetIsVisible(!ink)?;
+            e.backdrop.SetBrush(&s.behind(c, p)?)?;
+            if let Backdrop::Wallpaper(_) = s.backdrop {
+                e.backdrop.StopAnimation(h!("Offset"))?;
+                e.backdrop.StopAnimation(h!("Size"))?;
+                e.backdrop.SetOffset(Vector3::default())?;
+                e.backdrop.SetSize(self.content.Parent()?.cast::<Visual>()?.Size()?)?;
+            } else {
+                e.backdrop.StartAnimation(h!("Offset"), &expr(&e.at)?)?;
+                e.backdrop.StartAnimation(h!("Size"), &expr(&e.size)?)?;
+            }
+            e.tint.SetBrush(&c.CreateColorBrushWithColor(ui_color(if ink { Color::BLACK } else { p.tint.1 }))?)?;
         }
 
         let lines = self.rim.Shapes()?;
@@ -426,7 +469,7 @@ impl Glass {
         // The soft bands are light in moving glass; on a still picture the two hairlines are enough.
         let still = !matches!(s.backdrop, Backdrop::Live);
         let thin = Line { inset: 0.5, width: 1.0, slanted: false, stops: vec![(0.0, Color::WHITE.alpha(0.07)), (1.0, Color::WHITE.alpha(0.17))] };
-        let all = if ink && self.flush.get() {
+        let all = if self.flush.get().is_some() {
             vec![]
         } else if ink {
             vec![thin]
@@ -440,7 +483,14 @@ impl Glass {
         self.shadow.SetBrush(&s.shadow)?;
         let r = s.shadow_reach;
         self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - g.f * g.r - {r} + {}, 0)", (r * 0.18).round())))?)?;
-        self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + g.f * g.r + {})", r * 2.0, r * 2.0)))?)
+        self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + g.f * g.r + {})", r * 2.0, r * 2.0)))?)?;
+        if self.flush.get().is_some() {
+            // The bar has no shadow, and none falls on it.
+            let clip = c.CreateInsetClipWithInsets(-r, 0.0, -r, -r)?;
+            clip.StartAnimation(h!("TopInset"), &expr(&HSTRING::from(format!("g.b - (g.py - g.h * g.ay - g.r - {r} + {})", (r * 0.18).round())))?)?;
+            self.shadow.SetClip(&clip)?;
+        }
+        Ok(())
     }
 
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
@@ -522,8 +572,9 @@ impl Glass {
         }
         fade(&self.shadow, from, to * self.shade.get(), time, after)?;
         fade(&self.rim, from, to, time, after)?;
-        if let Some(e) = &*self.ears.borrow() {
-            fade(e, from, to, time, after)?;
+        for e in &*self.ears.borrow() {
+            fade(&e.backdrop, from, to, time, after)?;
+            fade(&e.tint, from, to, time, after)?;
         }
         fade(&self.content, from, to, time, after)?;
         fade(&self.above, from, to, time, after)
@@ -540,7 +591,7 @@ impl Glass {
         }
         let r = self.target().rect;
         // What hangs from the edge does not come off it.
-        let y = if self.flush.get() { r.y } else { r.cy() };
+        let y = if self.flush.get().is_some() { r.y } else { r.cy() };
         self.root.SetCenterPoint(Vector3 { X: r.cx(), Y: y, Z: 0.0 })?;
         scale(&self.root, None, if down { 0.955 } else { 1.0 }, on, Duration::ZERO)
     }
@@ -606,6 +657,31 @@ impl Glass {
             Some(t) if now >= t => self.hide().map(|_| None),
             other => Ok(other),
         }
+    }
+}
+
+/// What is left of a square when a circle around its lower left corner is taken out.
+fn corner(gfx: &Gfx, n: f32) -> Result<CompositionPath> {
+    use windows::Win32::Graphics::Direct2D::Common::*;
+    use windows::Win32::Graphics::Direct2D::*;
+    let p = |x, y| Vector2 { X: x, Y: y };
+    unsafe {
+        let g = gfx.factory.CreatePathGeometry()?;
+        let s = g.Open()?;
+        s.BeginFigure(p(0.0, 0.0), D2D1_FIGURE_BEGIN_FILLED);
+        s.AddLine(p(n, 0.0));
+        s.AddLine(p(n, n));
+        s.AddArc(&D2D1_ARC_SEGMENT {
+            point: p(0.0, 0.0),
+            size: Common::D2D_SIZE_F { width: n, height: n },
+            rotationAngle: 0.0,
+            sweepDirection: D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
+            arcSize: D2D1_ARC_SIZE_SMALL,
+        });
+        s.EndFigure(D2D1_FIGURE_END_CLOSED);
+        s.Close()?;
+        let g: windows::Graphics::IGeometrySource2D = crate::effect::Outline(g.cast()?).into();
+        CompositionPath::Create(&g)
     }
 }
 

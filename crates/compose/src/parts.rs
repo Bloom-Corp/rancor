@@ -38,6 +38,34 @@ pub fn glide(v: &impl Interface, x: f32, y: f32, on: Option<Spring>) -> Result<(
     }
 }
 
+/// A picture on its way from one place to another, where it gets another size and other corners.
+pub struct Flight {
+    pub visual: SpriteVisual,
+    _layer: Layer,
+}
+impl Flight {
+    pub fn new(gfx: &Rc<Gfx>, pic: &crate::painter::Bitmap, from: (Rect, f32), to: (Rect, f32), on: Spring) -> Result<Flight> {
+        let layer = gfx.layer()?;
+        let (w, h) = (from.0.w.max(to.0.w), from.0.h.max(to.0.h));
+        layer.paint(w, h, 1.0, |p| p.image(pic, rect(0.0, 0.0, w, h), 0.0, 1.0))?;
+        layer.stretch()?;
+        let v = layer.visual.clone();
+        let geo = gfx.compositor.CreateRoundedRectangleGeometry()?;
+        v.SetClip(&gfx.compositor.CreateGeometricClipWithGeometry(&geo)?)?;
+        let go = |o: &IInspectable, n: &HSTRING, a: f32, b: f32| if a == b { put(o, n, b) } else { go(o, n, Some(a), b, Some(on), Duration::ZERO) };
+        let (sprite, shape): (IInspectable, IInspectable) = (v.cast()?, geo.cast()?);
+        go(&sprite, h!("Offset.X"), from.0.x, to.0.x)?;
+        go(&sprite, h!("Offset.Y"), from.0.y, to.0.y)?;
+        for o in [&sprite, &shape] {
+            go(o, h!("Size.X"), from.0.w, to.0.w)?;
+            go(o, h!("Size.Y"), from.0.h, to.0.h)?;
+        }
+        go(&shape, h!("CornerRadius.X"), from.1, to.1)?;
+        go(&shape, h!("CornerRadius.Y"), from.1, to.1)?;
+        Ok(Flight { visual: v, _layer: layer })
+    }
+}
+
 /// A rounded outline or highlight that glides from place to place.
 pub struct Frame {
     pub visual: ShapeVisual,

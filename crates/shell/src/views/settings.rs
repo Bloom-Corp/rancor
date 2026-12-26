@@ -711,10 +711,9 @@ fn rows(l: &mut List, p: Page) {
             if !i.on {
                 return;
             }
-            l.pick(tr("Shape"), "", picks!(i.shape, island.shape; tr("Notch") => Outline::Notch, tr("Pill") => Outline::Pill));
-            if i.shape == Outline::Pill {
-                l.toggle(tr("Black"), tr("Otherwise it is made of glass, like the rest"), i.ink, |c| c.island.ink ^= true);
-            }
+            l.pick(tr("Shape"), "", picks!(i.shape, island.shape; tr("Part of the bar") => Outline::Notch, tr("Pill") => Outline::Pill));
+            let sub = if i.shape == Outline::Pill { tr("Otherwise it is made of glass, like the rest") } else { tr("The whole menu bar with it. Otherwise both are made of glass") };
+            l.toggle(tr("Black"), sub, i.ink, |c| c.island.ink ^= true);
             l.toggle(tr("Open by pointing"), tr("Otherwise it takes a click"), i.peek, |c| c.island.peek ^= true);
             l.toggle(tr("Two at a time"), tr("A second thing gets a small island next to the first"), i.second, |c| c.island.second ^= true);
             l.toggle(tr("Keep the title of the song"), tr("Otherwise it comes up when a song begins"), i.words, |c| c.island.words ^= true);

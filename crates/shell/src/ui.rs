@@ -87,9 +87,7 @@ pub mod g {
     pub const CALL: char = '\u{E717}';
     pub const SEND: char = '\u{E724}';
     pub const CHAT: char = '\u{E8BD}';
-    pub const HOUSE: char = '\u{EA8A}';
     pub const LENS: char = '\u{E8B8}';
-    pub const GEAR: char = '\u{F8B0}';
     pub const HIDE: char = '\u{ED1A}';
     pub const WINDOW: char = '\u{E8A7}';
     pub const FOCUS: char = '\u{F272}';
@@ -280,6 +278,10 @@ pub struct Out {
     pub sprites: Vec<Sprite>,
     pub movers: Vec<Mover>,
     pub wave: Option<(Rect, Color)>,
+    /// The cover of the song and how round it is: it flies to its place in what comes next.
+    pub cover: Option<(Rect, f32)>,
+    /// Whose music it is, over the cover.
+    pub badge: Option<(IconRef, Rect)>,
     /// Where the picture of the camera goes, and how round it is.
     pub mirror: Option<(Rect, f32)>,
     pub thumbs: Vec<(isize, Rect)>,

@@ -223,6 +223,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "live-music" | "live-film" | "live-timer" | "live-next" | "live-agents" | "live-loads" | "live-rest" | "live-two" | "live-shelf" | "live-drop" | "live-day" | "live-empty" | "live-mirror"
         | "live-send" | "live-sent" | "live-aim" | "live-phone" | "isle" | "open-music" | "open-timer" | "open-rest" | "open-shelf" | "open-day" | "open-drop" => {
             st.cfg.bar.style = rancor_core::config::Style::Mac;
+            if name.starts_with("live-") {
+                // By itself it has no edge of the screen to hang from.
+                st.cfg.island.shape = rancor_core::config::Outline::Pill;
+            }
             st.code = None;
             let track = st.track.take();
             let mode = name.trim_start_matches("live-").trim_start_matches("open-");
@@ -629,18 +633,38 @@ fn plain(p: &mut Painter, st: &State, r: Rect, radius: f32) {
 const OPENED: isize = -7;
 
 /// Black, as the island is.
-fn ink(p: &Painter, r: Rect, radius: f32, hangs: bool) {
-    if hangs {
-        let (q, e) = (views::live::radius(r.h), views::live::radius(r.h) * 0.55);
-        p.fill(rect(r.x, r.y - q, r.w, r.h + q), q, Color::BLACK);
-        for (x, mid) in [(r.x - e, r.x - e), (r.right() - 1.0, r.right() + e)] {
-            p.arc(mid, r.y + e, e * 1.21, e * 0.42, if x < r.x { 0.0 } else { 0.75 }, if x < r.x { 0.25 } else { 1.0 }, Color::BLACK);
-        }
-        return;
-    }
+fn ink(p: &Painter, r: Rect, radius: f32) {
     let q = radius.min(r.h / 2.0);
     p.fill(r, q, Color::BLACK);
     p.stroke(r, q, 1.0, Color::WHITE.alpha(0.13));
+}
+/// What grows out of the bar, below its lower edge.
+fn swell(p: &mut Painter, st: &State, r: Rect, black: bool) {
+    let top = layout::MENU_H;
+    if r.h <= top {
+        return;
+    }
+    let q = views::live::radius(r.h);
+    let e = q * 0.55 * ((r.h - top) / q).clamp(0.0, 1.0);
+    let all = rect(r.x, r.y - q, r.w, r.h + q);
+    p.clip(rect(0.0, top, 9999.0, 9999.0));
+    for i in (1..=14).rev() {
+        let g = i as f32 * 1.6;
+        p.fill(all.inset(-g, -g).offset(0.0, 5.0), q + g, Color::BLACK.alpha(0.012));
+    }
+    let t = st.pal.tone;
+    let first = if st.pal.dark { Color::BLACK.alpha((1.0 - t.high) * 0.6) } else { Color::WHITE.alpha(t.low) };
+    for col in if black { vec![Color::BLACK] } else { vec![first, st.pal.tint.1] } {
+        p.fill(all, q, col);
+        for (mid, from) in [(r.x - e, 0.0), (r.right() + e, 0.75)] {
+            p.unclip();
+            p.clip(rect(mid.min(r.right()).max(if from > 0.0 { r.right() } else { mid }), top, e, e));
+            p.arc(mid, top + e, e * 1.25, e * 0.5, from, from + 0.25, col);
+            p.unclip();
+            p.clip(rect(0.0, top, 9999.0, 9999.0));
+        }
+    }
+    p.unclip();
 }
 
 /// One view the way the compositor would show it.
@@ -790,7 +814,14 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32, soft: Option<Opti
                 for (i, r) in all {
                     let r = if st.cfg.bar.edge == Edge::Bottom { r.offset(0.0, h - ctx.h) } else { r };
                     let what = if i == Island::Pill && open.is_some() { What::Live } else { What::Island(i) };
+                    if st.hangs(&what) {
+                        swell(p, st, r, st.inky(&what));
+                    } else if open.is_some_and(|(_, s)| st.notch() && r.h <= layout::MENU_H && r.x < (w + s.0) / 2.0 && r.right() > (w - s.0) / 2.0) && what != What::Island(Island::Menu) {
+                        // Behind the open one.
+                        continue;
+                    }
                     match crate::surface::Surface::coat(st, &what) {
+                        _ if st.hangs(&what) => {}
                         Coat::Full => {
                             under(p, r, views::radius(&what, r.h));
                             glass(p, st, r, views::radius(&what, r.h));
@@ -799,7 +830,8 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32, soft: Option<Opti
                             under(p, r, 0.0);
                             plain(p, st, r, 0.0);
                         }
-                        Coat::Ink => ink(p, r, views::radius(&what, r.h), st.hangs(&what)),
+                        Coat::Ink => ink(p, r, views::radius(&what, r.h)),
+                        Coat::Slab => p.fill(r, 0.0, Color::BLACK),
                         Coat::Bare => {}
                     }
                     view(p, st, ctx, &what, r);
@@ -818,7 +850,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32, soft: Option<Opti
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
                 match crate::surface::Surface::coat(st, x) {
                     Coat::Full => glass(p, st, r, views::radius(x, r.h)),
-                    Coat::Ink => ink(p, r, views::radius(x, r.h), false),
+                    Coat::Ink => ink(p, r, views::radius(x, r.h)),
                     _ => {}
                 }
                 view(p, st, ctx, x, r);
