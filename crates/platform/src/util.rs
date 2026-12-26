@@ -236,6 +236,12 @@ pub fn cursor() -> (i32, i32) {
     }
     (p.x, p.y)
 }
+/// Put the pointer there.
+pub fn point((x, y): (i32, i32)) {
+    unsafe {
+        let _ = SetCursorPos(x, y);
+    }
+}
 /// A console in this folder.
 pub fn terminal(dir: &str) {
     let d = dir.trim_end_matches('\\').to_string();

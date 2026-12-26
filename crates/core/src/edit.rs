@@ -58,6 +58,11 @@ impl TextBox {
         let clean: String = clean.chars().take(MOST.saturating_sub(self.len() - (b - a))).collect();
         self.replace(a, b, &clean);
     }
+    /// The same where there may be several lines.
+    pub fn write(&mut self, s: &str) {
+        let (a, b) = self.selection();
+        self.replace(a, b, s);
+    }
     fn to(&self, m: Move) -> usize {
         let c: Vec<char> = self.text.chars().collect();
         let mut i = self.caret;

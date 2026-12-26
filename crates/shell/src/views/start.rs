@@ -39,7 +39,7 @@ pub fn pictures(st: &State) -> Vec<String> {
     v
 }
 fn searching(st: &State) -> bool {
-    !st.draft(Field::Search).trim().is_empty()
+    st.running || !st.draft(Field::Search).trim().is_empty()
 }
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
@@ -93,7 +93,7 @@ pub fn draw(ui: &mut Ui) {
 }
 /// Where the typing goes. Without a box: all of the panel answers to it.
 fn field(ui: &mut Ui, r: Rect) {
-    let hint = tr("Search apps, files and the web");
+    let hint = if ui.st.running { tr("Type a program, a folder or an address of Windows") } else { tr("Search apps, files and the web") };
     let s = ui.spot(r, hint, 14.0, Act::Field(Field::Search));
     s.role = Role::Field;
     s.glow = None;
@@ -102,7 +102,7 @@ fn field(ui: &mut Ui, r: Rect) {
     let q = end.center(40.0, 28.0);
     ui.key(&mut end, "Esc");
     ui.spot(q, tr("Close"), 9.0, Act::Close);
-    ui.p.icon(g::SEARCH, a.cut_left(32.0).center(32.0, 32.0), 18.0, ui.c.dim);
+    ui.p.icon(if ui.st.running { g::PROMPT } else { g::SEARCH }, a.cut_left(32.0).center(32.0, 32.0), 18.0, ui.c.dim);
     a.cut_left(12.0);
     a.cut_right(8.0);
     ui.edit(a, Field::Search, hint, 18.0);
@@ -174,14 +174,22 @@ fn face(ui: &Ui, i: &IconRef, r: Rect) {
 fn results(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let mut foot = a.cut_bottom(22.0);
-    ui.keys(&mut foot, &[(&["↑", "↓"], tr("Move")), (&[ENTER], tr("Choose"))]);
+    if st.running {
+        ui.keys(&mut foot, &[(&["Tab"], tr("Finish the path")), (&[ENTER], tr("Open"))]);
+    } else {
+        ui.keys(&mut foot, &[(&["↑", "↓"], tr("Move")), (&[ENTER], tr("Choose"))]);
+    }
     a.cut_bottom(12.0);
-    let mut side = a.cut_right(a.w * 0.41);
-    a.cut_right(12.0);
     if st.results.is_empty() {
-        ui.empty(a, g::SEARCH, tr("Nothing found"), st.draft(Field::Search));
+        if st.running {
+            ui.empty(a, g::PROMPT, tr("Run"), tr("cmd, %temp%, shell:startup or any path"));
+        } else {
+            ui.empty(a, g::SEARCH, tr("Nothing found"), st.draft(Field::Search));
+        }
         return;
     }
+    let mut side = a.cut_right(a.w * 0.41);
+    a.cut_right(12.0);
     for (i, h) in st.results.iter().take(ROWS).enumerate() {
         let on = i == st.selected;
         let q = a.cut_top(ROW).inset(0.0, 1.0);

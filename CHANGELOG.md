@@ -3,6 +3,28 @@
 What is under a version here becomes the text of its release. Everything up to 0.4.0 is the history of
 [Smooth](https://github.com/fursonek/smooth), from which Rancor was made.
 
+## 0.8.0
+
+### New
+
+- **Quick notes** with Win+Shift+N: a panel over whatever you do, with a search, pins and lists. `- ` makes a point and `[] ` a box to tick. The
+  search on Win finds your notes, and `note buy milk` writes one from there.
+- **Scrolling screenshots.** Choose the long page in Win+Shift+S and an area, and Rancor scrolls and joins what it sees into one picture. Move the mouse or
+  press Esc to stop; you keep what is there. Works with everything that scrolls under the wheel.
+- **Shake to find the pointer.** Shake the mouse and the pointer grows until you see it.
+- **More keys that belong to Rancor:** Win+R runs a program or opens a place and completes paths, Win+E opens Files, Win+I the settings, Win+X the
+  tools of Windows, Win+W your widgets, Win+P what a second screen shows, Win+Space the next language of the keyboard. Each has a switch under
+  *Settings → Shortcuts*.
+- **Sticks and disks** show up in the island when you plug them in. Open or eject them there, in Files, or in *Settings → Storage*.
+- **Installed apps** in the settings: find one and uninstall it.
+- **All of Rancor in one file:** settings, to-dos, events, notes and layouts. Save it and bring it back, on this computer or another, under
+  *Settings → General*.
+
+### Better
+
+- **The island is a part of the menu bar now:** the same glass, on the same line, and it grows out of it.
+- **Rancor starts in half the time,** with a third less work for the processor, because it remembers the icons of your apps.
+
 ## 0.7.0
 
 ### New

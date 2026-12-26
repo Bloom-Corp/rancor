@@ -252,7 +252,11 @@ impl App {
             }
             Grab::Text(f, slot) => {
                 let (f, slot) = (*f, *slot);
-                self.place_caret(n, slot, f, x, true);
+                if f == Field::Jot {
+                    self.note_pressed(x, y, true, true);
+                } else {
+                    self.place_caret(n, slot, f, x, true);
+                }
             }
             Grab::App(..) => self.drag_app(n, x, y),
             Grab::Edge { size, from } => {
@@ -692,7 +696,11 @@ impl App {
             }
             (Act::Field(f), Button::Left) => {
                 self.set_field(Some(*f));
-                self.place_caret(n, slot, *f, x, win::held(VK_SHIFT));
+                if *f == Field::Jot {
+                    self.note_pressed(x, y, win::held(VK_SHIFT), false);
+                } else {
+                    self.place_caret(n, slot, *f, x, win::held(VK_SHIFT));
+                }
                 Grab::Text(*f, slot)
             }
             _ => {
@@ -1154,6 +1162,7 @@ impl App {
             What::Activity => Some(Field::Activity),
             What::Messages => Some(if self.st.phone.who.is_some() { Field::Reply } else { Field::Talks }),
             What::Settings(_) => Some(Field::Settings),
+            What::Notes(_) => Some(Field::Jot),
             _ => None,
         }
     }
@@ -1221,6 +1230,9 @@ impl App {
         }
         let Some(f) = self.st.field else { return };
         self.show_focus(None);
+        if f == Field::Jot {
+            return self.note_typed(c);
+        }
         self.st.drafts.entry(f).or_default().insert(c.encode_utf8(&mut [0; 4]));
         self.dirty |= topic::EDIT;
         self.edited(f);
@@ -1229,7 +1241,8 @@ impl App {
     pub fn edited(&mut self, f: Field) {
         match f {
             Field::Search => {
-                (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
+                let q = self.st.draft(f);
+                (self.st.results, self.st.selected) = (if self.st.running { crate::search::runs(&self.st, q) } else { crate::search::results(&self.st, q) }, 0);
                 self.later(Tick::Files, 120);
                 self.dirty |= topic::SEARCH;
             }
@@ -1238,6 +1251,7 @@ impl App {
             Field::Clips => self.first_clip(),
             Field::Emoji => self.list_emoji(),
             Field::Activity => self.list_activity(),
+            Field::Jot => self.note_edited(),
             _ => {}
         }
     }
@@ -1254,13 +1268,13 @@ impl App {
             return;
         }
         let menu = self.shown.menu.is_some();
-        let searching = self.panel() == Some(&What::Start) && !self.st.draft(Field::Search).trim().is_empty();
+        let searching = self.panel() == Some(&What::Start) && (self.st.running || !self.st.draft(Field::Search).trim().is_empty());
         match k {
             VK_ESCAPE if menu => return self.close_menu(),
             VK_LEFT | VK_RIGHT if menu => return self.menu_aside(k == VK_RIGHT),
             VK_ESCAPE => {
                 match self.st.field {
-                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips | Field::Emoji | Field::Activity | Field::Talks) => {
+                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips | Field::Emoji | Field::Activity | Field::Talks | Field::Jots) => {
                         self.st.drafts.insert(f, TextBox::default());
                         self.dirty |= topic::EDIT;
                         self.edited(f);
@@ -1275,7 +1289,8 @@ impl App {
                 }
                 return;
             }
-            _ if self.clips_key(k, ctrl) || self.emoji_key(k, ctrl) || self.activity_key(k) => return,
+            _ if self.clips_key(k, ctrl) || self.emoji_key(k, ctrl) || self.activity_key(k) || self.note_key(k, ctrl, shift) => return,
+            VK_TAB if searching && !shift && self.finish_path() => return,
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
             VK_UP | VK_DOWN if searching && self.focus.is_none() => {
@@ -1614,6 +1629,31 @@ impl App {
                     wins::activate(w.hwnd);
                 }
             }
+            Key::Run => {
+                if self.panel() == Some(&What::Start) && self.st.running {
+                    return self.close(true);
+                }
+                self.close(false);
+                self.st.running = true;
+                self.open(What::Start, Some(self.here()), None);
+            }
+            Key::Files => self.act(Act::Files, self.keyboard()),
+            Key::Settings => {
+                if matches!(self.panel(), Some(What::Settings(_))) && !self.soft {
+                    self.close(true)
+                } else {
+                    self.open(What::Settings(Page::General), Some(self.here()), None)
+                }
+            }
+            Key::Tools => {
+                let at = self.keyboard();
+                self.act(Act::Open(What::Menu(Menu::Tools)), At { y: at.from.bottom(), ..at });
+            }
+            Key::Widgets => toggle(self, if self.st.mac() { What::Centre } else { What::Home }),
+            Key::Note if self.on_notes().is_some() => self.close(true),
+            Key::Note => self.open(What::Notes(0), Some(self.here()), None),
+            Key::Beam => self.choose_beam(),
+            Key::Lang(back) => self.next_language(back),
             Key::Quick => toggle(self, What::Quick(Quick::Main)),
             Key::Dock => self.dock_focus(),
             Key::Notes => {

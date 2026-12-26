@@ -117,6 +117,7 @@ pub fn name(l: Live) -> &'static str {
         Live::Power => tr("Charger and battery"),
         Live::Caps => tr("Caps Lock"),
         Live::Privacy => tr("Microphone and camera"),
+        Live::Drives => tr("USB sticks and disks"),
     }
 }
 
@@ -341,6 +342,32 @@ fn flash(f: &mut Flow, st: &State) {
             f.gap(9.0);
             f.text(tr("Copied"), 13.0, 400, c.dim);
             f.gap(15.0);
+        }
+        Flash::Drive(_, name) | Flash::Out(name) => {
+            let out = matches!(what, Flash::Out(_));
+            f.gap(14.0);
+            f.add(18.0, |ui, r| ui.p.icon(if out { g::EJECT } else { g::STICK }, r, 16.0, c.text));
+            f.gap(9.0);
+            let w = f.sh.measure(name, 13.0, 600, None).0.ceil().min(200.0) + 1.0;
+            f.add(w, |ui, r| ui.text(name, r, 13.0, 600, c.text));
+            f.gap(14.0);
+            if out {
+                f.text(tr("Can be pulled out"), 13.0, 600, GREEN);
+            } else {
+                f.text(tr("Open"), 13.0, 600, BLUE.mix(Color::WHITE, 0.25));
+            }
+            f.gap(16.0);
+        }
+        Flash::Lang(name, short) => {
+            f.gap(13.0);
+            f.add(26.0, |ui, r| {
+                let q = r.center(26.0, 18.0);
+                ui.p.fill(q, 5.5, c.text);
+                ui.center(short, q, 11.0, 700, if c.dark { Color::BLACK } else { Color::WHITE });
+            });
+            f.gap(9.0);
+            f.text(name, 13.0, 600, c.text);
+            f.gap(17.0);
         }
         Flash::Using(who, camera) => {
             f.gap(13.0);

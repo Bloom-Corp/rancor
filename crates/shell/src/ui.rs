@@ -113,6 +113,10 @@ pub mod g {
     pub const ALL: char = '\u{E8B3}';
     pub const SAVE: char = '\u{E74E}';
     pub const OPEN: char = '\u{E8E5}';
+    pub const EJECT: char = '\u{F847}';
+    pub const STICK: char = '\u{E88E}';
+    pub const LONG: char = '\u{E7C3}';
+    pub const PROMPT: char = '\u{E756}';
     pub const PRINT: char = '\u{E749}';
     pub const LARGER: char = '\u{E8A3}';
     pub const SMALLER: char = '\u{E71F}';

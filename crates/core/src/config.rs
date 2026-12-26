@@ -186,6 +186,7 @@ pub struct Config {
     pub lock: Lock,
     pub themes: Themes,
     pub input: Input,
+    pub keys: Keys,
     pub feeds: Feeds,
     pub ai: Ai,
 }
@@ -315,9 +316,11 @@ pub enum Live {
     Power,
     Caps,
     Privacy,
+    /// A stick or a disk was plugged in, or can be pulled out.
+    Drives,
 }
 impl Live {
-    pub const ALL: [Live; 9] = [Live::Film, Live::Music, Live::Timer, Live::Downloads, Live::Events, Live::Agents, Live::Power, Live::Caps, Live::Privacy];
+    pub const ALL: [Live; 10] = [Live::Film, Live::Music, Live::Timer, Live::Downloads, Live::Events, Live::Agents, Live::Power, Live::Caps, Live::Privacy, Live::Drives];
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -491,6 +494,26 @@ pub struct Input {
     pub emoji: bool,
     /// Short words and what they turn into.
     pub shorts: Vec<(String, String)>,
+    /// The pointer grows while the mouse is shaken.
+    pub seek: bool,
+}
+/// What the Windows key does together with one more: ours instead of that of Windows.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Keys {
+    pub run: bool,
+    pub files: bool,
+    pub settings: bool,
+    pub tools: bool,
+    pub widgets: bool,
+    pub note: bool,
+    pub beam: bool,
+    pub lang: bool,
+}
+impl Default for Keys {
+    fn default() -> Self {
+        Self { run: true, files: true, settings: true, tools: true, widgets: true, note: true, beam: true, lang: true }
+    }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -501,7 +524,7 @@ pub enum Sides {
 }
 impl Default for Input {
     fn default() -> Self {
-        Self { gestures: true, sides: Sides::Desktops, smooth: false, mac_keys: false, emoji: true, shorts: vec![] }
+        Self { gestures: true, sides: Sides::Desktops, smooth: false, mac_keys: false, emoji: true, shorts: vec![], seek: true }
     }
 }
 
@@ -821,6 +844,7 @@ impl Config {
             lock: section(&t, "lock"),
             themes: section(&t, "themes"),
             input: section(&t, "input"),
+            keys: section(&t, "keys"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
         };
@@ -874,6 +898,9 @@ impl Config {
             let _ = std::fs::copy(path, path.with_extension("broken.toml"));
         }
         Config::parse(&t)
+    }
+    pub fn text(&self) -> String {
+        toml::to_string_pretty(self).unwrap_or_default()
     }
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         let text = toml::to_string_pretty(self).map_err(std::io::Error::other)?;

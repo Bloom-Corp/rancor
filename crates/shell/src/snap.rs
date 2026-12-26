@@ -95,10 +95,11 @@ fn name(m: Mode) -> (char, &'static str) {
         Mode::Area => ('\u{E7A8}', tr("Area")),
         Mode::Window => (g::NEW_WINDOW, tr("Window")),
         Mode::Screen => (g::SCREEN, tr("Screen")),
+        Mode::Long => (g::LONG, tr("Scrolling")),
         Mode::Text => (g::TEXT, tr("Copy text")),
     }
 }
-fn plate(c: &Palette) -> Color {
+pub fn plate(c: &Palette) -> Color {
     if c.dark {
         rgb(0x1c1c1f).alpha(0.94)
     } else {
@@ -200,7 +201,7 @@ impl Board {
             x += w + 2.0;
         };
         add(Tool::Film, wide(tr("Record")) + 46.0);
-        for m in Mode::ALL.into_iter().filter(|m| !film || *m != Mode::Text) {
+        for m in Mode::ALL.into_iter().filter(|m| !film || m.films()) {
             add(Tool::Mode(m), wide(name(m).1) + 46.0);
         }
         if film {
@@ -372,7 +373,8 @@ impl App {
                 let b = &s.boards[n];
                 let c = match (s.mode, s.pull.filter(|_| mine)) {
                     (Mode::Area | Mode::Text, Some(p)) => Choice::Box(p.rect(b.all())),
-                    (Mode::Window, _) => match s.at.filter(|_| mine) {
+                    (Mode::Long, Some(p)) if pulled(p.rect(b.all())) => Choice::Box(p.rect(b.all())),
+                    (Mode::Window | Mode::Long, _) => match s.at.filter(|_| mine) {
                         Some(i) => Choice::Window(b.wins[i].1, os::snap::corners(b.wins[i].0)),
                         None => Choice::Window(Rect::default(), 0.0),
                     },
@@ -414,7 +416,7 @@ impl App {
             letters |= lit != s.lit;
             s.lit = lit;
             let on_bar = b.on_bar(x, y);
-            let at = if s.mode == Mode::Window && !on_bar { snap::under(&b.wins, x, y) } else { None };
+            let at = if s.mode.points() && !on_bar { snap::under(&b.wins, x, y) } else { None };
             show |= letters || at != s.at;
             s.at = at;
             win::pointer(if s.mode.pulls() && !on_bar { Look::Cross } else { Look::Arrow });
@@ -472,7 +474,11 @@ impl App {
         let n = s.here;
         if let Some(p) = s.pull.take() {
             let r = p.rect(s.boards[n].all());
-            if r.w < LEAST && r.h < LEAST {
+            if !pulled(r) {
+                // A click is meant for all of the window.
+                if s.mode == Mode::Long && s.at.is_some() {
+                    return self.snap_take(Choice::Window(Rect::default(), 0.0));
+                }
                 self.with_snap(|_, s| drop(s.boards[n].size.fade(Instant::now(), 0.0, None)));
                 return self.snap_shows(false);
             }
@@ -503,6 +509,23 @@ impl App {
             };
             self.end_snap();
             return self.start_film(of);
+        }
+        if s.mode == Mode::Long {
+            let (r, h) = match c {
+                Choice::Box(r) => {
+                    self.snap_last = Some((b.id, r));
+                    (r, None)
+                }
+                Choice::Window(..) => {
+                    let Some(i) = s.at else { return };
+                    // Without the line around it.
+                    (rancor_core::snap::whole(b.wins[i].1.inset(2.0, 2.0), b.all()), Some(b.wins[i].0))
+                }
+                _ => return,
+            };
+            let (screen, k) = (b.screen, b.scale);
+            self.end_snap();
+            return self.start_roll(screen, r, k, h);
         }
         let take = match c {
             Choice::None => return,
@@ -754,6 +777,10 @@ impl App {
         }
         self.say(tr("Copied"), &t.replace('\n', " "));
     }
+}
+/// This is a box, and not a click.
+fn pulled(r: Rect) -> bool {
+    r.w >= LEAST || r.h >= LEAST
 }
 fn gone(b: Board) {
     let w = b.win;

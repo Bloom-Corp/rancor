@@ -68,6 +68,21 @@ pub enum Msg {
     /// What is pinned to the taskbar: the id and the program.
     Pins(Vec<(String, String)>),
     Name(String, String),
+    /// Sticks and disks that can be pulled out; and one that has just come.
+    Sticks(Vec<os::stats::Disk>, Option<char>),
+    /// It can be pulled out, or who still needs it.
+    Ejected(String, Result<(), String>),
+    /// This could not be started.
+    Lost(String),
+    /// How many screens are connected.
+    Beams(usize),
+    /// Everything out of one file; nothing if it is none of ours.
+    Restored(Option<std::collections::BTreeMap<String, String>>),
+    BackedUp(Result<String, String>),
+    /// The mouse is being shaken.
+    Shaken(()),
+    /// A long picture is being taken.
+    Rolled(os::roll::Seen),
     Recent(Vec<(String, String)>),
     Files(String, Vec<os::files::Hit>),
     /// The words of the song with this name, if there are any.
@@ -219,14 +234,39 @@ impl Loader {
     pub fn new(link: &Link) -> Loader {
         let (tx, rx) = channel::<String>();
         let rx = Arc::new(Mutex::new(rx));
+        let (old, stale) = channel::<String>();
         for _ in 0..4 {
-            let (rx, link) = (rx.clone(), link.clone());
+            let (rx, link, old) = (rx.clone(), link.clone(), old.clone());
             thread("pictures", move || loop {
                 let Ok(key) = rx.lock().unwrap().recv() else { return };
+                if let Some((p, good)) = crate::icons::quick(&key) {
+                    if !good {
+                        let _ = old.send(key.clone());
+                    }
+                    link.send(Msg::Icon(key, Some(p)));
+                    continue;
+                }
                 let p = crate::icons::load(&key);
+                if let Some(p) = p.as_ref().filter(|_| crate::icons::wanted(&key)) {
+                    crate::icons::put(&key, p);
+                }
                 link.send(Msg::Icon(key, p));
             });
         }
+        // A program may have a new face by now. That can wait until everything else is done.
+        let link = link.clone();
+        thread("old pictures", move || {
+            while let Ok(key) = stale.recv() {
+                std::thread::sleep(Duration::from_secs(20));
+                crate::icons::tidy();
+                for key in std::iter::once(key).chain(stale.try_iter()) {
+                    if let Some(p) = crate::icons::again(&key) {
+                        link.send(Msg::Icon(key, Some(p)));
+                    }
+                    std::thread::sleep(Duration::from_millis(60));
+                }
+            }
+        });
         Loader(tx)
     }
     pub fn load(&self, key: String) {
@@ -487,12 +527,65 @@ pub fn weigh(link: &Link) {
     });
 }
 
+/// Which sticks are there? `came`: the one Windows has just told us about.
+pub fn sticks(link: &Link, came: Option<char>) {
+    let link = link.clone();
+    thread("sticks", move || {
+        let v = os::drives::all().into_iter().filter(|d| d.1).map(|d| d.0).collect();
+        link.send(Msg::Sticks(v, came));
+    });
+}
+pub fn eject(link: &Link, letter: char, name: String) {
+    let link = link.clone();
+    thread("eject", move || {
+        let r = os::drives::eject(letter);
+        link.send(Msg::Ejected(name, r));
+        let v = os::drives::all().into_iter().filter(|d| d.1).map(|d| d.0).collect();
+        link.send(Msg::Sticks(v, None));
+    });
+}
+/// Start what was typed, and keep it in the list of Windows if that worked.
+pub fn run(link: &Link, line: String, admin: bool, files: bool) {
+    let link = link.clone();
+    // Folders open where folders open.
+    let open = move |line: &str| if files && crate::files::open(&os::runs::full(line)) { Ok(()) } else { os::runs::run(line, admin) };
+    thread("run", move || match open(&line) {
+        Ok(()) => os::runs::remember(&line),
+        Err(true) => {}
+        Err(false) => link.send(Msg::Lost(line)),
+    });
+}
+pub fn beams(link: &Link) {
+    let link = link.clone();
+    thread("screens", move || link.send(Msg::Beams(os::beam::screens())));
+}
+/// Ask where to, and write it there.
+pub fn back_up(link: &Link, text: String) {
+    let link = link.clone();
+    thread("backup", move || {
+        let name = format!("Rancor {}.{}", date::stamp(os::util::local_now()), rancor_core::backup::EXT);
+        if let Some(p) = crate::pick::place(&name) {
+            let r = rancor_core::store::write_atomic(std::path::Path::new(&p), text.as_bytes());
+            link.send(Msg::BackedUp(r.map(|_| p).map_err(|e| e.to_string())));
+        }
+    });
+}
+pub fn bring_back(link: &Link) {
+    let link = link.clone();
+    thread("backup", move || {
+        if let Some(p) = crate::pick::file(crate::pick::Kind::Backup) {
+            link.send(Msg::Restored(rancor_core::store::read(std::path::Path::new(&p)).and_then(|t| rancor_core::backup::unpack(&t)).map(|b| b.1)));
+        }
+    });
+}
+
 static QUERY: AtomicU64 = AtomicU64::new(0);
-pub fn files(link: &Link, query: String) {
+/// `path`: only what begins like that, right there.
+pub fn files(link: &Link, query: String, path: bool) {
     let link = link.clone();
     let turn = QUERY.fetch_add(1, SeqCst) + 1;
     thread("files", move || {
-        let hits = os::files::search(&query, 8).unwrap_or_default();
+        let hits = if path { os::runs::complete(&query, 8) } else { os::files::search(&query, 8).unwrap_or_default() };
         // Something else was typed in the meantime.
         if QUERY.load(SeqCst) == turn {
             link.send(Msg::Files(query, hits));
@@ -704,7 +797,7 @@ pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i
 pub fn choose_film(link: &Link) {
     let link = link.clone();
     thread("film", move || {
-        if let Some(p) = crate::pick::file(true) {
+        if let Some(p) = crate::pick::file(crate::pick::Kind::Film) {
             link.send(Msg::ChosenFilm(p));
         }
     });
@@ -713,7 +806,7 @@ pub fn choose_film(link: &Link) {
 pub fn choose_icon(link: &Link, id: String) {
     let link = link.clone();
     thread("icon", move || {
-        if let Some(p) = crate::pick::file(false) {
+        if let Some(p) = crate::pick::file(crate::pick::Kind::Picture) {
             link.send(Msg::ChosenIcon(id, p));
         }
     });

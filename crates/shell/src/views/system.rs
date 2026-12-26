@@ -9,6 +9,7 @@ use rancor_core::config::{Config, Sides};
 use rancor_core::date::span;
 use rancor_core::i18n::tr;
 use rancor_core::rect;
+use rancor_core::removal::Remove;
 use rancor_platform::defaults::Kind;
 use rancor_platform::power::Mode;
 use rancor_platform::system::{Display, Do, Input, Rest};
@@ -30,6 +31,7 @@ pub(super) fn rows(l: &mut List, p: Page) {
         Page::Power => power(l),
         Page::Storage => storage(l),
         Page::Startup => startup(l),
+        Page::Apps => apps(l),
         Page::Opens => opens(l),
         Page::Tidy => tidy(l),
         Page::Input => input(l),
@@ -298,7 +300,37 @@ fn storage(l: &mut List) {
         l.button(tr("Recycle Bin"), "", tr("Empty the Recycle Bin…"), Act::Open(What::Menu(Menu::EmptyBin)));
     }
     windows(l, tr("Clean up"), tr("Temporary files and old updates"), "storagesense");
-    windows(l, tr("Uninstall programs"), "", "appsfeatures");
+    l.link(tr("Uninstall programs"), "", Act::Open(What::Settings(Page::Apps)));
+    if !st.sticks.is_empty() {
+        l.section(tr("USB sticks and disks"));
+    }
+    for d in &st.sticks {
+        let room = format!("{} / {}", bytes(d.total - d.free), bytes(d.total));
+        l.buttons(&crate::more::called(d.letter, &d.label), &room, &[(tr("Open"), Act::Url(format!("{}:\\", d.letter))), (tr("Eject"), Act::Eject(d.letter))]);
+    }
+}
+
+/// Everything that was installed and can go again.
+fn apps(l: &mut List) {
+    let st = l.ui.st;
+    l.field(tr("Find an app"), "", Field::Apps, tr("Name"));
+    let wanted = st.draft(Field::Apps).trim();
+    let mut v: Vec<_> = st.apps.iter().filter(|a| a.remove != Remove::No && (wanted.is_empty() || rancor_core::search::score(wanted, &a.name).is_some())).collect();
+    v.sort_by_key(|a| a.name.to_lowercase());
+    l.section(&rancor_core::i18n::plural(v.len() as u64, "app", "apps", ["aplikacja", "aplikacje", "aplikacji"]));
+    for a in v {
+        let from = match &a.remove {
+            Remove::Package(_) => tr("From the Microsoft Store").to_string(),
+            Remove::Steam(_) => "Steam".into(),
+            Remove::Entry(e) if !e.place.is_empty() => e.place.trim_matches('"').trim_end_matches('\\').to_string(),
+            _ => String::new(),
+        };
+        if let Some((_, label, act)) = crate::search::with_app(st, &a.id)[2].first().cloned() {
+            l.thing(&IconRef::App(st.cfg.bar.icons.get(&a.id).cloned().unwrap_or(a.id.clone())), &a.name, &from, label, act);
+        }
+    }
+    l.section(tr("More in Windows"));
+    windows(l, tr("Parts of Windows and everything else"), "", "appsfeatures");
 }
 
 fn startup(l: &mut List) {
@@ -395,6 +427,8 @@ fn input(l: &mut List) {
     let v: Vec<_> = [(tr("Short"), 0), (tr("Medium"), 1), (tr("Long"), 2), (tr("Longest"), 3)].into_iter().map(|(t, x)| (t.to_string(), x == i.delay, set(&move |n| n.delay = x))).collect();
     l.choose(tr("Wait before repeating"), "", &v);
     let k = &l.ui.st.cfg.input;
+    l.section(tr("Pointer"));
+    l.toggle(tr("Shake to find the pointer"), tr("It grows while the mouse is shaken, and rests while a button is held or a game runs"), k.seek, |c| c.input.seek ^= true);
     l.section(tr("Three fingers on the touchpad"));
     l.toggle(tr("Swipe with three fingers"), tr("Up for all windows, down for those of the app, pinch with four for Start"), k.gestures, |c| c.input.gestures ^= true);
     if k.gestures {

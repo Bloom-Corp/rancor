@@ -45,9 +45,80 @@ pub struct Run {
     pub gone: bool,
     /// The typeface of programmers.
     pub mono: bool,
+    pub size: Option<f32>,
     pub color: Option<Color>,
     /// A round field behind it.
     pub field: Option<Color>,
+}
+
+/// Text over several lines, `w` wide.
+pub struct Block<'a> {
+    pub text: &'a str,
+    pub size: f32,
+    pub weight: u16,
+    pub w: f32,
+    pub runs: &'a [Run],
+    /// How far the lines are from each other; 1 is usual.
+    pub lead: f32,
+}
+/// Where everything in it is. Places in the text are counted in characters.
+pub struct Laid<'a> {
+    text: &'a str,
+    on: IDWriteTextLayout,
+    runs: &'a [Run],
+    at: Vec<DWRITE_TEXT_RANGE>,
+}
+impl Laid<'_> {
+    fn half(&self, at: usize) -> u32 {
+        self.text.chars().take(at).map(|c| c.len_utf16() as u32).sum()
+    }
+    pub fn height(&self) -> f32 {
+        let mut m = DWRITE_TEXT_METRICS::default();
+        let _ = unsafe { self.on.GetMetrics(&mut m) };
+        m.height
+    }
+    /// The place before this character, as high as its line.
+    pub fn caret(&self, at: usize) -> Rect {
+        let (mut x, mut y, mut m) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default());
+        let _ = unsafe { self.on.HitTestTextPosition(self.half(at), false, &mut x, &mut y, &mut m) };
+        rect(x, m.top, 0.0, m.height)
+    }
+    /// What to colour when these are selected. The end of a line shows as a little more.
+    pub fn marks(&self, from: usize, to: usize) -> Vec<Rect> {
+        let (a, b) = (self.half(from), self.half(to));
+        let mut m = vec![DWRITE_HIT_TEST_METRICS::default(); 8];
+        let mut n = 0;
+        unsafe {
+            if self.on.HitTestTextRange(a, b - a, 0.0, 0.0, Some(&mut m), &mut n).is_err() && n > 8 {
+                m.resize(n as usize, Default::default());
+                let _ = self.on.HitTestTextRange(a, b - a, 0.0, 0.0, Some(&mut m), &mut n);
+            }
+        }
+        m.iter().take(n as usize).map(|m| rect(m.left, m.top, m.width.max(5.0), m.height)).collect()
+    }
+    /// Which character is nearest to a point.
+    pub fn near(&self, x: f32, y: f32) -> usize {
+        let (mut trail, mut inside, mut m) = (BOOL(0), BOOL(0), DWRITE_HIT_TEST_METRICS::default());
+        if unsafe { self.on.HitTestPoint(x, y, &mut trail, &mut inside, &mut m) }.is_err() {
+            return 0;
+        }
+        let to = m.textPosition as usize + if trail.as_bool() { m.length as usize } else { 0 };
+        let mut n = 0;
+        let at = self
+            .text
+            .chars()
+            .take_while(|c| {
+                n += c.len_utf16();
+                n <= to
+            })
+            .count();
+        // Beyond the end of a line is not the beginning of the next one.
+        if at > 0 && self.caret(at).y > m.top + m.height * 0.5 {
+            at - 1
+        } else {
+            at
+        }
+    }
 }
 
 type Key = (u32, u16, Align, bool, bool);
@@ -184,6 +255,9 @@ impl Shared {
                 if r.gone {
                     l.SetStrikethrough(true, g)?;
                 }
+                if let Some(s) = r.size {
+                    l.SetFontSize(s, g)?;
+                }
                 if r.mono {
                     l.SetFontFamilyName(MONO, g)?;
                     l.SetFontSize(size * 0.93, g)?;
@@ -198,6 +272,14 @@ impl Shared {
             Ok(()) => (m.widthIncludingTrailingWhitespace, m.height),
             Err(_) => (0.0, 0.0),
         }
+    }
+    pub fn lay<'a>(&self, b: &Block<'a>) -> Option<Laid<'a>> {
+        let (on, at) = self.rich(b.text, b.size, b.weight, Some(b.w), b.runs).ok()?;
+        if b.lead != 1.0 {
+            let more = DWRITE_LINE_SPACING { method: DWRITE_LINE_SPACING_METHOD_PROPORTIONAL, height: b.lead, baseline: (b.lead + 1.0) / 2.0, ..Default::default() };
+            let _ = on.cast::<IDWriteTextLayout3>().and_then(|l| unsafe { l.SetLineSpacing(&more) });
+        }
+        Some(Laid { text: b.text, on, runs: b.runs, at })
     }
     /// Which character is at `x`.
     pub fn char_at(&self, text: &str, size: f32, weight: u16, x: f32) -> usize {
@@ -523,6 +605,18 @@ impl<'a> Painter<'a> {
                 }
             }
             self.dc.DrawTextLayout(v2(a.x, a.y), &l, &b, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+        }
+    }
+    /// Text that knows where everything in it is.
+    pub fn laid(&self, l: &Laid, x: f32, y: f32, col: Color) {
+        let Some(b) = self.brush(col) else { return };
+        unsafe {
+            for (r, g) in l.runs.iter().zip(&l.at) {
+                if let Some(b) = r.color.and_then(|c| self.brush(c)) {
+                    let _ = l.on.SetDrawingEffect(&b, *g);
+                }
+            }
+            self.dc.DrawTextLayout(v2(x, y), &l.on, &b, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
         }
     }
     /// A drawing in SVG, as big as `a`.

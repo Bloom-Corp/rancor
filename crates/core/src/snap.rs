@@ -9,14 +9,16 @@ pub enum Mode {
     Area,
     Window,
     Screen,
+    /// All of something that has to be scrolled.
+    Long,
     /// Read what is written there.
     Text,
 }
 impl Mode {
-    pub const ALL: [Mode; 4] = [Mode::Area, Mode::Window, Mode::Screen, Mode::Text];
+    pub const ALL: [Mode; 5] = [Mode::Area, Mode::Window, Mode::Screen, Mode::Long, Mode::Text];
     pub fn next(self, back: bool) -> Mode {
         let i = Self::ALL.iter().position(|m| *m == self).unwrap_or(0);
-        Self::ALL[(i + if back { 3 } else { 1 }) % 4]
+        Self::ALL[(i + if back { 4 } else { 1 }) % 5]
     }
     /// The same among those that can be filmed.
     pub fn next_film(self, back: bool) -> Mode {
@@ -25,7 +27,14 @@ impl Mode {
     }
     /// A box is pulled open in it.
     pub fn pulls(self) -> bool {
-        matches!(self, Mode::Area | Mode::Text)
+        matches!(self, Mode::Area | Mode::Long | Mode::Text)
+    }
+    /// A window can be pointed at in it.
+    pub fn points(self) -> bool {
+        matches!(self, Mode::Window | Mode::Long)
+    }
+    pub fn films(self) -> bool {
+        !matches!(self, Mode::Long | Mode::Text)
     }
 }
 

@@ -32,6 +32,7 @@ fn tint(p: Page) -> Color {
         Page::Power => 0x30d158,
         Page::Storage | Page::General | Page::Computer | Page::About | Page::Keys => 0x8e8e93,
         Page::Startup => 0xff9f0a,
+        Page::Apps => 0xff6482,
         Page::Opens => 0x5e5ce6,
         Page::Tidy => 0x34c759,
         Page::Look => 0x5e5ce6,
@@ -54,6 +55,7 @@ pub fn page(p: Page) -> (char, &'static str) {
         Page::Power => (g::BATTERY[8], tr("Battery and power")),
         Page::Storage => (g::DISK, tr("Storage")),
         Page::Startup => (g::OPEN, tr("Start with Windows")),
+        Page::Apps => (g::APPS, tr("Installed apps")),
         Page::Opens => (g::FILE, tr("Default apps")),
         Page::Tidy => (g::LEAF, tr("Clean-up")),
         Page::Input => (g::MOUSE, tr("Mouse and keyboard")),
@@ -354,6 +356,16 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
             self.ui.toggle(q, on, title, act);
         }
     }
+    /// An app or a file, with a button.
+    pub fn thing(&mut self, icon: &IconRef, title: &str, sub: &str, label: &str, act: Act) {
+        let w = self.ui.p.measure(label, 13.0, 600) + 28.0;
+        let Some((i, q)) = self.led(title, sub, w) else { return };
+        // Of a long list only those that are seen ask for their pictures.
+        if self.ui.p.sees(q) {
+            self.ui.picture(icon, i.center(26.0, 26.0));
+        }
+        self.ui.button(rect(q.right() - w, q.cy() - 14.0, w, 28.0), None, label, Kind::Normal, act).detail = title.into();
+    }
     pub fn value(&mut self, title: &str, value: &str) {
         let w = (self.a.w - 32.0) * 0.68;
         if let Some(q) = self.row(title, "", w) {
@@ -566,6 +578,13 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Text in pictures"), tr("Preview finds it, and it can be selected and copied. Nothing leaves this computer"), cfg.general.words, |c| c.general.words ^= true);
             l.toggle(tr("Open folders in Files"), tr("From the dock, the menus and search; otherwise in Explorer"), cfg.general.files, |c| c.general.files ^= true);
             l.toggle(tr("Open and save with Files"), tr("When a program asks for a file. Those that run as administrator keep the Windows dialog"), cfg.general.pickers, |c| c.general.pickers ^= true);
+            l.section(tr("One file for all of it"));
+            l.buttons(
+                tr("Settings, to-dos, events, notes and layouts"),
+                tr("For another computer, or to be safe. Addresses of your calendars are in it too"),
+                &[(tr("Load…"), Act::Backup(false)), (tr("Save…"), Act::Backup(true))],
+            );
+            l.section(tr("Games"));
             l.toggle(tr("Step aside for games"), tr("Hides everything and lets go of the keyboard while a game is full screen"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
         }
         Page::Look => {
@@ -726,6 +745,7 @@ fn rows(l: &mut List, p: Page) {
                     Live::Events => tr("What begins within the hour"),
                     Live::Agents => tr("Threads of T3 Code"),
                     Live::Privacy => tr("Who has begun to listen or to look"),
+                    Live::Drives => tr("Plugged in, and when they can be pulled out"),
                     _ => "",
                 };
                 l.switch(super::live::name(x), sub, on, Act::Set(Rc::new(move |c| if on { c.island.off.push(x) } else { c.island.off.retain(|o| *o != x) })));
@@ -870,6 +890,16 @@ fn rows(l: &mut List, p: Page) {
                 cfg.general.clips_key,
                 |c| c.general.clips_key ^= true,
             );
+            l.section(tr("With the Windows key"));
+            let k = &cfg.keys;
+            l.toggle("Win+R", tr("Run a program or open a place, with everything you typed before"), k.run, |c| c.keys.run ^= true);
+            l.toggle("Win+E", tr("Files instead of Explorer"), k.files, |c| c.keys.files ^= true);
+            l.toggle("Win+I", tr("These settings instead of those of Windows"), k.settings, |c| c.keys.settings ^= true);
+            l.toggle("Win+X", tr("Device Manager, Terminal and the other tools"), k.tools, |c| c.keys.tools ^= true);
+            l.toggle("Win+W", if st.mac() { tr("The Notification Centre with your widgets") } else { tr("The home panel") }, k.widgets, |c| c.keys.widgets ^= true);
+            l.toggle("Win+Shift+N", tr("Quick notes"), k.note, |c| c.keys.note ^= true);
+            l.toggle("Win+P", tr("What a second screen shows. Only while one is connected"), k.beam, |c| c.keys.beam ^= true);
+            l.toggle(tr("Win+Space"), tr("The next language of the keyboard. Only with more than one"), k.lang, |c| c.keys.lang ^= true);
             l.section(tr("All shortcuts"));
             for (k, t) in [
                 ("Win", tr("Start and search")),

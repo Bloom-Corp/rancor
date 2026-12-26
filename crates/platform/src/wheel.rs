@@ -38,7 +38,8 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         CallNextHookEx(None, code, w, l)
     }
 }
-fn turn(by: i32) {
+/// Turn it by this much, as if it were a mouse that needs no help.
+pub fn turn(by: i32) {
     let mi = MOUSEINPUT { mouseData: by as u32, dwFlags: MOUSEEVENTF_WHEEL, dwExtraInfo: OURS, ..Default::default() };
     unsafe {
         SendInput(&[INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }], size_of::<INPUT>() as i32);

@@ -43,6 +43,8 @@ pub enum Ev {
     /// The screen went on or off, or the session was locked or unlocked.
     Visible(bool),
     Power,
+    /// A bit for each letter of a disk, and whether it came or went.
+    Drives(u32, bool),
     Explorer,
     /// The session ends; keep what must be kept.
     Ending,
@@ -251,6 +253,14 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 }
                 _ => push(Ev::Power),
             },
+            // What it is about, and then a bit for each letter. 2: a volume.
+            WM_DEVICECHANGE if matches!(w.0 as u32, 0x8000 | 0x8004) && l.0 != 0 => {
+                let v = &*(l.0 as *const [u32; 4]);
+                if v[1] == 2 {
+                    push(Ev::Drives(v[3], w.0 == 0x8000));
+                }
+                return LRESULT(1);
+            }
             WM_WTSSESSION_CHANGE => match w.0 as u32 {
                 WTS_SESSION_LOCK => push(Ev::Visible(false)),
                 WTS_SESSION_UNLOCK => push(Ev::Visible(true)),
@@ -349,6 +359,22 @@ pub fn board(x: i32, y: i32, w: i32, h: i32) -> Result<isize> {
         let _ = DwmSetWindowAttribute(win, DWMWA_TRANSITIONS_FORCEDISABLED, &off as *const _ as _, 4);
         let _ = DwmSetWindowAttribute(win, DWMWA_EXCLUDED_FROM_PEEK, &off as *const _ as _, 4);
         Ok(id(win))
+    }
+}
+/// The same, but clicks and the wheel go through to what is below.
+pub fn pane(x: i32, y: i32, w: i32, h: i32) -> Result<isize> {
+    let win = board(x, y, w, h)?;
+    unsafe {
+        let had = GetWindowLongPtrW(hwnd(win), GWL_EXSTYLE);
+        SetWindowLongPtrW(hwnd(win), GWL_EXSTYLE, had | (WS_EX_TRANSPARENT | WS_EX_LAYERED).0 as isize);
+        let _ = SetLayeredWindowAttributes(hwnd(win), COLORREF(0), 255, LWA_ALPHA);
+    }
+    Ok(win)
+}
+/// It is in no picture of the screen from now on.
+pub fn unseen(win: isize) {
+    unsafe {
+        let _ = SetWindowDisplayAffinity(hwnd(win), WDA_EXCLUDEFROMCAPTURE);
     }
 }
 /// Show it right below another one.

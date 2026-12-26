@@ -45,12 +45,16 @@ Needs Windows 11 on x64.
 - **Search** on Win: apps, files, windows, settings, sums, units, days, what you copied and the web, and next to each result everything that can be done with it.
 - **All windows at once** on Win+Tab, live, with your desktops at the top.
 - **Notification Centre** on Win+N: one pile per program, and widgets for music, calendar, weather, batteries, world clock, screen time, to-dos and more.
-- **Screenshots** on Win+Shift+S: an area, a window, the screen, or the text on it. **Recordings** on Win+Shift+R, with
+- **Screenshots** on Win+Shift+S: an area, a window, the screen, the text on it, or a long page that scrolls by itself. **Recordings** on Win+Shift+R, with
   the sound of the computer.
 - **A window in the corner** on Win+Shift+P: a small live picture above everything else.
+- **Quick notes** on Win+Shift+N, with lists, boxes to tick and a search.
+- **The other Windows keys too:** Win+R, E, I, X, W, P and Space open Rancor's own panels, and each can stay with Windows. Shake the mouse and the pointer
+  grows.
 - **Files** with icons, list, columns, tabs, coloured tags and a quick look on Space, that rename, turn, shrink and join many at once.
   **Preview** for pictures, film, sound, PDF, Markdown and code, with a pen, arrows, text, crop and blur. It lets you copy the words in a picture and trim a film.
-- **What you copied** on Win+V, a home panel, a timer with focus, lyrics, headphone batteries, and a settings app for Rancor and Windows alike.
+- **What you copied** on Win+V, a home panel, a timer with focus, lyrics, headphone batteries, and a settings app for Rancor and Windows alike, which saves
+  everything to one file.
 - **More of Windows, if you want it:** a desktop with stacks, widgets and moving wallpapers, a lock screen, themes that change with the sun, an activity
   monitor, red, yellow and green window buttons, Alt as the command key, and a clean-up of ads that can be undone.
 - **Glass to your taste**, from liquid to frosted to one plain colour, and from clear to tinted. However clear, text on it keeps a contrast of at least

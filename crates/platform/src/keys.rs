@@ -56,7 +56,32 @@ pub enum Key {
     Quit,
     Sibling,
     Away,
+    /// Win and one more letter: see `EXTRA`.
+    Run,
+    Files,
+    Settings,
+    Tools,
+    Widgets,
+    Note,
+    /// Win+P: what a second screen shows.
+    Beam,
+    /// Win+Space: the next language of the keyboard, or with Shift the one before.
+    Lang(bool),
 }
+/// Those with Win, each on its own switch: the key, whether Shift is held, what it is.
+pub const EXTRA: [(u16, bool, Key); 9] = [
+    (0x52, false, Key::Run),
+    (0x45, false, Key::Files),
+    (0x49, false, Key::Settings),
+    (0x58, false, Key::Tools),
+    (0x57, false, Key::Widgets),
+    (0x4e, true, Key::Note),
+    (0x50, false, Key::Beam),
+    (0x20, false, Key::Lang(false)),
+    (0x20, true, Key::Lang(true)),
+];
+/// A bit for each of those that are on, in the same order.
+pub static MORE: AtomicU32 = AtomicU32::new(0);
 
 pub static WIN: AtomicBool = AtomicBool::new(false);
 pub static ALT_TAB: AtomicBool = AtomicBool::new(false);
@@ -159,6 +184,7 @@ struct On {
     activity: bool,
     mac: bool,
     switching: bool,
+    more: u32,
 }
 
 /// The modifiers as Windows sees them.
@@ -288,7 +314,9 @@ impl Machine {
         }
         if self.win {
             if !self.alt && !self.down[VK_LCONTROL.0 as usize] && !self.down[VK_RCONTROL.0 as usize] {
+                let extra = EXTRA.iter().enumerate().find(|(i, e)| on.more & (1 << i) != 0 && (e.0, e.1) == (vk, self.shift)).map(|(_, e)| e.2);
                 let k = match vk {
+                    _ if extra.is_some() => extra,
                     0x56 if on.clips && !self.shift => Some(Key::Clips),
                     0x53 if on.shots && self.shift => Some(Key::Shot),
                     0x52 if on.shots && self.shift => Some(Key::Film),
@@ -489,6 +517,7 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     activity: ACTIVITY.load(Relaxed),
                     mac: MAC.load(Relaxed),
                     switching: SWITCHING.load(Relaxed),
+                    more: MORE.load(Relaxed),
                 };
                 let v = STATE.with_borrow_mut(|(m, post)| {
                     let held = |v: VIRTUAL_KEY| GetAsyncKeyState(v.0 as i32) < 0;
@@ -574,7 +603,8 @@ pub fn stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const ALL: On = On { win: true, alt_tab: true, overview: true, volume: true, clips: true, shots: true, print: true, tiles: true, emoji: true, activity: true, mac: false, switching: false };
+    const ALL: On =
+        On { win: true, alt_tab: true, overview: true, volume: true, clips: true, shots: true, print: true, tiles: true, emoji: true, activity: true, mac: false, switching: false, more: 0 };
     fn run(m: &mut Machine, on: &On, keys: &[(u16, bool)]) -> Vec<Verdict> {
         keys.iter().map(|k| m.step(k.0, k.1, on)).collect()
     }
@@ -595,6 +625,18 @@ mod tests {
         assert_eq!(run(&mut Machine::default(), &on, &[(ALT, true), (TAB, true)])[1].key, Some(Key::Switch(false)));
         assert!(!run(&mut Machine::default(), &on, &[(VK_LCONTROL.0, true), (VK_RMENU.0, true), (c, true)])[2].swallow);
         assert!(!run(&mut Machine::default(), &ALL, &[(ALT, true), (c, true)])[1].swallow);
+    }
+    #[test]
+    fn each_of_the_others_has_its_switch() {
+        let (r, space) = (0x52, VK_SPACE.0);
+        let on = On { more: 1 << 0 | 1 << 7, win: false, ..ALL };
+        let v = run(&mut Machine::default(), &on, &[(LWIN, true), (r, true), (r, true), (r, false), (space, true), (0x45, true), (LWIN, false)]);
+        assert_eq!((v[1].key, v[1].swallow, v[2].key, v[3].swallow), (Some(Key::Run), true, None, true));
+        assert_eq!((v[4].key, v[5].key, v[5].swallow), (Some(Key::Lang(false)), None, false));
+        // With Shift it is still the film, and with nothing on all of it is for Windows.
+        let v = run(&mut Machine::default(), &on, &[(LWIN, true), (VK_LSHIFT.0, true), (r, true)]);
+        assert_eq!(v[2].key, Some(Key::Film));
+        assert!(!run(&mut Machine::default(), &On { more: 0, ..on }, &[(LWIN, true), (r, true)])[1].swallow);
     }
     #[test]
     fn arrows_move_windows_unless_ctrl_is_there_too() {
@@ -723,8 +765,21 @@ mod tests {
     }
     #[test]
     fn everything_off_changes_nothing() {
-        let off =
-            On { win: false, alt_tab: false, overview: false, volume: false, clips: false, shots: false, print: false, tiles: false, emoji: false, activity: false, mac: false, switching: false };
+        let off = On {
+            win: false,
+            alt_tab: false,
+            overview: false,
+            volume: false,
+            clips: false,
+            shots: false,
+            print: false,
+            tiles: false,
+            emoji: false,
+            activity: false,
+            mac: false,
+            switching: false,
+            more: 0,
+        };
         let v = run(&mut Machine::default(), &off, &[(LWIN, true), (0x31, true), (0x56, true), (LWIN, false), (ALT, true), (TAB, true), (ALT, false), (VK_VOLUME_UP.0, true)]);
         assert!(v.iter().all(|v| *v == Verdict::default()));
     }

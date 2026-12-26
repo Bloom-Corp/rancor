@@ -1752,6 +1752,7 @@ fn runs(l: &Line, c: Option<&Palette>) -> Vec<Run> {
             italic: m.italic,
             gone: m.gone,
             mono: m.code,
+            size: None,
             color: c.filter(|_| m.link).map(|c| c.accent),
             field: c.filter(|_| m.code).map(|c| c.track),
         })

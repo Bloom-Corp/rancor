@@ -246,6 +246,22 @@ same ones the home panel of the Pill style has. While widgets are put in order, 
 - Saving, copying and reading text happen on a thread. The reading is done by `Windows.Media.Ocr`, which works on the computer itself, in
   the languages Windows is set to.
 - The overlay has the keyboard while it is open. When it goes, whoever had it gets it back.
+- A long page is made on a thread (`platform/roll.rs`): turn the wheel, wait until the picture rests, take it, and let `core/stitch.rs` find how far
+  the rows have moved. It compares rows by a few sums, leaves out columns that never move (a wallpaper next to the page), and keeps a header or
+  footer that stands still only once. If it loses the thread, it scrolls half as far. It ends when nothing moves any more, or when the user moves
+  the mouse. The frame around the area is left out of the pictures by Windows itself.
+
+## Finding the pointer
+
+`platform/seek.rs` hears the raw movements of the mouse, no more than a hundred a second, and sleeps while it rests. `core/shake.rs` decides: a few quick
+turns back and forth along one line, without a button held. The large pointer is a small window of ours that grows with a spring, while the real one is
+made empty. The program that watches over Rancor gives the real one back, should Rancor end in between.
+
+## Notes
+
+`core/notes.rs` is plain text with three marks at the start of a line: ☐, ☑ and •. The caret never stops in front of one. The page is laid out by
+DirectWrite as a whole (`Shared::lay`), and the same layout answers where a click falls and where the caret stands, so they cannot disagree.
+Undo keeps whole texts, one for each run of letters. Notes are written to `notes.json` a moment after the last key.
 
 ## Drawing on a picture
 
@@ -387,7 +403,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 - `rancor --try` starts beside the taskbar and takes no keys.
 - `rancor --render <view> out.png [light] [pl] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`…
+  `month`, `notes`, `jots`, `run`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`…
 - `rancor --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `RANCOR_HOME` is the data folder. Two copies with different folders can run at once.

@@ -1,4 +1,5 @@
 //! What typing in Start finds.
+use crate::notes::Jot;
 use crate::state::*;
 use crate::ui::g;
 use crate::views::start::ROWS;
@@ -63,7 +64,7 @@ pub use crate::ui::ENTER;
 /// The keys that do one of the actions of a result.
 pub fn keys(glyph: char, act: &Act) -> &'static [&'static str] {
     match act {
-        Act::Admin(_) => &["Ctrl", "Shift", ENTER],
+        Act::Admin(_) | Act::Run(_, true) => &["Ctrl", "Shift", ENTER],
         Act::NewWindow(_) => &["Shift", ENTER],
         Act::Copy(_) => &["Ctrl", "Shift", "C"],
         _ if glyph == g::FOLDER => &["Ctrl", ENTER],
@@ -81,7 +82,8 @@ pub fn verb(h: &Hit) -> &'static str {
         Act::Copy(_) => tr("Copy"),
         Act::Timer(_) | Act::Awake(Some(_)) => tr("Start"),
         Act::Paste(_) => tr("Paste"),
-        Act::Session(_) | Act::Layout(_) | Act::Focus | Act::ColorPicker | Act::Film | Act::Deafen | Act::Awake(None) | Act::Set(_) | Act::Float(_) | Act::Snap(_) => tr("Run"),
+        Act::Run(..) => tr("Open"),
+        Act::Session(_) | Act::Layout(_) | Act::Eject(_) | Act::Focus | Act::ColorPicker | Act::Film | Act::Deafen | Act::Awake(None) | Act::Set(_) | Act::Float(_) | Act::Snap(_) => tr("Run"),
         _ => tr("Open"),
     }
 }
@@ -146,6 +148,44 @@ pub fn file_hit(f: &rancor_platform::files::Hit) -> Hit {
     h
 }
 
+/// A line to be started as it is.
+fn line(q: &str, sub: &str, score: i32) -> Hit {
+    let place = rancor_core::run::is_place(q);
+    let mut h = hit(q, sub, IconRef::Glyph(if place { g::FOLDER } else { g::PROMPT }), tr("Run"), Act::Run(q.into(), false), score);
+    if !place {
+        h.more = vec![(g::SHIELD, tr("Run as administrator"), Act::Run(q.into(), true))];
+    }
+    h.more.push((g::COPY, tr("Copy"), Act::Copy(q.into())));
+    h
+}
+/// What to show while somebody types something to be started: that, and what was started before.
+pub fn runs(_: &State, query: &str) -> Vec<Hit> {
+    let q = query.trim();
+    let mut v = vec![];
+    if !q.is_empty() {
+        let first = q.split(' ').next().unwrap_or(q);
+        v.push(line(q, &rancor_platform::runs::program(first).unwrap_or_default(), 1000));
+    }
+    let low = q.to_lowercase();
+    let old = rancor_platform::runs::recent().into_iter().filter(|l| l.to_lowercase().starts_with(&low) && !l.eq_ignore_ascii_case(q));
+    v.extend(old.take(ROWS).enumerate().map(|(i, l)| line(&l, tr("Started before"), 50 - i as i32)));
+    v
+}
+/// A program somebody knows by the name of its file, or a place.
+fn typed(st: &State, q: &str) -> Option<Hit> {
+    use rancor_platform::runs;
+    if rancor_core::run::is_place(q) {
+        return Some(line(q, tr("Open"), 985));
+    }
+    let (first, rest) = q.split_once(' ').unwrap_or((q, ""));
+    // With words after it, it is rather a question.
+    let told = rest.is_empty() || rest.starts_with(['-', '/']) || first.ends_with(".exe");
+    let path = (first.len() > 2 && told).then(|| runs::program(first)).flatten()?;
+    let known = st.apps.iter().any(|a| a.target.eq_ignore_ascii_case(&path) || a.name.eq_ignore_ascii_case(first));
+    let main = runs::windowed(&path) || ["cmd", "powershell", "pwsh", "wsl"].contains(&first);
+    (!known).then(|| line(q, &path, if main { 90 } else { WEB - 2 }))
+}
+
 /// Everything that can be answered at once. Files arrive later, from `file_hit`.
 pub fn results(st: &State, query: &str) -> Vec<Hit> {
     let q = query.trim();
@@ -167,6 +207,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         let (a, b) = if asked { (date, n) } else { (n, date) };
         v.push(hit(&a, &b, IconRef::Glyph(g::CALENDAR), tr("Result"), Act::Copy(a.clone()), 1000));
     }
+    v.extend(typed(st, q));
     let words: Vec<&str> = q.split_whitespace().collect();
     if words.len() > 1 && ["awake", "czuwaj"].contains(&words[0].to_lowercase().as_str()) {
         if let Some(s) = quickadd::duration(&words[1..].join(" ")) {
@@ -188,7 +229,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 22] = [
+    let commands: [(&'static str, char, Act); 26] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
@@ -207,13 +248,17 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             let to = if st.pal.dark { rancor_core::config::Theme::Light } else { rancor_core::config::Theme::Dark };
             Act::Set(std::rc::Rc::new(move |c| c.look.theme = to))
         }),
+        ("Scrolling screenshot", g::LONG, Act::Snap(Mode::Long)),
         ("Copy text from the screen", g::TEXT, Act::Snap(Mode::Text)),
         ("Clipboard", g::STASH, Act::Open(What::Clips)),
+        ("Notes", g::EDIT, Act::Open(What::Notes(0))),
         ("Emoji and signs", g::SMILE, Act::Open(What::Emoji)),
         ("Colour picker", g::PICKER, Act::ColorPicker),
         ("Activity Monitor", g::SPEED, Act::Open(What::Activity)),
         ("Task Manager", g::SPEED, Act::Url("taskmgr.exe".into())),
         ("Weather", g::SUN, Act::Open(What::Weather)),
+        ("Uninstall programs", g::DELETE, Act::Open(What::Settings(Page::Apps))),
+        ("Save the settings to a file", g::SAVE, Act::Backup(true)),
     ];
     for (name, glyph, act) in commands {
         if name == "Weather" && st.weather.is_none() || matches!(act, Act::Deafen) && st.sound.deaf.is_none() {
@@ -221,6 +266,12 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         }
         if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
             v.push(hit(tr(name), rancor_core::APP, IconRef::Glyph(glyph), tr("Command"), act, s - 30));
+        }
+    }
+    for d in &st.sticks {
+        let name = tr("Eject {}").replace("{}", &crate::more::called(d.letter, &d.label));
+        if let Some(s) = search::score(q, &name) {
+            v.push(hit(&name, "", IconRef::Glyph(g::EJECT), tr("Command"), Act::Eject(d.letter), s));
         }
     }
     for (n, l) in st.layouts.iter().enumerate() {
@@ -234,7 +285,16 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(hit(name, tr("Rancor settings"), IconRef::Glyph(glyph), tr("Settings"), Act::Open(What::Settings(p)), s - 40));
         }
     }
+    if let Some(t) = [tr("note"), "note"].iter().find_map(|w| q.get(..w.len()).filter(|s| s.eq_ignore_ascii_case(w)).and(q.get(w.len()..)?.strip_prefix(' '))) {
+        if !t.trim().is_empty() {
+            v.push(hit(t.trim(), tr("Write it down as a note"), IconRef::Glyph(g::EDIT), tr("Note"), Act::Jot(Jot::Add(t.trim().into())), 160));
+        }
+    }
     if q.chars().count() >= 3 {
+        for n in st.jots.list(q).into_iter().filter_map(|i| st.jots.get(i)).filter(|n| !n.empty()).take(3) {
+            let title: String = n.title().chars().take(90).collect();
+            v.push(hit(&title, tr("Note"), IconRef::Glyph(g::EDIT), tr("Note"), Act::Open(What::Notes(n.id)), 58));
+        }
         for i in st.stash.find(q, rancor_core::stash::Sort::Texts).into_iter().filter_map(|i| st.stash.get(i)).take(2) {
             let line: String = i.line().chars().take(90).collect();
             let mut h = hit(&line, tr("Copied before"), IconRef::Glyph(g::STASH), tr("Clipboard"), Act::Paste(i.id), 45);
@@ -299,6 +359,27 @@ mod tests {
         assert_eq!(first("50 usd to eur"), "Convert currencies");
         assert_eq!(first("awake 2h"), "Stay awake: 2h 0m");
         assert_eq!(first("microph"), "Search the web for “microph”");
+    }
+    #[test]
+    fn notes_are_found_and_written() {
+        let mut st = state();
+        let h = &results(&st, "note buy milk")[0];
+        assert!(h.title == "buy milk" && matches!(&h.act, Act::Jot(Jot::Add(t)) if t == "buy milk"));
+        let id = st.jots.add("Trip to the lake\nRent bikes", 5);
+        assert!(results(&st, "bikes").iter().any(|h| matches!(h.act, Act::Open(What::Notes(n)) if n == id) && h.title == "Trip to the lake"));
+        // Half a letter is no reason to fall over.
+        results(&st, "notż x");
+    }
+    #[test]
+    fn places_and_programs_can_be_typed() {
+        let st = state();
+        assert!(matches!(&results(&st, r"C:\Windows")[0].act, Act::Run(l, false) if l == r"C:\Windows"));
+        assert!(results(&st, "cmd").iter().any(|h| matches!(&h.act, Act::Run(l, false) if l == "cmd")));
+        // With admin rights by the same keys as everywhere.
+        let h = &runs(&st, "cmd /k dir")[0];
+        assert!(matches!(by_keys(h, true, true, ENTER), Some(Act::Run(l, true)) if l == "cmd /k dir"));
+        // A question stays a question.
+        assert!(!results(&st, "cmd or powershell").iter().any(|h| matches!(h.act, Act::Run(..))));
     }
     #[test]
     fn pinning_from_the_results_can_be_taken_back() {

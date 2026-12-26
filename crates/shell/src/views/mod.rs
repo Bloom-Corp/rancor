@@ -9,6 +9,7 @@ pub mod live;
 pub mod mac;
 pub mod menu;
 pub mod messages;
+pub mod notes;
 pub mod quick;
 pub mod settings;
 pub mod stack;
@@ -70,6 +71,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Emoji => tr("Emoji and signs").into(),
         What::Activity => tr("Activity Monitor").into(),
         What::Messages => tr("Messages").into(),
+        What::Notes(_) => tr("Notes").into(),
         What::Shot => tr("Screenshot").into(),
         What::Update => tr("New version").into(),
         What::Quick(_) => tr("Quick settings").into(),
@@ -115,6 +117,7 @@ pub fn topics(w: &What) -> u32 {
         What::Clips => LISTS | ICONS | EDIT | VIEW | CLOCK,
         What::Emoji => EDIT | VIEW,
         What::Activity => STATS | ICONS | EDIT | VIEW,
+        What::Notes(_) => EDIT | VIEW | CLOCK,
         What::Messages => NOTES | ICONS | EDIT | VIEW | CLOCK,
         What::Shot => PILL | LISTS | ICONS | VIEW,
         What::Update => UPDATE | VIEW,
@@ -170,6 +173,7 @@ pub fn key(st: &State, w: &What) -> String {
         What::Update => format!("update{:?}", std::mem::discriminant(&st.update.stage)),
         // The list of pages stays, only what is next to it changes.
         What::Settings(_) => "settings".into(),
+        What::Notes(_) => "notes".into(),
         w => format!("{w:?}"),
     }
 }
@@ -187,6 +191,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Emoji => emoji::size(ctx),
         What::Activity => activity::size(ctx),
         What::Messages => messages::size(ctx),
+        What::Notes(_) => notes::size(ctx),
         What::Shot => clips::shot_size(st),
         What::Update => update::size(st, sh, ctx),
         What::Switcher => switcher::size(st, ctx),
@@ -217,7 +222,7 @@ pub fn way(a: &What, b: &What) -> f32 {
 }
 /// Whether one simply takes the place of the other, as colours under a moving pointer do.
 pub fn flows(a: &What, b: &What) -> bool {
-    matches!((a, b), (What::Settings(_), What::Settings(_))) || matches!((a, b), (What::Tip(_), What::Tip(_)) | (What::Label(_), What::Label(_)))
+    matches!((a, b), (What::Settings(_), What::Settings(_)) | (What::Notes(_), What::Notes(_))) || matches!((a, b), (What::Tip(_), What::Tip(_)) | (What::Label(_), What::Label(_)))
 }
 /// A tip that names a colour shows it too.
 fn swatch(t: &str) -> Option<rancor_core::color::Color> {
@@ -255,6 +260,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Emoji => emoji::draw(ui),
         What::Activity => activity::draw(ui),
         What::Messages => messages::draw(ui),
+        What::Notes(n) => notes::draw(ui, *n),
         What::Shot => clips::shot(ui),
         What::Update => update::draw(ui),
         What::Switcher => switcher::draw(ui),
@@ -293,6 +299,7 @@ pub fn rail(ui: &mut Ui, w: &What) {
     match w {
         What::Settings(p) => settings::rail(ui, *p),
         What::Messages => messages::rail(ui),
+        What::Notes(n) => notes::rail(ui, *n),
         _ => {}
     }
 }
@@ -307,6 +314,7 @@ pub fn body(ui: &mut Ui, w: &What) {
         What::Emoji => emoji::body(ui),
         What::Activity => activity::body(ui),
         What::Messages => messages::body(ui),
+        What::Notes(_) => notes::body(ui),
         What::Quick(q) => quick::body(ui, *q),
         What::Settings(p) => settings::body(ui, *p),
         What::Update => update::body(ui),

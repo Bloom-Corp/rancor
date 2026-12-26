@@ -135,6 +135,11 @@ fn detail(st: &State, i: Island) -> String {
     }
 }
 
+/// The language of the keyboard, if there is more than one.
+pub(super) fn speaks(st: &State) -> Option<&str> {
+    st.langs.iter().find(|l| l.id == st.lang).filter(|_| st.langs.len() > 1).map(|l| l.short.as_str())
+}
+
 /// The other city and what time it is there.
 fn world(st: &State) -> Option<(String, String)> {
     let zone = &st.cfg.feeds.world;
@@ -166,6 +171,10 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             Pill::Flash if matches!(&st.flash, Some((Flash::Loaded(_), _))) => {
                 let Some((Flash::Loaded(p), _)) = &st.flash else { return None };
                 (format!("{}: {}", tr("Downloaded"), p.rsplit('\\').next().unwrap_or(p)), Act::Reveal(p.clone()))
+            }
+            Pill::Flash if matches!(&st.flash, Some((Flash::Drive(..), _))) => {
+                let Some((Flash::Drive(l, name), _)) = &st.flash else { return None };
+                (format!("{}: {name}", tr("Open")), Act::Url(format!("{l}:\\")))
             }
             Pill::Flash if matches!(&st.flash, Some((Flash::Filmed(_), _))) => {
                 let Some((Flash::Filmed(p), _)) = &st.flash else { return None };
@@ -362,6 +371,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
                 if !st.in_use.camera.is_empty() {
                     f.icon(g::CAMERA, 13.0, c.good);
+                    f.gap(7.0);
+                }
+                if let Some(l) = speaks(st) {
+                    f.text(l, 12.0, 600, c.text);
                     f.gap(7.0);
                 }
                 f.icon(net_glyph(st), 13.0, if st.net.online { c.text } else { c.dim });

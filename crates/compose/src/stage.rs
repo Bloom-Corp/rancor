@@ -297,6 +297,10 @@ impl Actor {
             }
         }
     }
+    /// It is on its way from being seen to not being seen, or back.
+    pub fn moving(&self, now: Instant) -> bool {
+        !self.alpha.settled(now)
+    }
     /// Without the line around it.
     pub fn plain(&mut self) -> Result<()> {
         match self.line.take() {

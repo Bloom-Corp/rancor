@@ -1,4 +1,5 @@
 //! Right-click menus.
+use crate::notes::Jot;
 use crate::search;
 use crate::state::*;
 use crate::ui::*;
@@ -54,6 +55,7 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             i(g::SETTINGS, tr("System settings…"), Act::Open(What::Settings(Page::Display))),
             i(g::APPS, tr("Rancor settings…"), Act::Open(What::Settings(Page::General))),
             None,
+            i(g::EDIT, tr("Notes"), Act::Open(What::Notes(0))),
             i(g::SPEED, tr("Activity Monitor"), Act::Open(What::Activity)),
             None,
             i(g::MOON, tr("Sleep"), Act::Session(Session::Sleep)),
@@ -389,6 +391,37 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             i(g::RESTART, tr("Restart"), Act::Session(Session::Restart)),
             i(g::POWER, tr("Shut down"), Act::Session(Session::ShutDown)),
         ],
+        Menu::Tools => {
+            let run = |glyph, label: &str, line: &str| i(glyph, label, Act::Run(line.into(), false));
+            vec![
+                i(g::APPS, tr("Installed apps"), Act::Open(What::Settings(Page::Apps))),
+                i(g::BATTERY[8], tr("Battery and power"), Act::Open(What::Settings(Page::Power))),
+                i(g::DISK, tr("Storage"), Act::Open(What::Settings(Page::Storage))),
+                i(g::SCREEN, tr("This computer"), Act::Open(What::Settings(Page::Computer))),
+                None,
+                run(g::LAPTOP, tr("Device Manager"), "devmgmt.msc"),
+                run(g::DISK, tr("Disk Management"), "diskmgmt.msc"),
+                run(g::INFO, tr("Event Viewer"), "eventvwr.msc"),
+                run(g::NETWORK, tr("Network connections"), "ncpa.cpl"),
+                None,
+                i(g::PROMPT, "Terminal", Act::Run("wt.exe".into(), false)),
+                i(g::SHIELD, tr("Terminal as administrator"), Act::Run("wt.exe".into(), true)),
+                i(g::SPEED, tr("Activity Monitor"), Act::Open(What::Activity)),
+                None,
+                i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
+                i(g::POWER, tr("Power"), Act::Sub(Menu::Power)),
+            ]
+        }
+        Menu::Note(id) => {
+            let pinned = st.jots.get(*id).is_some_and(|n| n.pinned);
+            vec![
+                i(g::WINDOW, tr("Open"), Act::Open(What::Notes(*id))),
+                i(if pinned { g::UNPIN } else { g::PIN }, if pinned { tr("Unpin") } else { tr("Keep on top") }, Act::Jot(Jot::Pin(*id))),
+                i(g::COPY, tr("Copy"), Act::Jot(Jot::Copy(*id))),
+                None,
+                bad(g::DELETE, tr("Delete"), Act::Jot(Jot::Delete(*id))),
+            ]
+        }
         Menu::Tray(pid) => vec![bad(g::STOP, tr("End task"), Act::EndProcess(*pid))],
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };

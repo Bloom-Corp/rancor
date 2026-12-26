@@ -71,6 +71,7 @@ impl App {
                 }
             }
             // It must not take the keyboard from whatever the screenshot is for.
+            Act::Jot(j) => self.jot(j),
             Act::Open(What::Shot) => self.open_soft(What::Shot, at.monitor, at.from),
             Act::Open(What::Stack(k, d)) => {
                 // Further down, it stays where it is.
@@ -510,6 +511,33 @@ impl App {
                     }
                 }
             }),
+            Act::Files => {
+                self.close(false);
+                util::thread("open", || {
+                    if !crate::files::open(&std::env::var("USERPROFILE").unwrap_or_default()) {
+                        util::run("explorer.exe", "", false);
+                    }
+                });
+            }
+            Act::Run(line, admin) => {
+                self.expect();
+                self.close(false);
+                if !self.run.hands_off {
+                    jobs::run(&self.link, line, admin, self.st.cfg.general.files);
+                }
+            }
+            Act::Eject(letter) => self.eject(letter),
+            Act::Beam(w) => {
+                self.close(false);
+                if !self.run.hands_off {
+                    util::thread("screens", move || {
+                        rancor_platform::beam::set(w);
+                    });
+                }
+            }
+            Act::Lang(id) => self.speak(id),
+            Act::Backup(true) => jobs::back_up(&self.link, self.packed()),
+            Act::Backup(false) => jobs::bring_back(&self.link),
             Act::TryLock => {
                 self.close(false);
                 if let (Ok(e), false) = (std::env::current_exe(), self.run.hands_off) {
@@ -853,7 +881,7 @@ impl App {
             a.dirty |= topic::EDIT;
         };
         match f {
-            Field::Search | Field::Filter | Field::Clips | Field::Emoji | Field::Activity | Field::Settings | Field::Talks => {}
+            Field::Search | Field::Filter | Field::Clips | Field::Emoji | Field::Activity | Field::Settings | Field::Apps | Field::Talks | Field::Jot | Field::Jots => {}
             Field::Reply => {
                 if let Some(to) = self.st.phone.who.clone().filter(|_| !text.is_empty()) {
                     clear(self);

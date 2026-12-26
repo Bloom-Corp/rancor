@@ -797,7 +797,7 @@ impl Desk {
             }
             Ev::Timer(8) => self.watch_film(),
             Ev::Close => e.wishes.push(Wish::Bare),
-            Ev::Size | Ev::Settings | Ev::Ask(..) => {}
+            Ev::Size | Ev::Settings | Ev::Ask(..) | Ev::Drives => {}
             Ev::Active(on) => {
                 if !on {
                     self.close_menu(e)?;

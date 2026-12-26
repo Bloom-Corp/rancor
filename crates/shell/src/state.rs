@@ -1,4 +1,5 @@
 //! Everything the interface can show, and everything it can ask for.
+use crate::notes::Jot;
 use rancor_compose::Bitmap;
 use rancor_core::agents::{Agent, Phase};
 use rancor_core::color::{Color, Palette};
@@ -40,6 +41,8 @@ pub enum What {
     Activity,
     /// The messages of the phone.
     Messages,
+    /// Quick notes, and which of them is open; 0 is whichever was last.
+    Notes(u64),
     /// The screenshot that was just taken.
     Shot,
     /// A new version, and what is new in it.
@@ -84,7 +87,11 @@ pub enum Menu {
     File(String),
     Bar,
     Power,
+    /// What people who look after computers need, as behind Win+X.
+    Tools,
     Stash(u64),
+    /// A quick note.
+    Note(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(u32),
     /// What the menu bar opens: the mark, the app in front, and what can be done in most of them.
@@ -131,6 +138,7 @@ pub enum Page {
     Power,
     Storage,
     Startup,
+    Apps,
     Opens,
     Tidy,
     Input,
@@ -152,7 +160,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 28] = [
+    pub const ALL: [Page; 29] = [
         Page::Wifi,
         Page::Bluetooth,
         Page::Sound,
@@ -162,6 +170,7 @@ impl Page {
         Page::Power,
         Page::Storage,
         Page::Startup,
+        Page::Apps,
         Page::Opens,
         Page::Tidy,
         Page::Input,
@@ -241,6 +250,9 @@ pub enum Tab {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Field {
+    /// The page of a quick note, and the search among them.
+    Jot,
+    Jots,
     Search,
     Todo,
     Agenda,
@@ -269,8 +281,9 @@ pub enum Field {
     Reply,
     /// `short = long`
     Short,
-    /// The one in the settings.
+    /// The one in the settings, and the one above the list of apps there.
     Settings,
+    Apps,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -385,6 +398,7 @@ pub enum Act {
     NotesClear,
     CopyCode,
     Phone(crate::phone::Dial),
+    Jot(Jot),
     Share(crate::share::Hand),
     Day(Date),
     Month,
@@ -425,6 +439,16 @@ pub enum Act {
     /// Look like that kept theme, or forget it; the simple one is only light or dark.
     Wear(Option<usize>, bool),
     DressForget(usize),
+    /// A window with files.
+    Files,
+    /// Start what was typed; as administrator?
+    Run(String, bool),
+    /// Get a stick or a disk ready to be pulled out.
+    Eject(char),
+    Beam(os::beam::Way),
+    Lang(isize),
+    /// Everything that was set up into one file, or out of one.
+    Backup(bool),
     /// Show the lock screen, without locking.
     TryLock,
     /// Put away all windows of an app, or those of all others.
@@ -586,6 +610,12 @@ pub enum Flash {
     Taken,
     /// A text from the phone, on the clipboard by now.
     Written(String),
+    /// A stick or a disk was plugged in: its letter and name.
+    Drive(char, String),
+    /// This one can be pulled out.
+    Out(String),
+    /// The language of the keyboard: its name and two letters.
+    Lang(String, String),
 }
 /// A file on its way here.
 #[derive(Clone, Debug, PartialEq)]
@@ -769,8 +799,20 @@ pub struct State {
     pub day: Date,
     pub month: bool,
     pub drafts: BTreeMap<Field, TextBox>,
+    /// Quick notes, and the one just deleted.
+    pub jots: rancor_core::notes::Notes,
+    pub jot_gone: Option<rancor_core::notes::Note>,
     pub field: Option<Field>,
     pub results: Vec<Hit>,
+    /// The search is there to start what is typed.
+    pub running: bool,
+    /// The languages of the keyboard, and which is in use.
+    pub langs: Vec<os::langs::Lang>,
+    pub lang: isize,
+    /// Sticks and disks that can be pulled out.
+    pub sticks: Vec<os::stats::Disk>,
+    /// How many screens are connected.
+    pub beams: usize,
     /// What the list of copied things shows, and which part of them.
     pub clips: Vec<u64>,
     pub sort: Sort,
@@ -905,8 +947,15 @@ impl State {
             day: Date::of(now),
             month: false,
             drafts: Default::default(),
+            jots: Default::default(),
+            jot_gone: None,
             field: None,
             results: vec![],
+            running: false,
+            langs: vec![],
+            lang: 0,
+            sticks: vec![],
+            beams: 1,
             clips: vec![],
             sort: Sort::All,
             selected: 0,

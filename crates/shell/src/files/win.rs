@@ -56,6 +56,8 @@ pub enum Ev {
     Shell,
     /// The desktop of Windows may have come over ours, or other windows cover it.
     Around,
+    /// A disk came or went.
+    Drives,
     /// Things from elsewhere, or our own, over the window: where, and whether they would be moved.
     Drag(Option<(i32, i32)>),
     Drop(Vec<String>, bool, i32, i32),
@@ -324,6 +326,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 return LRESULT(1);
             }
             WM_SETTINGCHANGE => send(Ev::Settings),
+            WM_DEVICECHANGE if matches!(w.0 as u32, 0x8000 | 0x8004) => send(Ev::Drives),
             WM_TIMER if w.0 == SOON => {
                 let _ = KillTimer(Some(h), SOON);
                 super::woken();

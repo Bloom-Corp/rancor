@@ -113,6 +113,8 @@ pub enum Tick {
     /// Something to listen with has connected; its battery can be asked by now.
     Phones,
     Rescan,
+    /// Which sticks and disks are there?
+    Sticks,
     Weather,
     Calendars,
     Github,
@@ -152,6 +154,7 @@ pub struct Unsaved {
     pub dock: bool,
     pub layouts: bool,
     pub emoji: bool,
+    pub jots: bool,
 }
 
 /// Something is being started. Until its window comes, the keyboard stays where it was, and that may be
@@ -206,6 +209,10 @@ pub struct App {
     /// A picture of the screen is being taken, or will be when the seconds are over.
     pub snap: Option<crate::snap::Snap>,
     pub count: Option<crate::snap::Count>,
+    /// Something long is being scrolled for a picture.
+    pub roll: Option<crate::roll::RollView>,
+    /// The large pointer, while the mouse is shaken.
+    pub big: Option<crate::big::Big>,
     /// The last box, and its screen.
     pub snap_last: Option<(isize, Rect)>,
     pub snap_mode_next: rancor_core::snap::Mode,
@@ -309,6 +316,10 @@ pub struct App {
     pub taking: Option<crate::clips::Taking>,
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
+    /// Writing a quick note.
+    pub pen: crate::notes::Pen,
+    /// The disk that has just been plugged in.
+    pub came: Option<char>,
     apps_at: Option<Instant>,
     /// About updates, from one run to the next.
     memory: Memory,
@@ -339,6 +350,7 @@ impl App {
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
         st.todos = store::load(&file("todos.json"));
+        st.jots = store::load(&file("notes.json"));
         st.own = store::load(&file("events.json"));
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
@@ -374,6 +386,8 @@ impl App {
             snap: None,
             count: None,
             snap_last: None,
+            roll: None,
+            big: None,
             snap_mode_next: Default::default(),
             film_next: false,
             film: None,
@@ -437,6 +451,8 @@ impl App {
             sketch: None,
             taking: None,
             reveal: false,
+            pen: Default::default(),
+            came: None,
             apps_at: None,
             memory: store::load(&crate::update::memory_file()),
             intro: None,
@@ -466,6 +482,7 @@ impl App {
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
         a.refresh_apps();
+        a.settle_in();
         a.wallpaper();
         a.power();
         let now = Instant::now();
@@ -615,7 +632,7 @@ impl App {
                 next = Some(next.map_or(t, |n| n.min(t)));
             }
         }
-        jobs::beat(&self.link, self.screens.iter().any(|s| s.restless(now)));
+        jobs::beat(&self.link, self.big.is_some() || self.roll.is_some() || self.screens.iter().any(|s| s.restless(now)));
         self.timers.iter().map(|t| t.1).chain(next).min()
     }
 
@@ -915,10 +932,12 @@ impl App {
             Tick::Switcher => self.open_switcher(),
             Tick::Files => {
                 let q = self.st.draft(Field::Search).trim().to_string();
-                if self.st.cfg.search.files && q.chars().count() >= 2 {
-                    jobs::files(&self.link, q);
+                let path = rancor_core::run::is_place(&q);
+                if path || !self.st.running && self.st.cfg.search.files && q.chars().count() >= 2 {
+                    jobs::files(&self.link, q, path);
                 }
             }
+            Tick::Sticks => jobs::sticks(&self.link, self.came.take()),
             Tick::Icons => self.dirty |= topic::ICONS,
             Tick::Aim => self.aimed(),
             Tick::Fly => self.flown(),
@@ -1075,8 +1094,12 @@ impl App {
                     self.wallpaper();
                 }
                 self.after(Tick::Display, 400);
+                self.count_languages();
             }
-            Ev::Display => self.after(Tick::Display, 400),
+            Ev::Display => {
+                self.after(Tick::Display, 400);
+                jobs::beams(&self.link);
+            }
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
@@ -1091,6 +1114,7 @@ impl App {
                 self.dirty |= topic::CLOCK;
             }
             Ev::Power => self.power(),
+            Ev::Drives(which, came) => self.plugged(which, came),
             Ev::Explorer => {
                 // A new taskbar knows nothing about the old one, nor about our strips.
                 if !self.run.trial {
@@ -1135,6 +1159,10 @@ impl App {
     fn shell(&mut self, code: u32, h: isize) {
         const ACTIVATED: [u32; 2] = [4, 0x8004];
         const FLASH: u32 = 0x8006;
+        const LANGUAGE: u32 = 8;
+        if code == LANGUAGE {
+            return self.look_at_language();
+        }
         if code == FLASH && self.pass_to(h) {
             return;
         }
@@ -1150,6 +1178,7 @@ impl App {
         // While a picture is taken nothing comes before it, and who was in front stays the one in front.
         if ACTIVATED.contains(&code) && self.snap.is_none() {
             self.activated();
+            self.look_at_language();
             self.sink();
             for s in &self.screens {
                 s.raise();
@@ -1469,7 +1498,21 @@ impl App {
                 st.names.insert(exe, name);
                 self.dirty |= topic::APPS | topic::STATS;
             }
-            Msg::Beat => {}
+            Msg::Beat => {
+                self.big_step();
+                self.roll_step();
+            }
+            Msg::Rolled(s) => self.rolled(s),
+            Msg::Sticks(v, came) => self.sticks(v, came),
+            Msg::Ejected(name, r) => self.ejected(name, r),
+            Msg::Lost(line) => self.say(tr("That is not there"), &line),
+            Msg::Beams(n) => self.beams(n),
+            Msg::BackedUp(r) => match r {
+                Ok(p) => self.say(tr("Your settings are saved"), &p),
+                Err(e) => self.say(tr("That did not work"), &e),
+            },
+            Msg::Restored(b) => self.restored(b),
+            Msg::Shaken(()) => self.shaken(),
             Msg::Background(v) => {
                 if st.background != v {
                     st.background = v;
@@ -1803,6 +1846,8 @@ impl App {
         }
         let i = &self.st.cfg.input;
         keys::EMOJI.store(on && i.emoji, Relaxed);
+        let more = self.more_keys();
+        keys::MORE.store(if on { more } else { 0 }, Relaxed);
         keys::MAC.store(on && i.mac_keys, Relaxed);
         keys::set_shorts(if on { i.shorts.clone() } else { vec![] });
         let i = i.clone();
@@ -1810,6 +1855,12 @@ impl App {
             pad::start(self.link.post(Msg::Sign));
         } else {
             pad::stop();
+        }
+        // It takes nothing from Windows, so it is there beside its taskbar as well.
+        if !self.run.hands_off && !self.game && i.seek {
+            os::seek::start(self.link.post(Msg::Shaken));
+        } else {
+            os::seek::stop();
         }
         if on && !self.game && i.smooth {
             wheel::start();
@@ -1827,7 +1878,7 @@ impl App {
         // The list of Windows does the job when ours has nothing to show.
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(on && clips, Relaxed);
-        if on && !self.game && (g.win_key || g.alt_tab || g.overview || g.media_keys || g.shots || g.activity_key || clips || t.keys || i.emoji || i.mac_keys || !i.shorts.is_empty()) {
+        if on && !self.game && (g.win_key || g.alt_tab || g.overview || g.media_keys || g.shots || g.activity_key || clips || t.keys || i.emoji || i.mac_keys || more != 0 || !i.shorts.is_empty()) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -2386,6 +2437,7 @@ impl App {
 
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
+        let what = if what == What::Notes(0) { What::Notes(self.some_note()) } else { what };
         self.end_mission(None);
         if !matches!(what, What::Welcome(_)) && matches!(self.panel(), Some(What::Welcome(_))) {
             self.set(|c| c.general.welcomed = true);
@@ -2473,7 +2525,7 @@ impl App {
         match w {
             What::Start => {
                 self.st.drafts.insert(Field::Search, TextBox::default());
-                (self.st.results, self.st.selected) = (vec![], 0);
+                (self.st.results, self.st.selected) = (if self.st.running { crate::search::runs(&self.st, "") } else { vec![] }, 0);
                 self.set_field(Some(Field::Search));
                 self.refresh_apps();
                 if self.st.cfg.search.recent {
@@ -2484,6 +2536,7 @@ impl App {
             What::Emoji => self.open_emoji(),
             What::Activity => self.open_activity(),
             What::Messages => self.open_messages(),
+            What::Notes(id) => self.open_jot(*id),
             What::Centre => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
@@ -2561,11 +2614,16 @@ impl App {
         self.close_menu();
         self.shown.tip = None;
         let Some(p) = self.shown.panel.take() else { return };
+        self.st.running = false;
         self.stop_meeting();
         self.commit_field();
         self.set_field(None);
         self.forget_password();
         self.st.drafts.remove(&Field::Settings);
+        self.st.drafts.remove(&Field::Apps);
+        if matches!(p.what, What::Notes(_)) {
+            self.close_notes();
+        }
         if std::mem::take(&mut self.st.weighing) {
             jobs::stop_weighing();
         }
@@ -2904,7 +2962,7 @@ impl App {
         let g = |c: &Config| {
             let g = &c.general;
             (
-                (c.input.clone(), c.desktop.clone()),
+                (c.input.clone(), c.desktop.clone(), c.keys.clone(), c.general.files),
                 (c.tiles.edges, c.tiles.keys, c.tiles.gap, c.tiles.lights),
                 g.replace_taskbar,
                 g.win_key,
@@ -3024,6 +3082,11 @@ impl App {
         if u.layouts {
             ok &= store::save(&file("layouts.json"), &st.layouts).is_ok();
         }
+        if u.jots {
+            // One that is empty is only there while somebody looks at it.
+            let all: Vec<_> = st.jots.0.iter().filter(|n| !n.empty()).collect();
+            ok &= store::save(&file("notes.json"), &all).is_ok();
+        }
         if !ok {
             // The disk may be full or busy; what is not written yet is not forgotten.
             self.unsaved = u;
@@ -3048,6 +3111,7 @@ impl App {
             arrange::stop();
             pad::stop();
             wheel::stop();
+            os::seek::stop();
             lights::stop();
             crate::files::no_desktop();
             rancor_platform::restore();

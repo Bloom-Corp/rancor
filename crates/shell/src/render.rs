@@ -126,6 +126,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.small.clear();
             return pick(st, if name == "desk" { "centre" } else { "search" });
         }
+        "desk-isle" => {
+            pick(st, "desk");
+            return pick(st, "open-music");
+        }
         "mac-left" | "mac-right" => {
             pick(st, "mac");
             st.cfg.bar.side = if name == "mac-left" { Edge::Left } else { Edge::Right };
@@ -340,6 +344,43 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.field = Some(Field::Activity);
             What::Activity
         }
+        "jots" | "jots-empty" | "jots-find" => {
+            let now = st.now;
+            for (n, (t, at)) in [
+                ("Shopping\n☑ Milk and bread\n☐ Coffee, the dark one\n☐ Something for Mia's birthday\n\nThe shop at the corner is open until nine on Saturdays.", 400),
+                ("Ideas for the trip\n• Two days by the lake, then the mountains\n• Rent bikes instead of a car", 90_000),
+                ("Wi-Fi at the office\nFloor 3, ask at the desk", 300_000),
+                ("Books to read\nPiranesi, The Dispossessed", 900_000),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                st.jots.0.push(rancor_core::notes::Note { id: n as u64 + 1, text: t.into(), at: now - at, pinned: n == 2 });
+            }
+            let id = if name == "jots-empty" { st.jots.add("", now) } else { 1 };
+            let mut t = TextBox::new(&st.jots.get(id).unwrap().text);
+            if name == "jots" {
+                t.place(38, false);
+                t.place(52, true);
+            }
+            if name == "jots-find" {
+                st.drafts.insert(Field::Jots, TextBox::new("bike"));
+            }
+            st.drafts.insert(Field::Jot, t);
+            st.field = Some(if name == "jots-find" { Field::Jots } else { Field::Jot });
+            What::Notes(id)
+        }
+        "menu-tools" => What::Menu(Menu::Tools),
+        "run" | "run-path" => {
+            st.running = true;
+            let q = if name == "run" { "" } else { r"%SystemRoot%\Sys" };
+            st.drafts.insert(Field::Search, TextBox::new(q));
+            st.field = Some(Field::Search);
+            st.results = if q.is_empty() { vec![] } else { crate::search::runs(st, q) };
+            st.results.retain(|h| h.score > 50);
+            st.results.extend(os::runs::complete(q, 6).iter().map(crate::search::file_hit));
+            What::Start
+        }
         "menu-force" => What::Menu(Menu::Force("Editor".into())),
         "messages" | "messages-shut" | "messages-find" => {
             crate::phone::sample(st);
@@ -420,6 +461,9 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "awake" => st.flash = Some((Flash::Switch(crate::ui::g::CUP, tr("Stay awake"), true), soon)),
                     "deaf" => st.flash = Some((Flash::Switch(crate::ui::g::NO_MIC, tr("Microphone"), false), soon)),
                     "caps" => st.flash = Some((Flash::Caps(true), soon)),
+                    "drive" => st.flash = Some((Flash::Drive('E', "Holiday films".into()), soon)),
+                    "out" => st.flash = Some((Flash::Out("Holiday films".into()), soon)),
+                    "lang" => st.flash = Some((Flash::Lang("Polski".into(), "PL".into()), soon)),
                     "loaded" => st.flash = Some((Flash::Loaded(r"C:\Windows\notepad.exe".into()), soon)),
                     "mic" => st.flash = Some((Flash::Using("Notes".into(), false), soon)),
                     "loads" => st.loads = vec![Load { part: String::new(), path: r"C:\a.zip".into(), size: 48_000_000, speed: 1e6, grew: Instant::now() }],

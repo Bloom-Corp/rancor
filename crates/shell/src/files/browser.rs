@@ -21,7 +21,7 @@ use rancor_core::tags::TAGS;
 use rancor_core::{rect, Rect};
 use rancor_platform::folder::{self, Done, Job, Known, Make, Watch};
 use rancor_platform::offers::{self, Offer, Offers};
-use rancor_platform::{apps, clipboard, stats, util};
+use rancor_platform::{apps, clipboard, drives, stats, util};
 use std::collections::HashMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -115,6 +115,7 @@ pub enum Do {
     Tag(usize),
     Pin(String),
     Unpin(String),
+    Eject(char),
     Terminal,
     /// While a program asks for a file: give it what is chosen, or nothing.
     Take,
@@ -254,7 +255,10 @@ pub struct Browser {
     gone: Vec<Menu<Do>>,
 
     places: Vec<(char, String, Place)>,
-    disks: Vec<stats::Disk>,
+    /// The disks, and whether they can be taken out.
+    disks: Vec<(stats::Disk, bool)>,
+    /// One that is on its way out, or cannot go yet, and what to say about it.
+    going: Option<(char, &'static str)>,
     rows: Vec<Side>,
 
     /// All tabs; what is said here about the one that is shown is out of date.
@@ -373,6 +377,7 @@ impl Browser {
             scroll,
             places,
             disks: vec![],
+            going: None,
             rows: vec![],
             tabs: vec![Tab { place: Place::Recents, back: vec![], next: vec![], y: 0.0 }],
             tab: 0,
@@ -411,17 +416,7 @@ impl Browser {
         b.dress(e)?;
         b.s.icon();
         drag::accept(b.h());
-        let h = b.h();
-        let link = e.link.clone();
-        util::thread("disks", move || {
-            let d = stats::disks();
-            link.send(move |a| {
-                if let Some((b, _)) = a.browser(h) {
-                    b.disks = d;
-                    b.dirty.side = true;
-                }
-            });
-        });
+        b.count_disks(e);
         let first = Path::new(path);
         let (dir, pick) = match () {
             _ if path == "bin" => (Place::Bin, None),
@@ -1309,6 +1304,7 @@ impl Browser {
                 self.keep_pins();
                 self.dirty.side = true;
             }
+            Do::Eject(l) => self.eject(e, l),
             Do::Terminal => {
                 if let Some(d) = self.dir().map(String::from) {
                     util::terminal(&d);
@@ -1361,6 +1357,49 @@ impl Browser {
         self.hover.hide(Duration::ZERO)?;
         self.hold();
         Ok(())
+    }
+    /// Which disks there are now. On a thread, as one may sleep.
+    fn count_disks(&self, e: &Env) {
+        let (h, link) = (self.h(), e.link.clone());
+        util::thread("disks", move || {
+            let d = drives::all();
+            link.send(move |a| {
+                let Some((b, e)) = a.browser(h) else { return };
+                // The folder that is open went with its disk.
+                let on = |v: &[(stats::Disk, bool)], p: &str| v.iter().any(|(d, _)| p.starts_with(d.letter));
+                let lost = matches!(&b.place, Place::Dir(p) if on(&b.disks, p) && !on(&d, p));
+                b.disks = d;
+                b.dirty.side = true;
+                if lost {
+                    if let Err(e) = b.act(e, Do::Go(Place::Dir(folder::known(Known::Home).unwrap_or(r"C:\".into())))) {
+                        eprintln!("{e}");
+                    }
+                }
+            });
+        });
+    }
+    fn eject(&mut self, e: &Env, letter: char) {
+        if self.going.replace((letter, tr("Ejecting…"))).is_some_and(|g| g.0 == letter && g.1 == tr("Ejecting…")) {
+            return;
+        }
+        self.dirty.side = true;
+        let (h, link) = (self.h(), e.link.clone());
+        util::thread("eject", move || {
+            let say = move |t: Option<&'static str>| {
+                move |a: &mut super::App| {
+                    if let Some((b, e)) = a.browser(h) {
+                        b.going = t.map(|t| (letter, t));
+                        b.dirty.side = true;
+                        b.count_disks(e);
+                    }
+                }
+            };
+            if drives::eject(letter).is_err() {
+                link.send(say(Some(tr("Still in use"))));
+                std::thread::sleep(Duration::from_secs(4));
+            }
+            link.send(say(None));
+        });
     }
     fn close_menu(&mut self, e: &Env) -> Result<()> {
         if let Some(m) = self.menu.take() {
@@ -1582,6 +1621,7 @@ impl Browser {
                 self.search(e);
             }
             Ev::Timer(6) => self.still_asked(e),
+            Ev::Drives => self.count_disks(e),
             Ev::Timer(_) | Ev::Settings | Ev::Ask(..) | Ev::Screen | Ev::Shell | Ev::Around => {}
             Ev::Drag(at) => self.dragged(e, at.map(|p| self.s.point(p.0, p.1)))?,
             Ev::Drop(v, moves, x, y) => {
@@ -2337,9 +2377,17 @@ impl Browser {
         y += 10.0;
         heads.push((row(y), tr("Locations")));
         y += 26.0;
-        for d in &self.disks {
-            let name = if d.label.is_empty() { tr("Local Disk").to_string() } else { d.label.clone() };
-            add(&mut y, g::DISK, format!("{name} ({}:)", d.letter), Place::Dir(format!("{}:\\", d.letter)));
+        let mut out = vec![];
+        for (d, goes) in &self.disks {
+            let name = match (&self.going, d.label.is_empty()) {
+                (Some((l, say)), _) if *l == d.letter => say.to_string(),
+                (_, false) => d.label.clone(),
+                _ => if *goes { tr("USB disk") } else { tr("Local Disk") }.to_string(),
+            };
+            if *goes {
+                out.push((row(y), d.letter));
+            }
+            add(&mut y, if *goes { g::STICK } else { g::DISK }, format!("{name} ({}:)", d.letter), Place::Dir(format!("{}:\\", d.letter)));
         }
         add(&mut y, g::DELETE, tr("Recycle Bin").into(), Place::Bin);
         // Only those in use: with none of them there is nothing to go to.
@@ -2382,9 +2430,16 @@ impl Browser {
                     Some(d) => p.fill(rect(s.r.x + 6.0, s.r.y, 24.0, s.r.h).center(11.0, 11.0), 5.5, d),
                     None => p.icon(s.glyph, rect(s.r.x + 6.0, s.r.y, 24.0, s.r.h), 15.0, if active { c.accent } else { c.dim }),
                 }
-                p.text(&s.label, rect(s.r.x + 36.0, s.r.y, s.r.w - 42.0, s.r.h), style(13.0, if on { 600 } else { 400 }, c.text, Align::Left));
+                let end = out.iter().find(|o| o.0 == s.r).map(|o| o.1);
+                p.text(&s.label, rect(s.r.x + 36.0, s.r.y, s.r.w - if end.is_some() { 66.0 } else { 42.0 }, s.r.h), style(13.0, if on { 600 } else { 400 }, c.text, Align::Left));
                 if let Some(pl) = &s.place {
                     spot(v, s.r, if on { -1.0 } else { 8.0 }, Do::Go(pl.clone()));
+                }
+                if let Some(l) = end {
+                    let b = rect(s.r.right() - 28.0, s.r.y, 24.0, s.r.h).center(22.0, 22.0);
+                    p.icon(g::EJECT, b, 12.0, c.dim);
+                    // Before the row, as the first one that is hit counts.
+                    v.insert(0, Spot { r: b, glow: 7.0, act: Do::Eject(l) });
                 }
             }
         })?;

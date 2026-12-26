@@ -272,10 +272,15 @@ pub fn thumbnail(path: &str, px: i32) -> Option<Pixels> {
 pub fn preview(path: &str, px: i32) -> Option<Pixels> {
     unsafe {
         let f: IShellItemImageFactory = item(path).ok()?.cast().ok()?;
-        let b = f.GetImage(SIZE { cx: px, cy: px }, SIIGBF_RESIZETOFIT).ok()?;
-        let p = image::from_hbitmap(b);
-        let _ = DeleteObject(b.into());
-        p
+        let take = |how| {
+            let b = f.GetImage(SIZE { cx: px, cy: px }, how).ok()?;
+            let p = image::from_hbitmap(b);
+            let _ = DeleteObject(b.into());
+            p
+        };
+        // Of some folders Windows has a picture with white all around it. Then their sign is better.
+        let boxed = |p: &Pixels| p.bgra.first_chunk::<4>().is_some_and(|c| c[3] == 255) && std::path::Path::new(path).is_dir();
+        take(SIIGBF_RESIZETOFIT).and_then(|p| if boxed(&p) { take(SIIGBF_ICONONLY) } else { Some(p) })
     }
 }
 /// Open a picture where it can be drawn on: in the Snipping Tool, or in whatever edits pictures here.

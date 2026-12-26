@@ -87,6 +87,11 @@ pub(super) fn status(f: &mut Flow, st: &State) {
             f.text(&super::bar::degrees(st, w.temp), 13.0, 400, c.text);
         });
     }
+    if let Some(l) = super::bar::speaks(st) {
+        let name = st.langs.iter().find(|x| x.id == st.lang).map_or(String::new(), |x| x.name.clone());
+        let all = st.langs.iter().map(|x| (x.name.clone(), x.id == st.lang, Act::Lang(x.id))).collect();
+        title(f, 7.0, tr("Language of the keyboard"), name, Act::Choose(std::rc::Rc::new(all)), |f| f.text(l, 12.0, 600, c.text));
+    }
     title(f, 8.0, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), |f| {
         if st.awake.is_some() {
             f.icon(g::CUP, 14.0, c.text);

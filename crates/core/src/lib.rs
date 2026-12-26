@@ -1,6 +1,7 @@
 //! Everything the shell decides without asking Windows. All of it is unit-tested.
 pub mod agents;
 pub mod ask;
+pub mod backup;
 pub mod calc;
 pub mod codes;
 pub mod colouring;
@@ -25,16 +26,20 @@ pub mod markdown;
 pub mod marks;
 pub mod menubar;
 pub mod mission;
+pub mod notes;
 pub mod paper;
 pub mod phone;
 pub mod qr;
 pub mod quickadd;
 pub mod release;
 pub mod removal;
+pub mod run;
 pub mod search;
+pub mod shake;
 pub mod share;
 pub mod snap;
 pub mod stash;
+pub mod stitch;
 pub mod store;
 pub mod sun;
 pub mod tags;

@@ -12,15 +12,40 @@ use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-/// A picture, or a film. Blocks, so call it on its own thread.
-pub fn file(film: bool) -> Option<String> {
+#[derive(Clone, Copy, PartialEq)]
+pub enum Kind {
+    Picture,
+    Film,
+    Backup,
+}
+/// Let the user choose one. Blocks, so call it on its own thread.
+pub fn file(kind: Kind) -> Option<String> {
     unsafe {
         CoUninitialize();
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL).ok()?;
-        let name = HSTRING::from(if film { tr("Video") } else { tr("Picture") });
-        let kinds = if film { w!("*.mp4;*.mov;*.mkv;*.webm;*.wmv;*.m4v;*.avi") } else { w!("*.png;*.ico;*.jpg;*.jpeg;*.webp;*.bmp") };
+        let (name, kinds) = match kind {
+            Kind::Picture => (tr("Picture"), w!("*.png;*.ico;*.jpg;*.jpeg;*.webp;*.bmp")),
+            Kind::Film => (tr("Video"), w!("*.mp4;*.mov;*.mkv;*.webm;*.wmv;*.m4v;*.avi")),
+            Kind::Backup => (tr("Settings of Rancor"), w!("*.rancor")),
+        };
+        let name = HSTRING::from(name);
         d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: kinds }]).ok()?;
+        d.Show(None).ok()?;
+        d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok().map(rancor_platform::util::take)
+    }
+}
+
+/// Let the user choose where a file with this name goes. Blocks as well.
+pub fn place(name: &str) -> Option<String> {
+    unsafe {
+        CoUninitialize();
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let d: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_ALL).ok()?;
+        let kind = HSTRING::from(tr("Settings of Rancor"));
+        d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(kind.as_ptr()), pszSpec: w!("*.rancor") }]).ok()?;
+        d.SetDefaultExtension(w!("rancor")).ok()?;
+        d.SetFileName(&HSTRING::from(name)).ok()?;
         d.Show(None).ok()?;
         d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok().map(rancor_platform::util::take)
     }
