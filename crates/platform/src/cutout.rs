@@ -298,6 +298,7 @@ mod tests {
     use super::*;
     #[test]
     fn a_mask_follows_the_picture() {
+        unsafe { _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
         // A dark square on light ground, and a mask that is off by a little and has a speck.
         let (w, h) = (200usize, 120usize);
         let inside = |x: usize, y: usize| (60..140).contains(&x) && (30..90).contains(&y);

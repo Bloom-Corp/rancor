@@ -141,6 +141,8 @@ pub struct Thing {
     /// The part of the picture that shows, as shares of it.
     pub part: Rect,
     pub locked: bool,
+    /// An address, or a file of this computer as `file:///…`.
+    pub link: Option<String>,
     pub seed: u32,
     gone: bool,
 }
@@ -237,6 +239,7 @@ impl Thing {
                 None => rect(0.0, 0.0, 1.0, 1.0),
             },
             locked: raw.get("locked").and_then(Value::as_bool).unwrap_or(false),
+            link: word(&raw, "link").filter(|l| !l.is_empty()),
             seed: num(&raw, "seed", 1.0) as u32,
             gone: raw.get("isDeleted").and_then(Value::as_bool).unwrap_or(false),
             raw,
@@ -413,6 +416,9 @@ impl Thing {
         }
         if m.get("locked").and_then(Value::as_bool) != Some(self.locked) {
             m.insert("locked".into(), json!(self.locked));
+        }
+        if self.link.is_some() && m.get("link").and_then(Value::as_str) != self.link.as_deref() {
+            m.insert("link".into(), json!(self.link));
         }
         let v = m.get("version").and_then(Value::as_i64).unwrap_or(0) + 1;
         m.insert("version".into(), json!(v));
@@ -634,6 +640,89 @@ fn inside(v: &[At], (x, y): At) -> bool {
         }
     }
     on
+}
+/// What somebody meant to draw: a straight line, a box, an oval or a diamond. Nothing: it is none of these.
+pub fn meant(v: &[At]) -> Option<(Kind, Vec<At>)> {
+    let r = around(v);
+    let (a, b) = (*v.first()?, *v.last()?);
+    let far = r.w.hypot(r.h);
+    if v.len() < 6 || far < 1.0 {
+        return None;
+    }
+    let chord = (b.0 - a.0).hypot(b.1 - a.1);
+    if chord > far * 0.9 && v.iter().all(|p| near(*p, a, b) < chord * 0.06) {
+        // Nearly level or upright is meant to be.
+        let (dx, dy) = ((b.0 - a.0).abs(), (b.1 - a.1).abs());
+        let b = match (dx, dy) {
+            _ if dy < dx * 0.07 => (b.0, a.1),
+            _ if dx < dy * 0.07 => (a.0, b.1),
+            _ => b,
+        };
+        return Some((Kind::Line, vec![a, b]));
+    }
+    // The ends have to meet, more or less, and it has to have an inside.
+    if chord > far * 0.22 || r.w.min(r.h) < far * 0.12 {
+        return None;
+    }
+    let area = v.iter().zip(v.iter().cycle().skip(1)).map(|(p, q)| p.0 * q.1 - q.0 * p.1).sum::<f32>().abs() / 2.0 / (r.w * r.h);
+    let (cx, cy) = (r.cx(), r.cy());
+    let off = |q: [At; 4]| v.iter().map(|p| (0..4).map(|i| near(*p, q[i], q[(i + 1) % 4])).fold(f32::MAX, f32::min)).sum::<f32>() / v.len() as f32;
+    let boxed = off(corners(r));
+    let diamond = off([(cx, r.y), (r.right(), cy), (cx, r.bottom()), (r.x, cy)]);
+    let oval = v.iter().map(|p| ((p.0 - cx) / (r.w / 2.0)).hypot((p.1 - cy) / (r.h / 2.0))).map(|k| (k - 1.0).abs() * r.w.min(r.h) / 2.0).sum::<f32>() / v.len() as f32;
+    let all = [(Kind::Box, boxed, 0.92), (Kind::Diamond, diamond, 0.5), (Kind::Oval, oval, 0.785)];
+    let best = all.into_iter().filter(|(_, _, full)| (area - full).abs() < 0.16).min_by(|a, b| a.1.total_cmp(&b.1))?;
+    (best.1 < far * 0.045).then(|| (best.0, vec![(r.x, r.y), (r.right(), r.bottom())]))
+}
+/// The address of a file of this computer.
+pub fn link_to(path: &str) -> String {
+    let mut s = String::from("file:///");
+    for b in path.replace('\\', "/").bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~/:()".contains(&b) {
+            s.push(b as char);
+        } else {
+            s.push_str(&format!("%{b:02X}"));
+        }
+    }
+    s
+}
+#[derive(Debug, PartialEq)]
+pub enum Goal {
+    Web(String),
+    /// On a drive of this computer.
+    Place(String),
+}
+/// Where a link leads. Boards come from other people too, so everything but pages and files of this computer leads nowhere.
+pub fn goal(link: &str) -> Option<Goal> {
+    let l = link.trim();
+    let low = l.to_ascii_lowercase();
+    if l.chars().any(|c| c.is_control()) {
+        return None;
+    }
+    if low.starts_with("https://") || low.starts_with("http://") {
+        return Some(Goal::Web(l.into()));
+    }
+    let rest = low.starts_with("file:///").then(|| &l[8..])?;
+    let mut out = vec![];
+    let mut i = rest.bytes();
+    while let Some(b) = i.next() {
+        out.push(if b == b'%' { u8::from_str_radix(std::str::from_utf8(&[i.next()?, i.next()?]).ok()?, 16).ok()? } else { b });
+    }
+    let p = String::from_utf8(out).ok()?.replace('/', "\\");
+    let b = p.as_bytes();
+    let drive = b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\' && !p[2..].contains(':') && !p.chars().any(|c| c.is_control());
+    drive.then_some(Goal::Place(p))
+}
+/// How the card of an address is called.
+pub fn called(web: &str) -> String {
+    let s = web.split_once("://").map_or(web, |s| s.1);
+    let s = s.split(['?', '#']).next().unwrap_or(s).trim_end_matches('/');
+    let s = s.strip_prefix("www.").unwrap_or(s);
+    if s.chars().count() > 48 {
+        s.chars().take(47).chain(['…']).collect()
+    } else {
+        s.into()
+    }
 }
 /// A little off, as a hand is. Corners stay corners, and lines overshoot them by a hair.
 fn by_hand(v: &[At], rough: f32, soft: bool, n: &mut Random) -> Vec<Vec<At>> {
@@ -1289,6 +1378,51 @@ mod tests {
         assert!(lines.is_empty());
         let lines = b.find("diamond").unwrap().hatch();
         assert!(lines.len() > 5);
+    }
+    #[test]
+    fn a_rough_drawing_is_understood() {
+        // Along these corners, with a hand that is not steady, and not quite to the end.
+        let along = |q: &[At], shake: f32| -> Vec<At> {
+            let mut n = Random::default();
+            let mut v = vec![];
+            for w in q.windows(2) {
+                for i in 0..20 {
+                    let k = i as f32 / 20.0;
+                    v.push((w[0].0 + (w[1].0 - w[0].0) * k + (n.part() - 0.5) * shake, w[0].1 + (w[1].1 - w[0].1) * k + (n.part() - 0.5) * shake));
+                }
+            }
+            v
+        };
+        let kind = |v: &[At]| meant(v).map(|m| m.0);
+        assert_eq!(kind(&along(&[(0.0, 0.0), (200.0, 6.0), (196.0, 120.0), (4.0, 118.0), (0.0, 0.0)], 6.0)), Some(Kind::Box));
+        assert_eq!(kind(&along(&[(100.0, 0.0), (200.0, 60.0), (100.0, 120.0), (0.0, 60.0), (100.0, 0.0)], 6.0)), Some(Kind::Diamond));
+        let round: Vec<At> = (0..60).map(|i| i as f32 / 60.0 * 6.1).map(|a| (a.cos() * 100.0 + (a * 7.0).sin() * 3.0, a.sin() * 60.0)).collect();
+        assert_eq!(kind(&round), Some(Kind::Oval));
+        let (k, p) = meant(&along(&[(0.0, 0.0), (200.0, 6.0)], 3.0)).unwrap();
+        assert!(k == Kind::Line && p[0].1 == p[1].1);
+        // A word, a wave and an angle stay what they are.
+        let wave: Vec<At> = (0..80).map(|i| i as f32).map(|i| (i * 3.0, (i * 0.4).sin() * 20.0)).collect();
+        assert_eq!(kind(&wave), None);
+        assert_eq!(kind(&along(&[(0.0, 0.0), (100.0, 100.0), (200.0, 0.0)], 3.0)), None);
+        assert_eq!(kind(&along(&[(0.0, 0.0), (100.0, 80.0), (100.0, 0.0), (0.0, 80.0), (0.0, 0.0)], 3.0)), None);
+        assert_eq!(kind(&[(0.0, 0.0); 9]), None);
+    }
+    #[test]
+    fn links_lead_to_pages_and_own_files_only() {
+        let p = r"C:\Users\Ola\Zażółć 100% #1.pdf";
+        assert_eq!(goal(&link_to(p)), Some(Goal::Place(p.into())));
+        assert_eq!(goal("https://example.com/a"), Some(Goal::Web("https://example.com/a".into())));
+        for l in ["file://server/share/a.exe", "file:////server/share/a", "file:///C:/a.txt:hidden", "javascript:alert(1)", "ms-settings:", "C:\\a.txt", "file:///%", "file:///%zz", "search-ms:x", ""]
+        {
+            assert_eq!(goal(l), None, "{l}");
+        }
+        assert_eq!(called("https://www.example.com/plan/?a=1#b"), "example.com/plan");
+        let mut b = Board::default();
+        let mut t = Thing::new(Kind::Box, rect(0.0, 0.0, 10.0, 10.0), &Pen::default(), &mut b.random);
+        t.link = Some("https://example.com".into());
+        let id = b.add(t);
+        b.change(&[id], |_| {});
+        assert_eq!(Board::read(&b.write()).unwrap().seen().next().unwrap().link.as_deref(), Some("https://example.com"));
     }
     #[test]
     fn five_thousand_are_quick() {

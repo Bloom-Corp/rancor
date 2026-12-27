@@ -448,6 +448,8 @@ pub(super) fn page(l: &mut List) {
         p.replay,
         change(n, |p| p.replay ^= true),
     );
+    let sub = if p.kind == For::Dev { tr("Win+Shift+B opens the one of the code you are working on") } else { tr("Win+Shift+B opens it while this profile is on") };
+    l.switch(tr("A board of its own"), sub, !p.shared_board, change(n, |p| p.shared_board ^= true));
 
     l.section(tr("Opens with it"));
     for t in &p.open {

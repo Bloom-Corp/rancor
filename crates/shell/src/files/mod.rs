@@ -138,6 +138,10 @@ pub fn draw_on(path: &str) -> bool {
 pub fn board(path: &str) -> bool {
     begin(What::Board, "--board", path)
 }
+/// The board that belongs to something with this name. It need not be there yet.
+pub fn board_of(name: &str) -> bool {
+    board(&board::named(name))
+}
 /// Is it a file with a board in it?
 pub fn is_board(path: &str) -> bool {
     rancor_core::listing::extension(path) == board::EXT
@@ -559,7 +563,7 @@ impl App {
             match &mut self.paper {
                 Some(p) => {
                     if !path.is_empty() {
-                        p.load(&self.env, path);
+                        p.open(&self.env, path);
                     }
                     p.front();
                 }

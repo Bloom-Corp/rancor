@@ -380,10 +380,28 @@ impl App {
     pub fn told_by_shot(&self, aumid: &str) -> bool {
         aumid.starts_with(SNIPPING) && self.shot_at.is_some_and(|t| t.elapsed() < Duration::from_secs(5))
     }
-    /// The board that was open last.
+    /// The board of the profile that is on, or the one that was open last.
     pub fn board(&mut self) {
+        let front = rancor_platform::wins::title(rancor_platform::wins::foreground());
         self.close(false);
-        rancor_platform::util::thread("board", || _ = crate::files::board(""));
+        let of = self.board_name(&front);
+        rancor_platform::util::thread("board", move || {
+            _ = match of {
+                Some(n) => crate::files::board_of(&n),
+                None => crate::files::board(""),
+            }
+        });
+    }
+    fn board_name(&self, front: &str) -> Option<String> {
+        let (_, name) = self.st.profile.as_ref()?;
+        let p = self.st.cfg.profiles.named(name).filter(|p| !p.shared_board)?;
+        if p.kind != rancor_core::profile::For::Dev {
+            return Some(p.name.clone());
+        }
+        // Each folder with code has its own: the one the window in front is about, or else the first.
+        let v: Vec<String> = self.code_folders().iter().filter_map(|f| f.trim_end_matches('\\').rsplit('\\').next().map(String::from)).collect();
+        let front = front.to_lowercase();
+        Some(v.iter().find(|n| front.contains(&n.to_lowercase())).or(v.first()).cloned().unwrap_or(p.name.clone()))
     }
     pub fn draw_on(&mut self, path: String) {
         self.expect();

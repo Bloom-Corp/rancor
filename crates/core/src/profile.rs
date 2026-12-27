@@ -68,6 +68,8 @@ pub struct Profile {
     pub dim: bool,
     /// The last half minute of the screen stays in memory, to be kept if it was good.
     pub replay: bool,
+    /// The board is the one everybody has, instead of one for this profile.
+    pub shared_board: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub glass: Option<Glass>,
     #[serde(skip_serializing_if = "Option::is_none")]

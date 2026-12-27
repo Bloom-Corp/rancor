@@ -4,11 +4,12 @@ use super::canvas::{self, family, frame, shade, Canvas, View};
 use super::kit::{self, capsule, entry, spot, style, tick, Did, Entry, Lights, Menu, Pane};
 use super::win::{self, Button, Cursor, Ev, Stage};
 use super::{Env, Wish};
+use crate::craft;
 use crate::ui::g;
 use crate::win::{capture, held};
 use rancor_compose::parts::{Caret, Frame, Frost};
 use rancor_compose::{Align, Bitmap, Layer, Painter};
-use rancor_core::board::{turned, Board, Dash, Fill, Font, Kind, Pen, State, Thing, NONE};
+use rancor_core::board::{self as core, turned, Board, Dash, Fill, Font, Goal, Kind, Pen, State, Thing, NONE};
 use rancor_core::color::{rgb, Color, Palette};
 use rancor_core::edit::{Move, TextBox};
 use rancor_core::i18n::tr;
@@ -18,6 +19,7 @@ use rancor_core::snap::{span, squared};
 use rancor_core::{listing, rect, store, Rect};
 use rancor_platform::clipboard::{self, Clip};
 use rancor_platform::image::{self, Pixels};
+use rancor_platform::paper::{self, Book};
 use rancor_platform::{folder, util};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -71,7 +73,7 @@ impl Tool {
             Oval => tr("Oval — O"),
             Arrow => tr("Arrow — A; it stays with the shapes it touches"),
             Line => tr("Line — L"),
-            Tool::Pen => tr("Pen — P"),
+            Tool::Pen => tr("Pen — P; hold still at the end and the shape gets neat"),
             Text => tr("Text — T"),
             Eraser => tr("Eraser — E"),
         }
@@ -120,6 +122,11 @@ pub enum Act {
     Find,
     CopyPicture,
     SavePicture,
+    SavePdf,
+    /// To the phone, as a picture.
+    Phone,
+    /// Where a link leads.
+    Follow(String),
     Reveal,
     Bin,
 }
@@ -155,6 +162,7 @@ impl Act {
             Act::Group(false) => tr("Ungroup — Ctrl+Shift+G"),
             Act::Double => tr("Duplicate — Ctrl+D"),
             Act::Delete => tr("Delete"),
+            Act::Follow(_) => tr("Open"),
             _ => "",
         }
     }
@@ -288,6 +296,10 @@ pub struct Paper {
     over_lights: bool,
     active: bool,
     said: Option<&'static str>,
+    /// Where the link under the pointer leads.
+    aim: Option<String>,
+    /// Where the pen has stopped.
+    still: At,
     word: Option<&'static str>,
     dirty: bool,
     bars: bool,
@@ -317,6 +329,11 @@ fn bounds(v: &State) -> Option<Rect> {
     })
 }
 
+/// The board that belongs to something with this name.
+pub fn named(name: &str) -> String {
+    let name: String = name.chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c }).collect();
+    home().join(format!("{}.{EXT}", name.trim().trim_end_matches('.'))).to_string_lossy().into_owned()
+}
 /// Where boards are kept.
 fn home() -> PathBuf {
     if std::env::var_os("RANCOR_HOME").is_some() {
@@ -387,6 +404,8 @@ impl Paper {
             over_lights: false,
             active: true,
             said: None,
+            aim: None,
+            still: (0.0, 0.0),
             word: None,
             dirty: true,
             bars: true,
@@ -402,8 +421,9 @@ impl Paper {
             "" => boards().first().map(|p| p.0.to_string_lossy().into_owned()),
             p => Some(p.to_string()),
         };
-        if !first.is_some_and(|p| b.load(e, &p)) {
-            b.fresh();
+        match first {
+            Some(p) => b.open(e, &p),
+            None => b.fresh(),
         }
         b.s.show();
         Ok(b)
@@ -454,6 +474,26 @@ impl Paper {
         self.path = None;
         self.name = Path::new(&listing::free_name(tr("Board"), EXT, |n| dir.join(n).exists())).file_stem().map_or(String::new(), |s| s.to_string_lossy().into_owned());
         self.titled();
+    }
+    /// Show this one. If it is one of ours and not there yet, it begins empty.
+    pub fn open(&mut self, e: &Env, path: &str) {
+        let p = Path::new(path);
+        let new = !p.exists();
+        let ours = p.parent() == Some(&home()) && listing::extension(path) == EXT;
+        if self.path.as_deref() == Some(path) && !new || self.path.is_none() && new && ours && self.name == stem(p) {
+            return self.look_again(e);
+        }
+        if !self.load(e, path) {
+            if new && ours {
+                self.fresh();
+                self.name = stem(p);
+                self.titled();
+            } else if self.name.is_empty() {
+                self.fresh();
+            } else {
+                (self.word, self.bars) = (Some(tr("This is no board, or it cannot be read")), true);
+            }
+        }
     }
     fn titled(&self) {
         self.s.title(&format!("{} – {}", self.name, tr("Board")));
@@ -516,7 +556,7 @@ impl Paper {
         if ok {
             (self.saved, self.stamp) = (self.b.turn, written(&path));
             self.keep.last = path.clone();
-            self.path = Some(path);
+            (self.path, self.bars) = (Some(path), true);
         }
         let word = (!ok).then(|| tr("It could not be saved"));
         if self.word != word {
@@ -882,7 +922,14 @@ impl Paper {
                 return self.pop(e, at, false, v);
             }
             Act::Share => {
-                let v = vec![entry(g::COPY, tr("Copy as a picture"), "Ctrl+Shift+C", Act::CopyPicture), entry(g::SAVE, tr("Save as a picture"), "Ctrl+Shift+S", Act::SavePicture)];
+                let mut v = vec![
+                    entry(g::COPY, tr("Copy as a picture"), "Ctrl+Shift+C", Act::CopyPicture),
+                    entry(g::SAVE, tr("Save as a picture"), "Ctrl+Shift+S", Act::SavePicture),
+                    entry(g::FILE, tr("Save as a PDF"), "", Act::SavePdf),
+                ];
+                if crate::win::there() {
+                    v.push(entry(g::PHONE, tr("To the phone"), "", Act::Phone));
+                }
                 let at = self.top.spots.iter().find(|s| s.act == Act::Share).map_or((self.s.w - 12.0, 40.0), |s| (s.r.right(), s.r.bottom() + 6.0));
                 return self.pop(e, at, true, v);
             }
@@ -1011,11 +1058,23 @@ impl Paper {
                     self.fresh();
                 }
             }
-            Act::Open(p) => {
-                if !self.load(e, &p) {
-                    (self.word, self.bars) = (Some(tr("This is no board, or it cannot be read")), true);
+            Act::Open(p) => self.open(e, &p),
+            Act::Follow(l) => match core::goal(&l) {
+                Some(Goal::Web(l)) => util::thread("open", move || _ = util::open(&l)),
+                // What would run is only shown where it lies.
+                Some(Goal::Place(p)) if !Path::new(&p).is_dir() && rancor_core::hands::shows(&listing::extension(&p)) && Path::new(&p).is_file() => {
+                    if listing::extension(&p) == EXT {
+                        self.open(e, &p);
+                    } else {
+                        util::thread("open", move || super::open_file(&p));
+                    }
                 }
-            }
+                Some(Goal::Place(p)) if Path::new(&p).exists() => e.wishes.push(Wish::Window(p)),
+                g => {
+                    let word = if g.is_some() { tr("It is not there any more") } else { tr("Only pages and files of this computer open from here") };
+                    self.tell(word);
+                }
+            },
             Act::Find => {
                 let (h, link) = (self.h(), e.link.clone());
                 util::thread("pick", move || {
@@ -1027,7 +1086,7 @@ impl Paper {
                     });
                 });
             }
-            Act::CopyPicture | Act::SavePicture => self.as_picture(e, a == Act::CopyPicture)?,
+            Act::CopyPicture | Act::SavePicture | Act::SavePdf | Act::Phone => self.as_picture(e, a)?,
             Act::Reveal => {
                 if let Some(p) = &self.path {
                     let p = p.clone();
@@ -1049,8 +1108,12 @@ impl Paper {
         }
         Ok(())
     }
+    fn tell(&mut self, word: &'static str) {
+        (self.word, self.bars) = (Some(word), true);
+        self.s.timer(7, Some(2600));
+    }
     /// What is chosen, or everything, as a picture on its own paper.
-    fn as_picture(&mut self, e: &Env, copy: bool) -> Result<()> {
+    fn as_picture(&mut self, e: &Env, to: Act) -> Result<()> {
         let ids = self.b.with_labels(&self.chosen);
         let v: State = self.b.seen().filter(|t| ids.is_empty() || ids.contains(&t.id)).cloned().collect();
         let Some(b) = bounds(&v) else { return Ok(()) };
@@ -1061,21 +1124,35 @@ impl Paper {
         self.canvas.arts.dark = dark;
         let (w, h, bgra) = p?;
         let p = Pixels { w, h, bgra };
-        let ok = if copy {
-            clipboard::write(self.h(), &Clip::Image(p))
-        } else {
-            let dir = self.path.as_ref().and_then(|p| Path::new(p).parent().map(Path::to_path_buf)).unwrap_or_else(home);
-            let _ = std::fs::create_dir_all(&dir);
-            let to = dir.join(listing::free_name(&self.name, "png", |n| dir.join(n).exists()));
-            image::save_png(&to, &p).is_ok()
+        let dir = if to == Act::Phone { std::env::temp_dir().join("rancor-board") } else { self.path.as_ref().and_then(|p| Path::new(p).parent().map(Path::to_path_buf)).unwrap_or_else(home) };
+        let _ = std::fs::create_dir_all(&dir);
+        let free = |ext: &str| dir.join(listing::free_name(&self.name, ext, |n| dir.join(n).exists()));
+        let (ok, word) = match to {
+            Act::CopyPicture => (clipboard::write(self.h(), &Clip::Image(p)), tr("Copied")),
+            Act::SavePdf => {
+                let (h, link, to) = (self.h(), e.link.clone(), free("pdf"));
+                util::thread("pdf", move || {
+                    let png = std::env::temp_dir().join(format!("rancor-board-{}.png", std::process::id()));
+                    let book = Book { files: vec![(png.to_string_lossy().into_owned(), String::new())], ..Default::default() };
+                    let ok = image::save_png(&png, &p).is_ok() && paper::write(&book, &to, &|_| true).is_ok();
+                    let _ = std::fs::remove_file(&png);
+                    link.send(move |a| {
+                        if let Some(p) = a.paper.as_mut().filter(|p| p.h() == h) {
+                            p.tell(if ok { tr("Saved beside the board") } else { tr("That did not work") });
+                        }
+                    });
+                });
+                return Ok(());
+            }
+            Act::Phone => {
+                // The phone fetches it in its own time, so it stays there until the next one of this name.
+                let to = dir.join(format!("{}.png", self.name));
+                let ok = image::save_png(&to, &p).is_ok() && craft::hand(&craft::Craft::Phone, &[to.to_string_lossy().into_owned()]);
+                (ok, tr("Your phone can fetch it now"))
+            }
+            _ => (image::save_png(&free("png"), &p).is_ok(), tr("Saved beside the board")),
         };
-        let word = match (ok, copy) {
-            (false, _) => tr("That did not work"),
-            (_, true) => tr("Copied"),
-            _ => tr("Saved beside the board"),
-        };
-        (self.word, self.bars) = (Some(word), true);
-        self.s.timer(7, Some(2600));
+        self.tell(if ok { word } else { tr("That did not work") });
         Ok(())
     }
     /// The middle of what is seen, or where the pointer is.
@@ -1090,7 +1167,11 @@ impl Paper {
         match clipboard::read(self.h()) {
             Some(Clip::Text(s)) => {
                 self.b.note();
-                if let Some(v) = self.b.paste(&s, at) {
+                let one = s.trim();
+                if matches!(core::goal(one), Some(Goal::Web(_))) && !one.contains(char::is_whitespace) {
+                    let id = self.card(e, &core::called(one), one, 3, at);
+                    self.chosen = vec![id];
+                } else if let Some(v) = self.b.paste(&s, at) {
                     self.chosen = v;
                     self.read_pictures(e);
                 } else {
@@ -1136,15 +1217,40 @@ impl Paper {
         self.read_pictures(e);
         self.touched();
     }
+    /// A card that opens something.
+    fn card(&mut self, e: &Env, name: &str, link: &str, back: usize, at: At) -> String {
+        let look = Pen { ink: NONE.into(), back: BACKS[back].into(), fill: Fill::Solid, rough: 0.0, wide: 1.0, round: true, ..self.keep.pen.clone() };
+        let (w, h) = (220.0, 96.0);
+        let mut t = Thing::new(Kind::Box, rect(at.0 - w / 2.0, at.1 - h / 2.0, w, h), &look, &mut self.b.random);
+        t.link = Some(link.to_string()).filter(|l| !l.is_empty());
+        let id = self.b.add(t);
+        let p = Pen { ink: INKS[0].into(), size: SIZES[0], ..self.keep.pen.clone() };
+        let mut l = Thing::new(Kind::Text, rect(at.0, at.1, 1.0, 1.0), &p, &mut self.b.random);
+        (l.within, l.align, l.full) = (Some(id.clone()), 0, name.into());
+        let l = self.b.add(l);
+        self.fit(e, &l);
+        id
+    }
     fn put_files(&mut self, e: &Env, files: &[String], at: Option<At>) {
         let mut at = at.unwrap_or_else(|| self.here());
+        let mut cards = vec![];
         for f in files.iter().take(40) {
             let ext = listing::extension(f);
-            if ext == EXT {
-                self.load(e, f);
-                return;
+            if ext == EXT && files.len() == 1 {
+                return self.open(e, f);
             }
-            let Ok(size) = image::size(f) else { continue };
+            let Ok(size) = image::size(f) else {
+                if cards.is_empty() {
+                    self.b.note();
+                }
+                let link = core::link_to(f);
+                // What lies on another computer gets a card with its name, but nothing to press.
+                let link = if core::goal(&link).is_some() { link.as_str() } else { "" };
+                let name = f.trim_end_matches(['\\', '/']).rsplit(['\\', '/']).next().unwrap_or(f);
+                cards.push(self.card(e, name, link, if Path::new(f).is_dir() { 4 } else { 6 }, at));
+                at.1 += 112.0;
+                continue;
+            };
             let kind = match ext.as_str() {
                 "png" => "image/png",
                 "gif" => "image/gif",
@@ -1160,6 +1266,30 @@ impl Paper {
                 at = (at.0 + 30.0 / self.view.z, at.1 + 30.0 / self.view.z);
             }
         }
+        if !cards.is_empty() {
+            self.chosen = cards;
+            self.tool = Select;
+            self.touched();
+        }
+    }
+    /// The small sign on what has a link, on the screen.
+    fn badge(&self, t: &Thing) -> Option<At> {
+        t.link.as_ref()?;
+        let q = self.view.seen(t.r);
+        let on = q.w > 56.0 && q.h > 34.0 && q.x < self.view.size.0 && q.right() > 0.0 && q.y < self.view.size.1 && q.bottom() > 0.0;
+        on.then(|| turned((q.right() - 15.0, q.y + 15.0), (q.cx(), q.cy()), t.angle))
+    }
+    fn badge_at(&self, (x, y): At) -> Option<(String, Rect)> {
+        if self.typing.is_some() || !matches!(self.tool, Select | Hand) || !self.on_paper() {
+            return None;
+        }
+        let v: Vec<_> = self.b.seen().filter(|t| t.link.is_some()).collect();
+        v.iter().rev().find_map(|t| {
+            let c = self.badge(t).filter(|c| (c.0 - x).hypot(c.1 - y) < 13.0)?;
+            // Something else may lie on top of it.
+            let top = self.b.hit(self.view.world((x, y)), 0.0).is_none_or(|h| h == t.id);
+            top.then(|| (t.link.clone().unwrap(), rect(c.0 - 13.0, c.1 - 13.0, 26.0, 26.0)))
+        })
     }
     /// One more of the same beside it, with an arrow from here to there.
     fn grow(&mut self, e: &Env, k: VIRTUAL_KEY) {
@@ -1245,6 +1375,9 @@ impl Paper {
             } else if self.chosen.len() > 1 {
                 v.push(entry(g::ALL, tr("Group"), "Ctrl+G", Act::Group(true)));
             }
+            if let Some(l) = on.as_ref().and_then(|h| self.b.find(h)).and_then(|t| t.link.clone()) {
+                v.splice(0..0, [entry('\u{E8A7}', tr("Open"), "", Act::Follow(l)), Entry::Line]);
+            }
             v.extend([entry(g::LOCK, tr("Lock in place"), "", Act::Lock), Entry::Line, entry(g::DELETE, tr("Delete"), "Del", Act::Delete)]);
             v
         } else {
@@ -1305,13 +1438,17 @@ impl Paper {
                 self.s.timer(7, None);
                 (self.word, self.bars) = (None, true);
             }
+            Ev::Timer(8) => {
+                self.s.timer(8, None);
+                self.neat(e);
+            }
             Ev::Leave => {
                 self.hover.hide(Duration::from_millis(80))?;
                 self.pointer = (-1.0, -1.0);
                 if let Some(m) = &mut self.menu {
                     m.hover(e, &self.s, None)?;
                 }
-                if self.said.take().is_some() || std::mem::take(&mut self.over_lights) {
+                if self.said.take().is_some() || self.aim.take().is_some() || std::mem::take(&mut self.over_lights) {
                     self.bars = true;
                 }
             }
@@ -1479,7 +1616,14 @@ impl Paper {
         if said != self.said {
             (self.said, self.bars) = (said, true);
         }
-        win::cursor(self.cursor());
+        let aim = self.badge_at((x, y)).map(|b| match core::goal(&b.0) {
+            Some(Goal::Web(l) | Goal::Place(l)) => l,
+            None => b.0,
+        });
+        if aim != self.aim {
+            (self.aim, self.bars) = (aim, true);
+        }
+        win::cursor(if self.aim.is_some() { Cursor::Hand } else { self.cursor() });
         // What an arrow would hold on to lights up before it is drawn.
         let grip = (self.tool == Arrow && self.on_paper()).then(|| self.b.grip(self.view.world((x, y)), self.reach(), "")).flatten();
         if grip != self.grip {
@@ -1564,6 +1708,10 @@ impl Paper {
             return Ok(());
         }
         let p = self.view.world((x, y));
+        if let Some((l, r)) = self.badge_at((x, y)).filter(|_| !twice) {
+            self.press = Some((Act::Follow(l), r));
+            return Ok(());
+        }
         if self.tool == Hand || held(VK_SPACE) && self.typing.is_none() {
             self.grab = Some(Grab::Pan((x, y), self.view.at));
             return Ok(());
@@ -1820,6 +1968,10 @@ impl Paper {
             Grab::New { was, t, from, hold } => {
                 match t.kind {
                     Kind::Pen => {
+                        if (self.still.0 - x).hypot(self.still.1 - y) > 4.0 {
+                            self.still = (x, y);
+                            self.s.timer(8, Some(480));
+                        }
                         let far = t.points.last().is_none_or(|l| (l.0 - p.0).hypot(l.1 - p.1) * self.view.z > 1.5);
                         if far {
                             t.points.push(p);
@@ -1856,6 +2008,27 @@ impl Paper {
             Grab::Words => self.place_caret(e, p, true, false),
         }
         self.grab = Some(g);
+    }
+    /// The pen stands still while it is down: what was drawn becomes what was meant. One step back it is as it was drawn.
+    fn neat(&mut self, e: &Env) {
+        let Some(Grab::New { t, .. }) = &self.grab else { return };
+        if t.kind != Kind::Pen {
+            return;
+        }
+        let Some((kind, p)) = core::meant(&t.points) else { return };
+        let (old, look) = (t.id.clone(), t.pen());
+        self.let_go(e);
+        self.b.note();
+        let r = span(p[0], p[1]);
+        let mut n = Thing::new(kind, r, &Pen { round: false, ..look }, &mut self.b.random);
+        if kind == Kind::Line {
+            n.points = p;
+        }
+        self.b.remove(std::slice::from_ref(&old));
+        let id = self.b.add(n);
+        self.b.change(&[id], |_| {});
+        self.b.settle();
+        self.touched();
     }
     /// The button is up, or somebody else has taken the pointer.
     fn let_go(&mut self, e: &Env) {
@@ -2265,6 +2438,7 @@ impl Paper {
             (0.0, 0.0)
         };
         let whole = self.b.around(&self.chosen).filter(|_| self.typing.is_none()).map(|r| r.offset(far.0, far.1));
+        let badges: Vec<At> = if shifted { vec![] } else { self.b.seen().filter_map(|t| self.badge(t)).collect() };
         self.guide.paint(v.size.0, v.size.1, v.k, |p| {
             let line = |p: &Painter, q: &[At], w: f32, c: Color| {
                 for i in 0..q.len() {
@@ -2275,6 +2449,10 @@ impl Paper {
                 let q = v.seen(t.r).inset(-6.0, -6.0);
                 frame(q, t.angle)
             };
+            for b in &badges {
+                p.circle(b.0, b.1, 10.0, if c.dark { Color::BLACK.alpha(0.35) } else { Color::WHITE.alpha(0.75) });
+                p.icon('\u{E8A7}', rect(b.0 - 10.0, b.1 - 10.0, 20.0, 20.0), 10.5, c.text);
+            }
             if let Some(g) = &grip {
                 line(p, &around(g), 3.0, c.accent.alpha(0.55));
             }
@@ -2364,7 +2542,8 @@ impl Paper {
         self.frost.place(rect(0.0, 0.0, w, TOP).scale(k))?;
         self.lights.paint(&self.s, &c, 18.0, 18.0, self.over_lights, self.active)?;
         let saved = self.saved == self.b.turn || self.b.seen().next().is_none();
-        let under = self.said.or(self.word).unwrap_or(if self.path.is_none() {
+        let aim = self.aim.clone();
+        let under = aim.as_deref().or(self.said).or(self.word).unwrap_or(if self.path.is_none() {
             tr("Kept as soon as something is on it")
         } else if saved {
             tr("Saved")

@@ -164,6 +164,12 @@ pub fn from_webp(b: &[u8]) -> Option<Pixels> {
         Some(Pixels { w: w as u32, h: h as u32, bgra })
     }
 }
+/// How large it is, without reading all of it.
+pub fn webp_size(b: &[u8]) -> Option<(u32, u32)> {
+    let (mut w, mut h) = (0, 0);
+    let ok = unsafe { libwebp_sys::WebPGetInfo(b.as_ptr(), b.len(), &mut w, &mut h) };
+    (ok != 0 && w > 0 && h > 0).then_some((w as u32, h as u32))
+}
 
 #[cfg(test)]
 mod tests {
@@ -228,6 +234,10 @@ mod tests {
         assert_eq!(from_webp(&b).unwrap().bgra, p.bgra);
         let q = from_webp(&webp(&p, 0.86).unwrap()).unwrap();
         assert!((q.w, q.h) == (64, 40) && q.bgra[0].abs_diff(200) < 12 && q.bgra[63 * 4 + 3] == 0);
+        // Where Windows does not know them we do it alone.
+        assert_eq!(webp_size(&b), Some((64, 40)));
+        assert_eq!(image::own_webp(&b, 32).map(|p| (p.w, p.h)).unwrap(), (32, 20));
+        assert!(webp_size(b"RIFF").is_none());
         // Under its own name it is read by whoever can.
         let f = std::env::temp_dir().join(format!("rancor-{}.webp", std::process::id()));
         image::save(&f, &p).unwrap();

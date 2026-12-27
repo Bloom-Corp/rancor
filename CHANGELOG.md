@@ -18,6 +18,11 @@ What is under a version here becomes the text of its release. Everything up to 0
   away. It cannot find everything, so have a look yourself.
 - **The board** on Win+Shift+B: an endless page for boxes, arrows that stay attached, cards, drawings and pictures. Boards are kept in the open format of Excalidraw, so
   they open there as well, and files from there open here.
+  - Draw a shape with the pen and hold still at the end: the rough box, oval, diamond or line gets neat.
+  - Drop files and folders on it, or paste an address, and they become cards that open. Programs are only shown where they lie, so a board from somebody else
+    cannot start anything.
+  - Save it as a PDF or a picture, or send it to the phone.
+  - Each profile has a board of its own, and in Dev each folder with code.
 - **A small bar at the text you mark,** in browsers, editors, Office and most other programs: copy it, search it, translate it, keep it as a note. It never comes in fields
   for passwords, and *…* keeps it out of a program. It is on; you can switch it off under *Settings → Mouse and keyboard*.
 - **Click without the mouse.** Win+F puts letters on everything that can be clicked in the window in front. Type them to click, with Shift for the other button.
@@ -30,6 +35,7 @@ What is under a version here becomes the text of its release. Everything up to 0
 ### Better
 
 - **Recordings have their true colours.** Dark grey came out black before.
+- **WebP pictures open everywhere,** also on a Windows that does not know them.
 
 ## 0.10.0
 

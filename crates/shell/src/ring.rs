@@ -1275,12 +1275,7 @@ impl App {
             }
             Do::Rename => self.ring_for(files),
             Do::Shelf => self.basket_add(files),
-            Do::Phone => {
-                self.hand_over(&files);
-                let at = self.keyboard();
-                self.act(Act::Open(What::Live), at);
-                self.act(Act::Room(crate::state::Room::Phone), at);
-            }
+            Do::Phone => self.craft(Craft::Phone, files, ""),
             Do::Look => util::thread("open", move || {
                 if !crate::files::look_at(&first) {
                     util::open(&first);
@@ -1306,6 +1301,14 @@ impl App {
                     let found = files.first().and_then(|f| rancor_platform::image::load(f, 0).ok()).map(|p| rancor_platform::pictures::codes(&p)).unwrap_or_default();
                     link.send(Msg::Codes(found.into_iter().map(|c| c.text).collect()));
                 });
+            }
+            // It is off until somebody wants it, and here is where.
+            Craft::Phone if !self.st.cfg.share.on => self.act(Act::Open(What::Settings(crate::state::Page::Phone)), self.keyboard()),
+            Craft::Phone => {
+                self.hand_over(&files);
+                let at = self.keyboard();
+                self.act(Act::Open(What::Live), at);
+                self.act(Act::Room(crate::state::Room::Phone), at);
             }
             Craft::Safe | Craft::Edit => {
                 let how = if c == Craft::Safe { craft::SAFE } else { craft::EDIT };

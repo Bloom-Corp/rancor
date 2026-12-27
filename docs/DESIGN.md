@@ -289,6 +289,16 @@ Windows, and the words lie invisibly on the page. `platform/cutout.rs` runs two 
 `core/board.rs` reads and writes the format of Excalidraw. What a file says that Rancor does not know is kept, and what was not changed is written back as it was. `files/canvas.rs` paints square pieces of
 the page and lets the compositor move and scale them, so moving about costs nothing even with thousands of things. Boards lie in *Documents → Boards* and save themselves.
 
+A stroke of the pen that ends with the pen held still for half a second becomes what it was meant to be: `board::meant` measures how far it is from a line, a box, a
+diamond and an oval, and leaves everything else alone. The stroke stays in the history, so one step back returns it.
+
+Cards that open keep their address in the `link` of the format. `board::goal` decides where a link may lead: to a page, or to a file on a drive of this computer. Boards
+come from other people as well, so network paths and every other kind of address lead nowhere, and what would run is shown in its folder instead of started. The title
+bar says where a link leads before it is pressed.
+
+While a profile is on, Win+Shift+B opens the board with its name (`shared_board` switches that off). For Dev it is the folder with code whose name is in the title of the
+window in front, or else the first one.
+
 ## Films of the screen
 
 The film itself never changes: clicks and the way of the pointer are noted beside it, and the zooms are made from that in the preview, where they can be moved. Keys and camera are windows on the screen (`filming.rs`), so they

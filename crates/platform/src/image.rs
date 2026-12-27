@@ -164,11 +164,19 @@ pub fn load(path: &str, max: u32) -> Result<Pixels> {
     let r = load_here(path, max);
     if r.is_err() && path.to_ascii_lowercase().ends_with(".webp") {
         // Not every Windows knows these.
-        let p = std::fs::read(path).ok().and_then(|b| crate::pictures::from_webp(&b)).ok_or(Error::from(E_FAIL))?;
-        let k = max as f32 / p.w.max(p.h) as f32;
-        return if max > 0 && k < 1.0 { scaled(&p, ((p.w as f32 * k) as u32, (p.h as f32 * k) as u32)) } else { Ok(p) };
+        return own_webp(&std::fs::read(path).map_err(|_| Error::from(E_FAIL))?, max);
     }
     r
+}
+/// The same without the help of Windows.
+pub(crate) fn own_webp(b: &[u8], max: u32) -> Result<Pixels> {
+    let p = crate::pictures::from_webp(b).ok_or(Error::from(E_FAIL))?;
+    let k = max as f32 / p.w.max(p.h) as f32;
+    if max > 0 && k < 1.0 {
+        scaled(&p, (((p.w as f32 * k) as u32).max(1), ((p.h as f32 * k) as u32).max(1)))
+    } else {
+        Ok(p)
+    }
 }
 fn load_here(path: &str, max: u32) -> Result<Pixels> {
     unsafe {
@@ -227,6 +235,13 @@ fn turned(p: Pixels, how: u16) -> Pixels {
 }
 /// How big a picture is, without taking it apart.
 pub fn size(path: &str) -> Result<(u32, u32)> {
+    let r = size_here(path);
+    if r.is_err() && path.to_ascii_lowercase().ends_with(".webp") {
+        return std::fs::read(path).ok().and_then(|b| crate::pictures::webp_size(&b)).ok_or(E_FAIL.into());
+    }
+    r
+}
+fn size_here(path: &str) -> Result<(u32, u32)> {
     unsafe {
         let d = wic()?.CreateDecoderFromFilename(&HSTRING::from(path), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?;
         let fr = d.GetFrame(0)?;
@@ -236,6 +251,13 @@ pub fn size(path: &str) -> Result<(u32, u32)> {
     }
 }
 pub fn decode(bytes: &[u8], max: u32) -> Result<Pixels> {
+    let r = decode_here(bytes, max);
+    if r.is_err() && bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        return own_webp(bytes, max);
+    }
+    r
+}
+fn decode_here(bytes: &[u8], max: u32) -> Result<Pixels> {
     unsafe {
         let f = wic()?;
         let s = f.CreateStream()?;
