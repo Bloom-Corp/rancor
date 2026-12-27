@@ -35,6 +35,7 @@ pub mod langs;
 pub mod left;
 pub mod library;
 pub mod lights;
+pub mod link;
 pub mod look;
 pub mod media;
 pub mod menus;
