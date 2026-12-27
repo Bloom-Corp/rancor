@@ -15,7 +15,7 @@ const EMBER = world(1.0, '#1a0410', '#6a0a24', '#e02a26', '#ff7a1c', '#ffd27a'),
 const ORCHID = world(3.7, '#190424', '#5a0d80', '#d41fa4', '#ff6f9c', '#ffe0c4'), REEF = world(5.2, '#02171a', '#054a42', '#06a06c', '#a4ea3a', '#f6ffbe');
 const HONEY = world(6.1, '#1c0d02', '#6e3603', '#ee9a02', '#ffd640', '#fff8d6'), ROSE = world(7.9, '#1f040c', '#8a0f38', '#ff3d5e', '#ff9d8a', '#ffeccf');
 const INK = world(9.4, '#030408', '#0c1018', '#2b3444', '#8496ad', '#f4f8ff'), DAY = world(4.4, '#fdf3e6', '#ffe3c2', '#ffb98f', '#8fd0ff', '#ffffff');
-const ORDER = [['top', EMBER], ['glass', COBALT], ['search', ORCHID], ['windows', REEF], ['panels', HONEY], ['island', COBALT], ['profiles', REEF], ['agents', ORCHID], ['files', ROSE], ['draw', EMBER], ['rest', INK], ['install', DAY]];
+const ORDER = [['top', EMBER], ['glass', COBALT], ['search', ORCHID], ['windows', REEF], ['panels', HONEY], ['island', COBALT], ['profiles', REEF], ['agents', ORCHID], ['files', ROSE], ['craft', HONEY], ['draw', EMBER], ['board', REEF], ['rest', INK], ['install', DAY]];
 
 let W = 0, H = 0, S = 1, now = 0, shown = OLD, next = EMBER, ripping = null, born = false;
 let time = 0, pace = 1, last = 0, awake = 0, running = false, seen = true, dirty = true;
@@ -62,6 +62,7 @@ const PLACES = [
   ['Sticky Notes', 'panels', 'sticky', 'App'], ['Notepad', 'windows', 'notes', 'App'], ['Download Rancor', 'install', 'downloads', 'Get it'], ['Recycle Bin', 'leave', 'bin', 'Remove it again'],
   ['Screenshot and drawing', 'draw', 'paint', 'Win+Shift+S'], ['Notification Centre', 'panels', 'sticky', 'Win+N'], ['All windows', 'windows', 'terminal', 'Win+Tab'],
   ['Clear or frosted glass', 'glass', 'settings', 'Setting'], ['Keyboard shortcuts', 'keys', 'start', 'List'], ['What goes online', 'online', 'settings', 'Privacy'],
+  ['Board', 'board', 'notes', 'Win+Shift+B'], ['Make a film smaller', 'craft', 'files', 'Action'], ['Sign a PDF', 'craft', 'files', 'Action'], ['Record the screen', 'draw', 'paint', 'Win+Shift+R'],
 ];
 const find = $('#find'), found = $('#found');
 let pick = 0;
@@ -290,7 +291,7 @@ function frame(t) {
     drop.x.to = pointer.x; drop.y.to = pointer.y; drop.r.to = inHand || (pointer.in && ORDER[now][0] === 'rest') ? clamp(W * .026, 18, 40) : 0;
     step(drop.x, h, 190, 19); step(drop.y, h, 190, 19); step(drop.r, h, 120, 15);
     const day = shown === DAY || (ripping && next === DAY && ripping.t > .45), txt = born && home[now].text;
-    tint.t.to = set.kind === 'plain' ? 1 : (day ? .3 : now === 4 ? .42 : .12) + set.tint * .8; tint.f.to = LOD[set.kind]; tint.b.to = set.kind === 'liquid' ? set.bend : set.kind === 'frosted' ? set.bend * .5 : 0; tint.light.to = day ? 1 : 0;
+    tint.t.to = set.kind === 'plain' ? 1 : (day ? .3 : (now === 4 || ORDER[now][0] === 'craft') ? .42 : .12) + set.tint * .8; tint.f.to = LOD[set.kind]; tint.b.to = set.kind === 'liquid' ? set.bend : set.kind === 'frosted' ? set.bend * .5 : 0; tint.light.to = day ? 1 : 0;
     tint.dark.to = txt ? .88 : 0;
     if (txt) txt.forEach((v, i) => { shade[i].to = v; });
     for (const k in tint) step(tint[k], h, 90, 19);

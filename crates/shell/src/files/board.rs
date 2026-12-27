@@ -2520,7 +2520,9 @@ impl Paper {
             rows.push(Row::Marks(v));
         }
         if !mine.is_empty() && self.typing.is_none() {
-            rows.push(Row::Line);
+            if !rows.is_empty() {
+                rows.push(Row::Line);
+            }
             let mut v = vec![(Act::Order(true), false), (Act::Order(false), false), (Act::Double, false)];
             if self.b.grouped(&self.chosen) {
                 v.push((Act::Group(false), false));

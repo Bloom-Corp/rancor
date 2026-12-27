@@ -3,6 +3,34 @@
 What is under a version here becomes the text of its release. Everything up to 0.4.0 is the history of
 [Smooth](https://github.com/fursonek/smooth), from which Rancor was made.
 
+## 0.11.0
+
+### New
+
+- **Anything out of any file, without uploading it.** Drop files on the ring, choose *Quick actions* in Files, or say it in the search. Everything is made on your
+  computer, the original stays as it is, and each result can be undone.
+  - **Films:** convert, get below a size you type, trim, crop, join, turn, slower or faster, a GIF, only the sound or none.
+  - **Sounds:** MP3, M4A, WAV and FLAC, trim, join, smaller, faster without a higher voice.
+  - **PDF:** put together, take apart, drag pages into another order, turn them, fill in forms, sign, a password, smaller, and scans whose text you can search.
+    Your signature is drawn once and kept locked for your account.
+  - **Pictures:** cut out what they are about, several on one sheet, read a QR code, WebP.
+- **Safe to share.** Rancor covers faces, card numbers, phone numbers and keys in a picture before you send it. You see what is covered and can add to it or take it
+  away. It cannot find everything, so have a look yourself.
+- **The board** on Win+Shift+B: an endless page for boxes, arrows that stay attached, cards, drawings and pictures. Boards are kept in the open format of Excalidraw, so
+  they open there as well, and files from there open here.
+- **A small bar at the text you mark,** in browsers, editors, Office and most other programs: copy it, search it, translate it, keep it as a note. It never comes in fields
+  for passwords, and *…* keeps it out of a program. It is on; you can switch it off under *Settings → Mouse and keyboard*.
+- **Click without the mouse.** Win+F puts letters on everything that can be clicked in the window in front. Type them to click, with Shift for the other button.
+- **Better recordings.** The film comes closer where you clicked, and every zoom can be moved or taken out afterwards. If you like, it shows the keys you press with Ctrl, Alt or Win, and
+  you in a round picture in the corner.
+- **The last 30 seconds.** A profile can keep them in memory while you play. Win+Shift+G makes a film of what just happened.
+- **Rules for folders** under *Settings → Files and rules*: screenshots older than a week go to the bin, downloads into folders by kind, archives unpack themselves. All are off, each shows
+  first what it would do, and what they did can be undone for a week.
+
+### Better
+
+- **Recordings have their true colours.** Dark grey came out black before.
+
 ## 0.10.0
 
 ### New

@@ -50,10 +50,15 @@ Needs Windows 11 on x64.
   hold them. Win and the right button puts a window where you point.
 - **Agents that may help.** Claude Code, Codex and others read your windows as short text and press and type in the programs you allow. The island shows where they are, asks before
   anything is sent, bought or deleted, and Win+Esc stops them all. For bigger jobs they get a Linux room of their own, with a screen you can watch and take over. Off at first.
+- **Anything out of any file,** on your own computer: films and sounds converted, cut, joined, below a size; PDFs put together, taken apart, signed, filled in, locked, searchable;
+  pictures cut out, on one sheet, or safe to share, with faces and numbers covered. The original always stays.
+- **A board** on Win+Shift+B: an endless page for boxes, arrows, cards and pictures, in the open format of [Excalidraw](https://excalidraw.com).
+- **A small bar at the text you mark,** in nearly every program: copy, search, translate, note. And **clicking without the mouse:** Win+F puts letters on everything that can be clicked.
+- **Rules for folders:** old screenshots go to the bin, downloads into folders by kind. Off at first; each shows what it would do, and a week can be undone.
 - **Drawing on the screen** on Win+Shift+D, over everything.
 - **Notification Centre** on Win+N: one pile per program, and widgets for music, calendar, weather, batteries, world clock, screen time, to-dos and more.
 - **Screenshots** on Win+Shift+S: an area, a window, the screen, the text on it, or a long page that scrolls by itself. **Recordings** on Win+Shift+R, with
-  the sound of the computer.
+  the sound of the computer, that come closer where you clicked, with your keys and your camera in them if you like. A profile can keep the last 30 seconds of a game.
 - **A window in the corner** on Win+Shift+P: a small live picture above everything else.
 - **Quick notes** on Win+Shift+N, with lists, boxes to tick and a search.
 - **The other Windows keys too:** Win+R, E, I, X, W, P and Space open Rancor's own panels, and each can stay with Windows. Shake the mouse and the pointer
@@ -76,7 +81,8 @@ Needs Windows 11 on x64.
 
 Copies from the release page ask GitHub a few times a day whether there is a new version. You see what is new and choose: install, later, or skip. New ones install
 by themselves only if you say so, and you can switch it all off. A copy you built yourself never asks. Everything else is off until you turn it on: weather, lyrics, calendars, GitHub contributions, currency
-rates from the European Central Bank, and pictures of the apps on your iPhone, which come from Apple. The page for the phone is reachable only in your own network, under a secret address, and is not encrypted. There is no
+rates from the European Central Bank, and pictures of the apps on your iPhone, which come from Apple. The first time you cut something out of a picture, Rancor asks
+whether it may fetch two free models for it (30 MB, from Hugging Face and GitHub); the picture itself stays here. The bar at marked text opens your browser when you press search or translate, and only then sends the text there. The page for the phone is reachable only in your own network, under a secret address, and is not encrypted. There is no
 account and nothing is measured or reported. Settings and lists stay in `%LOCALAPPDATA%\Rancor`.
 
 ## Agents
@@ -99,6 +105,8 @@ Its first start fetches about 2 GB, and you sign in to your agents there once.
   taskbar back, and if Rancor ends by itself, that happens on its own.
 - Browsers, editors and many others draw their own menus, which nobody else can read. For those Rancor knows the usual menus and presses the keys.
 - A few things stay with Windows: Win+L, the sign-in with its PIN, and the prompts of the administrator.
+- The bar at marked text and the letters on buttons ask a program what is in it, as screen readers do. A few programs and most games do not answer. In a browser the first time takes a moment longer.
+- *Safe to share* finds most faces and numbers, not all of them.
 - The sound of a call on the iPhone cannot come to the computer, and AirDrop only speaks to Apple devices.
 - Only one program should replace the taskbar at a time.
 
@@ -113,6 +121,7 @@ rancor.exe --restore    bring the taskbar back if all else fails
 rancor.exe --files      a window of Files; a folder can follow
 rancor.exe --preview    a file in Preview
 rancor.exe --draw       draw on a picture
+rancor.exe --board      the board; a file can follow
 rancor.exe --mcp        what an agent talks to
 ```
 

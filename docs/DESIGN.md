@@ -257,11 +257,48 @@ same ones the home panel of the Pill style has. While widgets are put in order, 
 turns back and forth along one line, without a button held. The large pointer is a small window of ours that grows with a spring, while the real one is
 made empty. The program that watches over Rancor gives the real one back, should Rancor end in between.
 
+The same listener hears when text may have been marked, as Windows tells only one window of a program about the mouse: `letters::Marking` knows the pull and the double click.
+
+## Marked text and letters
+
+`platform/reader.rs` asks UI Automation, the way screen readers do, on a thread that sleeps until somebody asks. For marked text it goes from the thing with the keyboard upwards to the
+first one that has text, and wants its selection. Nothing goes through the clipboard. A field for a password ends it at once, and so does a program on the list. What was marked must lie close to where the
+mouse was, as it may have been marked long ago. A browser begins to describe its pages only when asked for the first time, so it is asked again for about a second. `textbar.rs` shows the bar; it goes
+with the next key, click or turn of the wheel, and fades with the distance of the pointer.
+
+For the letters it looks for everything that can be clicked with one question, as each answer costs a way into the other program: 130 ms in Edge for a page with 120 links in sight, 215 ms for 460. `core/letters.rs` makes
+words of which none begins like another, throws out what lies on something else, and places the labels. Buttons and links are pressed without the pointer, everything else is clicked, and the pointer goes back.
+
 ## Notes
 
 `core/notes.rs` is plain text with three marks at the start of a line: ☐, ☑ and •. The caret never stops in front of one. The page is laid out by
 DirectWrite as a whole (`Shared::lay`), and the same layout answers where a click falls and where the caret stands, so they cannot disagree.
 Undo keeps whole texts, one for each run of letters. Notes are written to `notes.json` a moment after the last key.
+
+## Something new out of a file
+
+`craft.rs` is the one list of what can be made of a file; ring, menus, search and preview all show it. Films, sounds and cutting out run in a process of their own, because a strange file may bring a decoder
+down, and because they can be stopped that way. The result is written next to its place and only then gets its name.
+
+`platform/remake.rs` reads and writes films with Media Foundation; the pictures stay on the graphics card. How good a film may be so that it fits below a size is worked out in `core/media.rs`, and if it still came
+out too large it is made once more. `platform/paper.rs` changes PDFs with `lopdf` and leaves what is on a page alone. `paper::Signature` is locked with the key of the Windows account. Scans are read by the text recognition of
+Windows, and the words lie invisibly on the page. `platform/cutout.rs` runs two small models with the machine learning of Windows; they are fetched once, after a question, and compared with their SHA-256.
+
+## The board
+
+`core/board.rs` reads and writes the format of Excalidraw. What a file says that Rancor does not know is kept, and what was not changed is written back as it was. `files/canvas.rs` paints square pieces of
+the page and lets the compositor move and scale them, so moving about costs nothing even with thousands of things. Boards lie in *Documents → Boards* and save themselves.
+
+## Films of the screen
+
+The film itself never changes: clicks and the way of the pointer are noted beside it, and the zooms are made from that in the preview, where they can be moved. Keys and camera are windows on the screen (`filming.rs`), so they
+are simply in the picture. Only keys with Ctrl, Alt or Win and the ones that write nothing are shown, never what is typed. The last 30 seconds are already encoded and lie in memory (`core/film.rs`, `Tape`); a whole picture every
+second is where a film can begin.
+
+## Rules for folders
+
+`core/rules.rs` plans, `rules.rs` does it. A plan needs only the list of a folder, so what the settings show and what happens is the same thing. A watcher per folder sleeps until something changes, a timer waits for
+the next file to be old enough. A file somebody has put back is left alone from then on.
 
 ## Drawing on a picture
 
@@ -448,6 +485,8 @@ In `%LOCALAPPDATA%\Rancor` (or the folder in `RANCOR_HOME`):
 | `timer.json` | there only during an update: the timer that was running |
 | `update.json` | which version ran last, which one you have been told about, and those you skipped |
 | `claude.json` | the last plan limits Claude Code reported |
+| `rules.json` | what the folder rules did in the last week, so that it can be undone |
+| `models` | what cutting out needs, if you agreed to fetch it |
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |
 
 Every file is written next to the old one and then swapped in, so a power cut leaves either the old or the new version.

@@ -168,7 +168,7 @@ impl Asking {
             Asking::Rename => (tr("Rename"), tr("Enter to rename, Esc to leave it"), ""),
             Asking::For(Ask::Size) => (tr("How large may it be?"), tr("Enter to make it"), tr("25 MB, 500 KB…")),
             Asking::For(Ask::Pages) => (tr("Which pages?"), tr("Enter to take them out"), tr("1-3, 5, 8-")),
-            Asking::For(Ask::Lock) => (tr("The new password"), tr("Enter to lock it. Left empty, the lock comes off"), tr("Nobody can open it without")),
+            Asking::For(Ask::Lock) => (tr("The new password"), tr("Leave it empty to unlock"), tr("Nobody can open it without")),
             Asking::Key(_) => (tr("It is locked"), tr("Enter to go on"), tr("Its password")),
             Asking::Model => (tr("Cutting out needs a free model"), "", ""),
         }

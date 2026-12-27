@@ -18,6 +18,11 @@ for (const p of all) {
     out += `${p.name} ${p.version}  ${p.license}\n    ${p.repository || p.homepage || ''}\n`;
     const dir = path.dirname(p.manifest_path);
     const files = fs.readdirSync(dir).filter(f => /^(licen[sc]e|copying|unlicense|notice)/i.test(f) && fs.statSync(path.join(dir, f)).isFile());
+    // The code of others inside a package has a licence of its own.
+    const vendor = path.join(dir, 'vendor');
+    if (fs.existsSync(vendor)) files.push(...fs.readdirSync(vendor).filter(f => /^(licen[sc]e|copying|patents)/i.test(f)).map(f => path.join('vendor', f)));
+    // The same people, the same licence, but the file was left out.
+    if (p.name === 'alloc-stdlib') files.push('../alloc-no-stdlib-2.0.4/LICENSE');
     if (!files.length) console.warn(`no licence text in ${p.name}`);
     for (const f of files) {
         const t = fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r/g, '').trim();
@@ -28,6 +33,7 @@ out += 'Emoji names (Unicode CLDR)  Unicode-3.0\n    https://github.com/unicode-
 texts.set(fs.readFileSync(path.join(__dirname, 'unicode-licence.txt'), 'utf8').replace(/\r/g, '').trim(), ['Emoji names (Unicode CLDR)']);
 out += 'Parts of the room for agents (T3OS)  MIT\n    https://github.com/pingdotgg/t3os\n';
 texts.set(fs.readFileSync(path.join(__dirname, 't3os-licence.txt'), 'utf8').replace(/\r/g, '').trim(), ['Parts of the room for agents (T3OS)']);
+out += 'MODNet and U²-Net small, for cutting out  Apache-2.0\n    https://github.com/ZHKKKe/MODNet, https://github.com/xuebinqin/U-2-Net\n    Not inside Rancor; fetched once if the user agrees.\n';
 for (const [t, who] of texts) out += `\n${'='.repeat(80)}\n${who.join(', ')}\n${'='.repeat(80)}\n\n${t}\n`;
 fs.writeFileSync(path.join(root, 'docs', 'THIRD-PARTY.txt'), out);
 console.log(`${all.length} packages, ${texts.size} texts`);

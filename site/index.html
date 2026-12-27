@@ -20,7 +20,7 @@
 <body>
 <a class="skip" href="#install">Skip to the download</a>
 <main class="film">
-<i class="mark" data-id="top"></i><i class="mark" data-id="glass" style="--i:1"></i><i class="mark" data-id="search" style="--i:2"></i><i class="mark" data-id="windows" style="--i:3"></i><i class="mark" data-id="panels" style="--i:4"></i><i class="mark" data-id="island" style="--i:5"></i><i class="mark" data-id="profiles" style="--i:6"></i><i class="mark" data-id="agents" style="--i:7"></i><i class="mark" data-id="files" style="--i:8"></i><i class="mark" data-id="draw" style="--i:9"></i><i class="mark" data-id="rest" style="--i:10"></i><i class="mark" data-id="install" style="--i:11"></i>
+<i class="mark" data-id="top"></i><i class="mark" data-id="glass" style="--i:1"></i><i class="mark" data-id="search" style="--i:2"></i><i class="mark" data-id="windows" style="--i:3"></i><i class="mark" data-id="panels" style="--i:4"></i><i class="mark" data-id="island" style="--i:5"></i><i class="mark" data-id="profiles" style="--i:6"></i><i class="mark" data-id="agents" style="--i:7"></i><i class="mark" data-id="files" style="--i:8"></i><i class="mark" data-id="craft" style="--i:9"></i><i class="mark" data-id="draw" style="--i:10"></i><i class="mark" data-id="board" style="--i:11"></i><i class="mark" data-id="rest" style="--i:12"></i><i class="mark" data-id="install" style="--i:13"></i>
 <div class="desk" data-bar="mac">
 <canvas id="gl" aria-hidden="true"></canvas>
 
@@ -39,7 +39,7 @@
     <div>
       <p>Rancor swaps the bottom of Windows&nbsp;11 for a menu bar, a dock and one search that finds everything. All of it in liquid glass.</p>
       <div class="acts"><a class="button" href="https://github.com/Bloom-Corp/rancor/releases/latest/download/rancor-setup.exe">Download for Windows 11</a><a class="plain watch" href="film.mp4" data-film><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>Watch the trailer</a></div>
-      <p class="small">Free and open source. 10 MB.</p>
+      <p class="small">Free and open source. 11 MB.</p>
     </div>
   </div>
 </section>
@@ -135,13 +135,41 @@
   </div>
 </section>
 
+<section class="ch side craft" id="craft">
+  <div class="words">
+    <h2><span>Convert it.</span> <span>Upload nothing.</span></h2>
+    <p>Shrink a film, sign a PDF, cut someone out of a photo. A converter on the web wants your file first. Rancor does it on your computer, leaves the original alone, and Undo takes it back.</p>
+    <p class="small">Cutting out and covering faces need two models. They are fetched once, 30 MB together.</p>
+  </div>
+  <form class="pane sheet" data-glass="30" onsubmit="return false"><div>
+    <fieldset><legend>Kind of file</legend>
+      <label><input type="radio" name="file" value="film" checked><span>Film</span></label><label><input type="radio" name="file" value="pdf"><span>PDF</span></label><label><input type="radio" name="file" value="picture"><span>Picture</span></label><label><input type="radio" name="file" value="sound"><span>Sound</span></label>
+    </fieldset>
+    <div class="tricks">
+      <ul data-of="film"><li>Below 10 MB</li><li>Trim and crop</li><li>Make a GIF</li><li>Only the sound</li><li>Twice as fast</li><li>Three into one</li></ul>
+      <ul data-of="pdf"><li>Sign it</li><li>Fill in the form</li><li>Drag pages about</li><li>Put a password on it</li><li>Search in a scan</li><li>Ten into one</li></ul>
+      <ul data-of="picture"><li>Cut out the dog</li><li>Cover the faces</li><li>Read its QR code</li><li>All on one sheet</li><li>HEIC to JPG</li><li>Below 2 MB</li></ul>
+      <ul data-of="sound"><li>MP3, WAV or FLAC</li><li>Trim the silence</li><li>One long mix</li><li>Faster, same voice</li><li>Small enough to send</li></ul>
+    </div>
+  </div></form>
+</section>
+
 <section class="ch side draws" id="draw">
   <div class="words">
     <h2><span>Grab it.</span> <span>Scribble on it.</span></h2>
-    <p>Win+Shift+S freezes the screen, open menus too. A page too long for the screen? It scrolls by itself and becomes one picture. Then add arrows, words and blurs, or copy the text out of it.</p>
+    <p>Win+Shift+S freezes the screen, open menus too. A page too long for the screen? It scrolls by itself and becomes one picture. Then add arrows, words and blurs, or copy the text out of it. Film it instead, and the picture comes closer wherever you click.</p>
     <p class="shy">Go on, draw on this one. <button type="button" id="undo" hidden>Undo</button></p>
   </div>
   <div class="paper"><img src="img/draw.webp" width="1372" height="877" alt="A sunset with an arrow and a word drawn on it" draggable="false"><canvas id="pen" aria-hidden="true"></canvas></div>
+</section>
+
+<section class="ch side boards" id="board">
+  <div class="words">
+    <h2><span>Think past</span> <span>the edge.</span></h2>
+    <p>Win+Shift+B opens a page that never ends. Boxes, cards, sketches and photos, with arrows that hold on when you move things about.</p>
+    <p>Boards open in Excalidraw as well, and the other way round.</p>
+  </div>
+  <div class="paper"><img src="img/board.webp" width="1457" height="876" alt="A board with the plan of a journey: boxes with arrows between them, coloured cards, and a red circle around Trieste" draggable="false"></div>
 </section>
 
 <section class="ch rest" id="rest">
@@ -189,7 +217,7 @@
 <div class="after">
   <section id="online"><h2>What goes online</h2><div>
     <p>Rancor asks GitHub a few times a day whether there is a new version. You see what is new and choose. Nothing installs by itself unless you say so, and there is a switch for all of it.</p>
-    <p>Weather, lyrics, calendars, currency rates and GitHub contributions stay off until you turn them on, and so do the two ways to your phone: Bluetooth, and a page that only your own network can reach. Agents are off as well; the ones you allow are your own, and Rancor sends them what they ask to see. There is no account, and nothing you do is measured or reported. This page does not track you either.</p></div></section>
+    <p>Weather, lyrics, calendars, currency rates and GitHub contributions stay off until you turn them on, and so do the two ways to your phone: Bluetooth, and a page that only your own network can reach. Agents are off as well; the ones you allow are your own, and Rancor sends them what they ask to see. Cutting out and covering faces fetch their models the first time, and Translate opens a page in your browser when you press it. Your files stay on your computer. There is no account, and nothing you do is measured or reported. This page does not track you either.</p></div></section>
   <section id="leave"><h2>Getting rid of it</h2><div>
     <p>Quit Rancor from its menu and the Windows taskbar returns. To remove it, use Installed apps in Windows. It asks whether to delete your settings and notes too.</p>
     <p>It leans on parts of Windows that Microsoft does not document, so a large Windows update can break something. If Rancor ever stops by itself, the taskbar comes back by itself.</p></div></section>
@@ -199,6 +227,10 @@
     <div><dt><kbd>Win</kbd><kbd>N</kbd></dt><dd>Notification Centre</dd></div>
     <div><dt><kbd>Win</kbd><kbd>Q</kbd></dt><dd>Tools around the pointer</dd></div>
     <div><dt><kbd>Win</kbd><kbd>F1</kbd></dt><dd>The first profile; F2 to F4 for the others</dd></div>
+    <div><dt><kbd>Win</kbd><kbd>F</kbd></dt><dd>Click with the keyboard</dd></div>
+    <div><dt><kbd>Win</kbd><kbd>Shift</kbd><kbd>B</kbd></dt><dd>Your board</dd></div>
+    <div><dt><kbd>Win</kbd><kbd>Shift</kbd><kbd>G</kbd></dt><dd>Keep the last 30 seconds, in a profile that has it on</dd></div>
+    <div><dt>Mark some text</dt><dd>Copy, search, translate or keep it</dd></div>
     <div><dt><kbd>Win</kbd><kbd>Shift</kbd><kbd>D</kbd></dt><dd>Draw on the screen</dd></div>
     <div><dt><kbd>Win</kbd><kbd>Esc</kbd></dt><dd>Stop all agents</dd></div>
     <div><dt><kbd>Alt</kbd> while dragging</dt><dd>What can be done with these files</dd></div>

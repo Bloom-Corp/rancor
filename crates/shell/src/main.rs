@@ -64,6 +64,7 @@ const HELP: &str = "rancor [option]
   --files [folder]   the files of this computer
   --preview file     look at a file without opening it
   --draw file        draw on a picture
+  --board [file]     a page without edges to draw and plan on
   --install     copy to your programs, with a shortcut
   --uninstall   remove that copy
   --version";
