@@ -65,6 +65,8 @@ const HELP: &str = "rancor [option]
   --preview file     look at a file without opening it
   --draw file        draw on a picture
   --board [file]     a page without edges to draw and plan on
+  --app name [file]  one of the apps: store, photos, calendar, clock, calculator,
+                     text, terminal, player, voice, camera
   --install     copy to your programs, with a shortcut
   --uninstall   remove that copy
   --version";
@@ -111,6 +113,7 @@ fn main() {
         "--preview" => end(files::start(files::What::Preview, arg(1))),
         "--draw" => end(files::start(files::What::Draw, arg(1))),
         "--board" => end(files::start(files::What::Board, arg(1))),
+        "--app" => end(files::start(files::What::App, &format!("{}\n{}", arg(1), arg(2)))),
         "--ask" => end(files::start(files::What::Ask, "")),
         "--desktop" => end(files::start(files::What::Desktop, "")),
         "--guard" => guard::detach(arg(1).parse().unwrap_or(0)),

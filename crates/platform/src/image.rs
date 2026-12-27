@@ -250,6 +250,19 @@ fn size_here(path: &str) -> Result<(u32, u32)> {
         Ok(if orientation(&fr) >= 5 { (h, w) } else { (w, h) })
     }
 }
+/// Of an icon with several sizes the largest one, as an icon of its own. Everything else stays as it is.
+pub fn largest(b: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    let n = if b.starts_with(&[0, 0, 1, 0]) { b.get(4).copied().unwrap_or(0) as usize } else { 0 };
+    let part = |i: usize| b.get(6 + i * 16..22 + i * 16);
+    let num = |p: &[u8], at: usize| u32::from_le_bytes([p[at], p[at + 1], p[at + 2], p[at + 3]]) as usize;
+    let best = (0..n).filter_map(part).max_by_key(|p| (if p[0] == 0 { 256 } else { p[0] as u32 }, p[6]));
+    let Some(d) = best.and_then(|p| b.get(num(p, 12)..num(p, 12).saturating_add(num(p, 8)))) else { return b.into() };
+    let mut out = vec![0, 0, 1, 0, 1, 0];
+    out.extend_from_slice(&best.unwrap()[..12]);
+    out.extend_from_slice(&22u32.to_le_bytes());
+    out.extend_from_slice(d);
+    out.into()
+}
 pub fn decode(bytes: &[u8], max: u32) -> Result<Pixels> {
     let r = decode_here(bytes, max);
     if r.is_err() && bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
@@ -413,6 +426,25 @@ pub fn from_hicon(icon: HICON) -> Option<Pixels> {
         }
         premultiply(&mut p);
         Some(p)
+    }
+}
+/// An icon for a window. It belongs to whoever asked.
+pub fn to_hicon(p: &Pixels) -> Option<HICON> {
+    unsafe {
+        // Windows wants the colours as they are without the alpha.
+        let mut v = p.bgra.clone();
+        for q in v.as_chunks_mut::<4>().0 {
+            let a = q[3] as u32;
+            if a > 0 {
+                q[..3].iter_mut().for_each(|c| *c = (*c as u32 * 255 / a).min(255) as u8);
+            }
+        }
+        let color = CreateBitmap(p.w as i32, p.h as i32, 1, 32, Some(v.as_ptr() as _));
+        let mask = CreateBitmap(p.w as i32, p.h as i32, 1, 1, Some(vec![0u8; (p.w.div_ceil(16) * 2 * p.h) as usize].as_ptr() as _));
+        let i = CreateIconIndirect(&ICONINFO { fIcon: true.into(), hbmMask: mask, hbmColor: color, ..Default::default() }).ok();
+        let _ = DeleteObject(color.into());
+        let _ = DeleteObject(mask.into());
+        i
     }
 }
 /// Trim transparent margins, so icons from different sources end up the same size.

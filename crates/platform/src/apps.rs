@@ -142,6 +142,14 @@ fn entries() -> Vec<Entry> {
     }
     out
 }
+/// The names in that list, and the files their pictures are in.
+pub fn pictures() -> Vec<(String, String)> {
+    let whole = |e: &Entry| {
+        let p = removal::icon(&e.icon);
+        Path::new(&p).is_file().then_some(p)
+    };
+    entries().into_iter().filter_map(|e| Some((e.name.clone(), whole(&e)?))).collect()
+}
 /// Everything in that list and everything in the Start menu, as names, makers and files.
 pub fn programs() -> Vec<rancor_core::leftover::Program> {
     use rancor_core::leftover::Program;

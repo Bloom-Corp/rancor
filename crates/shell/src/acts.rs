@@ -777,7 +777,7 @@ impl App {
                 self.close(false);
                 let dir = Some(dir).filter(|d| !d.is_empty()).or_else(|| self.code_folders().into_iter().next()).or_else(|| std::env::var("USERPROFILE").ok());
                 if let Some(d) = dir.filter(|_| !self.run.hands_off) {
-                    util::terminal(&d);
+                    crate::files::terminal(&d);
                 }
             }
             Act::Tidy => {

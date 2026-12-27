@@ -1304,7 +1304,7 @@ impl Browser {
             Do::Eject(l) => self.eject(e, l),
             Do::Terminal => {
                 if let Some(d) = self.dir().map(String::from) {
-                    util::terminal(&d);
+                    super::terminal(&d);
                 }
             }
         }

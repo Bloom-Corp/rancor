@@ -641,7 +641,7 @@ impl Desk {
                 self.arrange();
             }
             Do::Say(c) => _ = call(c),
-            Do::Terminal => util::terminal(&home),
+            Do::Terminal => super::terminal(&home),
             Do::All => self.pick((0..self.things.len()).collect(), Some(0)),
             Do::Wall => {
                 if let [i] = &self.chosen()[..] {

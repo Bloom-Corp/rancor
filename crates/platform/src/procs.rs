@@ -122,6 +122,34 @@ impl Program {
     }
 }
 
+/// A process and everything it has started, with the names of their files in small letters.
+pub fn below(pid: u32) -> Vec<(u32, String)> {
+    use windows::Win32::System::Diagnostics::ToolHelp::*;
+    let mut all: Vec<(u32, u32, String)> = vec![];
+    unsafe {
+        let Ok(s) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return vec![] };
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut more = Process32FirstW(s, &mut e).is_ok();
+        while more {
+            all.push((e.th32ProcessID, e.th32ParentProcessID, String::from_utf16_lossy(&e.szExeFile).trim_end_matches('\0').to_lowercase()));
+            more = Process32NextW(s, &mut e).is_ok();
+        }
+        let _ = windows::Win32::Foundation::CloseHandle(s);
+    }
+    let mut v: Vec<(u32, String)> = all.iter().filter(|p| p.0 == pid).map(|p| (p.0, p.2.clone())).collect();
+    let mut i = 0;
+    while i < v.len() {
+        let of = v[i].0;
+        for p in all.iter().filter(|p| p.1 == of) {
+            if !v.iter().any(|q| q.0 == p.0) {
+                v.push((p.0, p.2.clone()));
+            }
+        }
+        i += 1;
+    }
+    v
+}
+
 impl Watcher {
     /// Everything that runs, processes of one program added together. The second look is the first that knows
     /// how busy they are.

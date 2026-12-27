@@ -189,6 +189,7 @@ pub fn uninstall() -> Done {
     }
     if exe() == to {
         crate::update::clean();
+        let _ = std::fs::remove_file(home().join("Microsoft.Management.Deployment.winmd"));
     }
     util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);
     // It is a Linux of its own, with whatever agents have made in it. Its disk is not a file like others.

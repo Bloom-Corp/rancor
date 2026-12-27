@@ -3,6 +3,7 @@
 //! Slow or blocking calls run on worker threads and report back through a `Post` closure.
 //! Nothing here knows about the interface.
 pub mod agents;
+pub mod alarm;
 pub mod apps;
 pub mod arrange;
 pub mod audio;
@@ -45,6 +46,7 @@ pub mod ports;
 pub mod power;
 pub mod privacy;
 pub mod procs;
+pub mod pty;
 pub mod reader;
 pub mod remake;
 pub mod roll;
@@ -57,6 +59,9 @@ pub mod sign;
 pub mod snap;
 pub mod sqlite;
 pub mod stats;
+pub mod store;
+#[rustfmt::skip]
+mod store_api;
 pub mod system;
 pub mod taskbar;
 pub mod tidy;

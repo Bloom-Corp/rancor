@@ -4,7 +4,7 @@ use crate::date::Date;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub enum Kind {
     Length,
     Mass,
     Heat,
@@ -95,6 +95,24 @@ const UNITS: &[Unit] = &[
 fn unit(w: &str) -> Option<&'static Unit> {
     let w = w.trim().to_lowercase();
     UNITS.iter().find(|u| u.0.contains(&w.as_str())).or_else(|| UNITS.iter().find(|u| u.1.to_lowercase() == w))
+}
+impl Kind {
+    pub const ALL: [Kind; 12] = [Length, Mass, Heat, Volume, Area, Speed, Time, Data, Power, Energy, Pressure, Angle];
+    /// The signs of everything of this kind.
+    pub fn units(self) -> Vec<&'static str> {
+        UNITS.iter().filter(|u| u.2 == self).map(|u| u.1).collect()
+    }
+    /// The two to begin with.
+    pub fn first(self) -> (&'static str, &'static str) {
+        let u = UNITS.iter().find(|u| u.2 == self && u.3 >= if matches!(self, Length | Speed | Time) { 0.2 } else { 1.0 }).unwrap();
+        (u.1, u.5)
+    }
+}
+/// From one sign to another.
+pub fn between(v: f64, a: &str, b: &str) -> Option<f64> {
+    let of = |s: &str| UNITS.iter().find(|u| u.1 == s);
+    let (a, b) = (of(a)?, of(b)?);
+    (a.2 == b.2).then(|| turn(v, a, b))
 }
 fn turn(v: f64, a: &Unit, b: &Unit) -> f64 {
     (v * a.3 + a.4 - b.4) / b.3

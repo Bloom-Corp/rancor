@@ -366,6 +366,34 @@ impl<A: Clone> Menu<A> {
         let rows = entries.iter().zip(rows).map(place).collect();
         Ok(Menu { glass, _layer: layer, lead, r, rows, entries, at: None, fresh: true, kid: None, last: at })
     }
+    /// What the line with this name does, also in the menus below this one.
+    pub fn named(&self, name: &str) -> Option<A> {
+        fn look<A: Clone>(v: &[Entry<A>], name: &str) -> Option<A> {
+            v.iter().find_map(|e| match e {
+                Entry::Do { label, act, .. } if label.contains(name) => Some(act.clone()),
+                Entry::Sub { kids, .. } => look(kids, name),
+                _ => None,
+            })
+        }
+        look(&self.entries, name)
+    }
+    /// Its lines in a picture of the window.
+    pub fn portrait(&self, p: &Painter, c: &Palette) {
+        p.fill(self.r, 13.0, if c.dark { rancor_core::color::rgb(0x35353a) } else { Color::WHITE });
+        p.stroke(self.r, 13.0, 1.0, c.line);
+        for (e, r) in self.entries.iter().zip(&self.rows) {
+            let (s, on) = match e {
+                Entry::Do { label, ticked, .. } => (label.as_str(), *ticked),
+                Entry::App { label, .. } | Entry::Sub { label, .. } => (label.as_str(), false),
+                Entry::Head(t) => (t.as_str(), false),
+                _ => ("", false),
+            };
+            p.text(s, rect(r.x + 26.0, r.y, r.w - 30.0, r.h), style(13.0, 400, c.text, Align::Left));
+            if on {
+                p.icon(g::CHECK, rect(r.x + 4.0, r.y, 18.0, r.h), 12.0, c.text);
+            }
+        }
+    }
     fn can(&self, i: usize) -> bool {
         matches!(self.entries.get(i), Some(Entry::Do { .. } | Entry::Dot { .. } | Entry::Sub { .. } | Entry::App { on: true, .. }))
     }

@@ -53,6 +53,17 @@ pub fn run(args: &[String]) -> Result<()> {
             }
             return Ok(());
         }
+        if name == "app-icons" {
+            for w in crate::files::Which::ALL {
+                let dir = std::path::PathBuf::from(args.get(1).map_or(".", |s| s.as_str())).join(w.id());
+                std::fs::create_dir_all(&dir)?;
+                for px in [16u32, 20, 24, 32, 40, 48, 64, 128, 256] {
+                    let bgra = gfx.offscreen(px, px, 1.0, |p| w.draw(p, rect(0.0, 0.0, px as f32, px as f32)))?;
+                    os::image::save_png(&dir.join(format!("{px}.png")), &Pixels { w: px, h: px, bgra })?;
+                }
+            }
+            return Ok(());
+        }
         if name == "lock" {
             let wall = val("wall").and_then(|f| os::image::load(f, 4096).ok()).map_or_else(|| os::image::decode(include_bytes!("../art/world.jpg"), 0), Ok)?;
             let (h, w) = (wall.w * 10 / 16, wall.w);

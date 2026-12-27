@@ -6,7 +6,7 @@ use rancor_platform::util::{hwnd, id};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::Relaxed};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
@@ -77,16 +77,26 @@ pub struct Hold {
 
 thread_local! {
     static HOLDS: RefCell<HashMap<isize, Hold>> = RefCell::new(HashMap::new());
+    static LEAST: RefCell<HashMap<isize, (f32, f32)>> = RefCell::new(HashMap::new());
     static WATCHED: Cell<(isize, bool)> = const { Cell::new((0, false)) };
     static CURSOR: Cell<bool> = const { Cell::new(false) };
     static WIDE: Cell<bool> = const { Cell::new(false) };
     static CROSS: Cell<bool> = const { Cell::new(false) };
+    static WITH_ALT: RefCell<Vec<isize>> = const { RefCell::new(vec![]) };
     static SHAPE: Cell<Cursor> = const { Cell::new(Cursor::Arrow) };
     static HIGH: Cell<u16> = const { Cell::new(0) };
     static COUNT: Cell<u32> = const { Cell::new(0) };
 }
 pub fn hold(h: isize, v: Hold) {
     HOLDS.with_borrow_mut(|m| m.insert(h, v));
+}
+/// It wants to hear of every key together with Alt.
+pub fn with_alt(h: isize) {
+    WITH_ALT.with_borrow_mut(|v| v.push(h));
+}
+/// It is not made smaller than this.
+pub fn least(h: isize, size: (f32, f32)) {
+    LEAST.with_borrow_mut(|m| m.insert(h, size));
 }
 /// What the pointer looks like over a board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -309,6 +319,13 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             WM_KEYDOWN => send(Ev::Key(w.0 as u16)),
             // Alt with an arrow is ours; Alt+F4 and Alt+Space belong to Windows.
             WM_SYSKEYDOWN if [VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_RETURN, VK_F10].contains(&VIRTUAL_KEY(w.0 as u16)) => send(Ev::Key(w.0 as u16)),
+            // But those who asked for it hear of all others.
+            WM_SYSKEYDOWN if ![VK_F4, VK_SPACE, VK_TAB, VK_ESCAPE].contains(&VIRTUAL_KEY(w.0 as u16)) && WITH_ALT.with_borrow(|v| v.contains(&me)) => send(Ev::Key(w.0 as u16)),
+            WM_SYSCHAR if w.0 != 32 && WITH_ALT.with_borrow(|v| v.contains(&me)) => {
+                if let Some(c) = char::from_u32(w.0 as u32) {
+                    send(Ev::Char(c));
+                }
+            }
             WM_CHAR => {
                 let u = w.0 as u16;
                 if (0xD800..0xDC00).contains(&u) {
@@ -338,7 +355,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             WM_GETMINMAXINFO => {
                 let i = &mut *(l.0 as *mut MINMAXINFO);
                 let k = GetDpiForWindow(h) as f32 / 96.0;
-                i.ptMinTrackSize = POINT { x: (520.0 * k) as i32, y: (420.0 * k) as i32 };
+                let (w, t) = LEAST.with_borrow(|v| v.get(&me).copied()).unwrap_or((520.0, 420.0));
+                i.ptMinTrackSize = POINT { x: (w * k) as i32, y: (t * k) as i32 };
             }
             WM_COPYDATA => {
                 let d = &*(l.0 as *const COPYDATASTRUCT);
@@ -352,6 +370,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                         ASK => super::What::Ask,
                         DESKTOP => super::What::Desktop,
                         BOARD => super::What::Board,
+                        APP => super::What::App,
                         _ => super::What::Files,
                     };
                     send(Ev::Ask(what, String::from_utf16_lossy(t)));
@@ -372,6 +391,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
             WM_DESTROY => {
                 HOLDS.with_borrow_mut(|m| m.remove(&me));
+                WITH_ALT.with_borrow_mut(|v| v.retain(|h| *h != me));
                 if DESK.load(Relaxed) == me {
                     DESK.store(0, Relaxed);
                 }
@@ -403,12 +423,25 @@ const DRAW: usize = 4;
 const ASK: usize = 5;
 const DESKTOP: usize = 6;
 const BOARD: usize = 7;
+const APP: usize = 8;
 fn home() -> HSTRING {
-    rancor_platform::util::data_dir().as_os_str().into()
+    place(APART.load(Relaxed))
 }
-fn tell(what: usize, text: &str) -> bool {
+/// Some programs run in a process of their own, so that work in them outlives an update of the rest.
+static APART: AtomicBool = AtomicBool::new(false);
+pub fn set_apart() {
+    APART.store(true, Relaxed);
+}
+fn place(apart: bool) -> HSTRING {
+    let mut s = rancor_platform::util::data_dir().into_os_string();
+    if apart {
+        s.push("|apart");
+    }
+    s.as_os_str().into()
+}
+fn tell(apart: bool, what: usize, text: &str) -> bool {
     unsafe {
-        let Ok(h) = FindWindowExW(Some(HWND_MESSAGE), None, HOST, &home()) else { return false };
+        let Ok(h) = FindWindowExW(Some(HWND_MESSAGE), None, HOST, &place(apart)) else { return false };
         let _ = AllowSetForegroundWindow(ASFW_ANY);
         let t: Vec<u16> = text.encode_utf16().collect();
         let d = COPYDATASTRUCT { dwData: what, cbData: t.len() as u32 * 2, lpData: t.as_ptr() as _ };
@@ -426,8 +459,9 @@ pub fn ask(what: super::What, path: &str) -> bool {
         super::What::Ask => ASK,
         super::What::Desktop => DESKTOP,
         super::What::Board => BOARD,
+        super::What::App => APP,
     };
-    tell(what, path)
+    tell(what == APP && super::apart(path), what, path)
 }
 /// Is there a copy that runs?
 pub fn running() -> bool {
@@ -435,7 +469,12 @@ pub fn running() -> bool {
 }
 /// The running copy is to end.
 pub fn leave() {
-    tell(LEAVE, "");
+    tell(false, LEAVE, "");
+}
+/// Those that run apart too.
+pub fn leave_all() {
+    leave();
+    tell(true, LEAVE, "");
 }
 
 /// A window that is never shown and only hears from the threads.
@@ -562,6 +601,32 @@ impl Stage {
             rancor_core::rect((a.left - f.left) as f32 / k, (a.top - f.top) as f32 / k, (a.right - a.left) as f32 / k, (a.bottom - a.top) as f32 / k)
         }
     }
+    /// Without any frame, above all others, across the top of the screen with the pointer: `part` of its height.
+    pub fn hang(&mut self, part: f32) {
+        unsafe {
+            let h = hwnd(self.h);
+            let (x, y) = rancor_platform::util::cursor();
+            let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+            let _ = GetMonitorInfoW(MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTOPRIMARY), &mut i);
+            let a = i.rcWork;
+            SetWindowLongPtrW(h, GWL_STYLE, (WS_POPUP | WS_CLIPCHILDREN).0 as isize);
+            self.aside();
+            let sharp = DWMWCP_DONOTROUND;
+            let _ = DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, &sharp as *const _ as _, 4);
+            let _ = SetWindowPos(h, Some(HWND_TOPMOST), a.left, a.top, a.right - a.left, ((a.bottom - a.top) as f32 * part) as i32, SWP_FRAMECHANGED | SWP_NOACTIVATE);
+            self.measure();
+        }
+    }
+    pub fn seen(&self) -> bool {
+        unsafe { IsWindowVisible(hwnd(self.h)).as_bool() }
+    }
+    /// Its button in the taskbar asks for attention.
+    pub fn flash(&self) {
+        unsafe {
+            let i = FLASHWINFO { cbSize: size_of::<FLASHWINFO>() as u32, hwnd: hwnd(self.h), dwFlags: FLASHW_TRAY | FLASHW_TIMERNOFG, uCount: 3, dwTimeout: 0 };
+            let _ = FlashWindowEx(&i);
+        }
+    }
     /// Appear without taking the keyboard.
     pub fn lie(&self) {
         unsafe {
@@ -661,6 +726,21 @@ impl Stage {
     pub fn command(&self, c: u32) {
         unsafe {
             let _ = PostMessageW(Some(hwnd(self.h)), WM_SYSCOMMAND, WPARAM(c as usize), LPARAM(0));
+        }
+    }
+    /// The window of one of our small programs: its own id, and its own picture.
+    pub fn wear(&self, app: &str, gfx: &Rc<Gfx>, which: super::Which) -> Result<()> {
+        unsafe {
+            if let Ok(s) = SHGetPropertyStoreForWindow::<IPropertyStore>(hwnd(self.h)) {
+                let _ = s.SetValue(&PKEY_AppUserModel_ID, &PROPVARIANT::from(app));
+            }
+            for (kind, px) in [(ICON_BIG, 64), (ICON_SMALL, 24)] {
+                let bgra = gfx.offscreen(px, px, 1.0, |p| which.draw(p, rancor_core::rect(0.0, 0.0, px as f32, px as f32)))?;
+                if let Some(i) = rancor_platform::image::to_hicon(&rancor_platform::image::Pixels { w: px, h: px, bgra }) {
+                    SendMessageW(hwnd(self.h), WM_SETICON, Some(WPARAM(kind as usize)), Some(LPARAM(i.0 as isize)));
+                }
+            }
+            Ok(())
         }
     }
     /// The picture in the taskbar and in the list of windows.

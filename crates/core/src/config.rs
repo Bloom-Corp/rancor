@@ -227,6 +227,8 @@ pub struct General {
     pub media_keys: bool,
     /// Folders open in Files instead of Explorer, when it is we who open them.
     pub files: bool,
+    /// Command lines open in our terminal.
+    pub terminal: bool,
     /// Text in pictures can be chosen in Preview.
     pub words: bool,
     /// The same, whoever opens them.
@@ -567,12 +569,14 @@ pub struct Keys {
     pub replay: bool,
     /// Win+F: letters on everything that can be clicked.
     pub letters: bool,
+    /// Win+`: a terminal from the top of the screen.
+    pub drop: bool,
     /// The Windows key itself does nothing, as games like it.
     pub no_win: bool,
 }
 impl Default for Keys {
     fn default() -> Self {
-        Self { run: true, files: true, settings: true, tools: true, widgets: true, note: true, beam: true, lang: true, draw: true, board: true, replay: true, letters: true, no_win: false }
+        Self { run: true, files: true, settings: true, tools: true, widgets: true, note: true, beam: true, lang: true, draw: true, board: true, replay: true, letters: true, drop: false, no_win: false }
     }
 }
 /// The small bar that comes when text is marked with the mouse.
@@ -804,6 +808,7 @@ impl Default for General {
             film_face: false,
             media_keys: true,
             files: true,
+            terminal: true,
             words: true,
             folders: false,
             activity_key: false,

@@ -12,8 +12,16 @@ pub mod kit;
 mod leaf;
 mod look;
 mod reel;
+pub mod room;
 mod scroll;
+mod sheet;
+pub mod which;
 mod win;
+
+mod centre;
+mod clock;
+mod console;
+mod sums;
 
 pub use art::app as icon;
 use board::Paper;
@@ -34,6 +42,8 @@ use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
+pub use which::Which;
+use room::{Room, Window};
 use win::Ev;
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
@@ -54,6 +64,8 @@ pub enum What {
     Ask,
     /// The desktop. How it is to be comes as JSON, or nothing when it is to go.
     Desktop,
+    /// One of our small programs: its name, and after a line break what it is to open.
+    App,
 }
 /// Where a new process finds it.
 const ASKED: &str = "RANCOR_ASK";
@@ -142,6 +154,34 @@ pub fn board(path: &str) -> bool {
 pub fn board_of(name: &str) -> bool {
     board(&board::named(name))
 }
+/// Open one of our small programs. `with` may be empty.
+pub fn app(which: Which, with: &str) -> bool {
+    let s = if with.is_empty() { which.id().to_string() } else { format!("{}\n{with}", which.id()) };
+    if win::ask(What::App, &s) {
+        return true;
+    }
+    std::env::current_exe().and_then(|e| std::process::Command::new(e).arg("--app").arg(which.id()).arg(with).spawn()).is_ok()
+}
+fn room(e: &mut Env, which: Which, what: &str) -> Result<Box<dyn Window>> {
+    Ok(match which {
+        Which::Store => Box::new(Room::<centre::Centre>::new(e, what)?),
+        Which::Clock => Box::new(Room::<clock::Clock>::new(e, what)?),
+        Which::Terminal => Box::new(Room::<console::Console<false>>::new(e, what)?),
+        Which::Drop => Box::new(Room::<console::Console<true>>::new(e, what)?),
+        _ => Box::new(Room::<sums::Sums>::new(e, what)?),
+    })
+}
+/// A command line in this folder: ours, or that of Windows if the user wants it so.
+pub fn terminal(dir: &str) {
+    let ours = Config::load(&util::data_dir().join("config.toml")).general.terminal;
+    if !ours || !app(Which::Terminal, &format!("in {dir}")) {
+        util::terminal(dir);
+    }
+}
+/// Does this one run in a process of its own? `what`: its name, and what it is to open.
+pub fn apart(what: &str) -> bool {
+    matches!(what.split('\n').next().and_then(Which::from), Some(Which::Terminal | Which::Drop))
+}
 /// Is it a file with a board in it?
 pub fn is_board(path: &str) -> bool {
     rancor_core::listing::extension(path) == board::EXT
@@ -190,6 +230,10 @@ fn begin(what: What, how: &str, path: &str) -> bool {
 pub fn leave() {
     win::leave();
 }
+/// Also those with work in them.
+pub fn leave_all() {
+    win::leave_all();
+}
 
 type Said = Box<dyn FnOnce(&mut App) + Send>;
 /// How threads tell what they have found.
@@ -203,6 +247,11 @@ impl Link {
         if self.tx.send(Box::new(f)).is_ok() {
             win::wake(self.host);
         }
+    }
+    /// Something for a window, after what is being done now.
+    fn event(&self, h: isize, e: Ev) {
+        QUEUE.with_borrow_mut(|q| q.push_back((h, e)));
+        win::wake(self.host);
     }
 }
 
@@ -219,6 +268,10 @@ pub enum Wish {
     Bare,
     /// The board is closed.
     Unboard,
+    /// So is one of the small programs.
+    Unroom(isize),
+    /// One more window of a small program.
+    Another(Which, String),
     /// Something that runs a message loop of its own, so it waits until nobody else is busy.
     Later(Box<dyn FnOnce()>),
 }
@@ -367,6 +420,7 @@ fn start_painters(link: &Link, wants: &Arc<Wants>) {
                     if let Some(d) = &mut a.desk {
                         d.pictured(&path);
                     }
+                    a.rooms.iter_mut().for_each(|r| r.pictured(&path));
                 }
             });
         });
@@ -379,6 +433,7 @@ pub struct App {
     pub look: Option<Look>,
     pub desk: Option<Desk>,
     pub paper: Option<Paper>,
+    pub rooms: Vec<Box<dyn Window>>,
     said: Receiver<Said>,
     painted: Instant,
 }
@@ -435,6 +490,7 @@ impl App {
                 if let Some(p) = &mut self.paper {
                     p.restyle(&self.env);
                 }
+                self.rooms.iter_mut().for_each(|r| r.restyle(&self.env));
                 continue;
             }
             if let Ev::Ask(what, path) = e {
@@ -450,6 +506,8 @@ impl App {
                 d.event(&mut self.env, e)
             } else if let Some(p) = self.paper.as_mut().filter(|p| p.h() == h) {
                 p.event(&mut self.env, e)
+            } else if let Some(r) = self.rooms.iter_mut().find(|r| r.h() == h) {
+                r.event(&mut self.env, e)
             } else {
                 Ok(())
             };
@@ -479,6 +537,11 @@ impl App {
         }
         if let Some(p) = &mut self.paper {
             let _ = p.paint(&mut self.env);
+        }
+        for r in &mut self.rooms {
+            if let Err(e) = r.paint(&mut self.env) {
+                eprintln!("{e}");
+            }
         }
         later
     }
@@ -533,6 +596,14 @@ impl App {
                             win::destroy(h);
                         }
                     }
+                    Wish::Unroom(h) => {
+                        self.rooms.retain(|r| r.h() != h);
+                        win::destroy(h);
+                    }
+                    Wish::Another(w, with) => match room(&mut self.env, w, &with) {
+                        Ok(r) => self.rooms.push(r),
+                        Err(e) => eprintln!("{e}"),
+                    },
                     Wish::Window(p) => self.window(&p),
                     Wish::Close(h) => {
                         self.browsers.retain(|b| b.h() != h);
@@ -548,7 +619,7 @@ impl App {
                 }
             }
         }
-        if self.browsers.is_empty() && self.look.is_none() && self.desk.is_none() && self.paper.is_none() {
+        if self.browsers.is_empty() && self.look.is_none() && self.desk.is_none() && self.paper.is_none() && self.rooms.is_empty() {
             unsafe { PostQuitMessage(0) };
         }
     }
@@ -558,6 +629,22 @@ impl App {
         }
         if what == What::Desktop {
             return self.set_desk(path);
+        }
+        if what == What::App {
+            let (id, with) = path.split_once('\n').unwrap_or((path, ""));
+            let Some(w) = Which::from(id) else { return };
+            if let Some(r) = self.rooms.iter_mut().rev().find(|r| r.which() == w) {
+                r.open(&mut self.env, with);
+                if !with.starts_with("do:") && w != Which::Drop {
+                    r.front();
+                }
+                return;
+            }
+            match room(&mut self.env, w, with) {
+                Ok(r) => self.rooms.push(r),
+                Err(e) => eprintln!("{e}"),
+            }
+            return;
         }
         if what == What::Board {
             match &mut self.paper {
@@ -692,7 +779,7 @@ pub fn start(what: What, path: &str) -> Result<()> {
     let full = |p: &str| if matches!(p, "" | "bin" | "recents") { p.to_string() } else { std::path::absolute(p).map_or(p.into(), |p| p.to_string_lossy().into_owned()) };
     // Of `"C:\\"` a program is given `C:"`.
     let (path, soon) = meant(what, path);
-    let path = &full(&path.strip_suffix('"').map_or(path.to_string(), |p| format!("{p}\\")));
+    let path = &if what == What::App { path.to_string() } else { full(&path.strip_suffix('"').map_or(path.to_string(), |p| format!("{p}\\"))) };
     let whole = match soon {
         Soon::Safe => format!("{}{path}", crate::craft::SAFE),
         Soon::Edit => format!("{}{path}", crate::craft::EDIT),
@@ -700,6 +787,9 @@ pub fn start(what: What, path: &str) -> Result<()> {
     };
     if !matches!(what, What::Ask | What::Desktop) && win::ask(what, &whole) {
         return Ok(());
+    }
+    if what == What::App && apart(path) {
+        win::set_apart();
     }
     unsafe { windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(&windows::core::HSTRING::from(ID))? };
     unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
@@ -728,7 +818,7 @@ pub fn start(what: What, path: &str) -> Result<()> {
     };
     look_up(&mut env);
     env.mend();
-    let mut app = App { env, browsers: vec![], look: None, desk: None, paper: None, said, painted: Instant::now() };
+    let mut app = App { env, browsers: vec![], look: None, desk: None, paper: None, rooms: vec![], said, painted: Instant::now() };
     if what == What::Ask {
         app.answer(&std::env::var(ASKED).unwrap_or_default());
         if app.browsers.is_empty() {
@@ -739,6 +829,11 @@ pub fn start(what: What, path: &str) -> Result<()> {
         if app.desk.is_none() {
             return Ok(());
         }
+    } else if what == What::App {
+        let (id, with) = path.split_once('\n').unwrap_or((path, ""));
+        let w = Which::from(id).ok_or(windows::Win32::Foundation::E_INVALIDARG)?;
+        let r = room(&mut app.env, w, with)?;
+        app.rooms.push(r);
     } else if what == What::Board {
         app.paper = Some(Paper::new(&mut app.env, path)?);
     } else if what != What::Files {

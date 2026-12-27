@@ -204,6 +204,37 @@ impl Shared {
             self.dwrite.GetSystemFontCollection(&mut c, false).is_ok() && c.is_some_and(|c: IDWriteFontCollection| c.FindFamilyName(&HSTRING::from(name), &mut i, &mut ok).is_ok()) && ok.as_bool()
         }
     }
+    pub(crate) fn fonts(&self) -> Result<IDWriteFontCollection> {
+        unsafe {
+            let mut c = None;
+            self.dwrite.GetSystemFontCollection(&mut c, false)?;
+            c.ok_or_else(Error::empty)
+        }
+    }
+    /// The names of all typefaces whose letters are equally wide.
+    pub fn even_families(&self) -> Vec<String> {
+        let mut v = vec![];
+        let Ok(all) = self.fonts() else { return v };
+        unsafe {
+            for i in 0..all.GetFontFamilyCount() {
+                let name = || -> Result<Option<String>> {
+                    let f = all.GetFontFamily(i)?;
+                    let one: IDWriteFont1 = f.GetFirstMatchingFont(DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL)?.cast()?;
+                    if !one.IsMonospacedFont().as_bool() || one.IsSymbolFont().as_bool() || !one.HasCharacter('a' as u32)?.as_bool() {
+                        return Ok(None);
+                    }
+                    let n = f.GetFamilyNames()?;
+                    let mut s = vec![0u16; n.GetStringLength(0)? as usize + 1];
+                    n.GetString(0, &mut s)?;
+                    s.pop();
+                    Ok(Some(String::from_utf16_lossy(&s)))
+                };
+                v.extend(name().ok().flatten());
+            }
+        }
+        v.sort();
+        v
+    }
     fn format(&self, size: f32, weight: u16, align: Align, wrap: bool, icon: bool) -> Result<IDWriteTextFormat> {
         let key = ((size * 100.0) as u32, weight, align, wrap, icon);
         if let Some(f) = self.formats.borrow().get(&key) {
@@ -469,6 +500,15 @@ impl<'a> Painter<'a> {
             let s: Vec<_> = stops.iter().map(|s| D2D1_GRADIENT_STOP { position: s.0, color: c(s.1) }).collect();
             let col = self.dc.cast::<ID2D1RenderTarget>().ok()?.CreateGradientStopCollection(&s, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP).ok()?;
             self.dc.CreateLinearGradientBrush(&D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: v2(a.0, a.1), endPoint: v2(b.0, b.1) }, None, &col).ok()
+        }
+    }
+    /// Letters of a face by their numbers, standing on the line at `at`.
+    pub(crate) fn glyphs(&self, face: &IDWriteFontFace, size: f32, ids: &[u16], wide: &[f32], at: (f32, f32), col: Color) {
+        let Some(b) = self.brush(col).filter(|_| !ids.is_empty()) else { return };
+        let run = DWRITE_GLYPH_RUN { fontFace: std::mem::ManuallyDrop::new(Some(face.clone())), fontEmSize: size, glyphCount: ids.len() as u32, glyphIndices: ids.as_ptr(), glyphAdvances: wide.as_ptr(), ..Default::default() };
+        unsafe {
+            self.dc.cast::<ID2D1RenderTarget>().unwrap().DrawGlyphRun(v2(at.0, at.1), &run, &b, DWRITE_MEASURING_MODE_NATURAL);
+            drop(std::mem::ManuallyDrop::into_inner(run.fontFace));
         }
     }
     pub fn fill(&self, a: Rect, radius: f32, col: Color) {

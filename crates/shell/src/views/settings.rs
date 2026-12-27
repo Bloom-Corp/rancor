@@ -592,6 +592,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Text in pictures"), tr("Preview finds it, and it can be selected and copied. Nothing leaves this computer"), cfg.general.words, |c| c.general.words ^= true);
             l.toggle(tr("Open folders in Files"), tr("From the dock, the menus and search; otherwise in Explorer"), cfg.general.files, |c| c.general.files ^= true);
+            l.toggle(tr("Command lines in Rancor's Terminal"), tr("“Open in Terminal” in Files and the menus; otherwise the terminal of Windows"), cfg.general.terminal, |c| c.general.terminal ^= true);
             l.toggle(tr("Open and save with Files"), tr("When a program asks for a file. Those that run as administrator keep the Windows dialog"), cfg.general.pickers, |c| c.general.pickers ^= true);
             l.section(tr("One file for all of it"));
             l.buttons(
@@ -934,6 +935,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle("Win+Shift+B", tr("The board: an endless page for boxes, arrows, cards and pictures"), k.board, |c| c.keys.board ^= true);
             l.toggle("Win+Shift+G", tr("Keep the last 30 seconds, while a profile has them"), k.replay, |c| c.keys.replay ^= true);
             l.toggle("Win+F", tr("Letters on everything that can be clicked; type them to click, with Shift for the other button"), k.letters, |c| c.keys.letters ^= true);
+            l.toggle("Win+`", tr("A terminal that comes down from the top of the screen, and goes again"), k.drop, |c| c.keys.drop ^= true);
             l.toggle(tr("The Windows key does nothing"), tr("For games. Ring and profiles still answer"), k.no_win, |c| c.keys.no_win ^= true);
             l.section(tr("All shortcuts"));
             for (k, t) in [

@@ -114,6 +114,15 @@ pub fn read(owner: isize) -> Option<Clip> {
     }
 }
 
+/// The text in it for somebody who pastes: whatever its size, and whoever put it there.
+pub fn text(owner: isize) -> Option<String> {
+    unsafe {
+        let _open = Open::new(owner)?;
+        IsClipboardFormatAvailable(CF_UNICODETEXT.0 as u32).ok()?;
+        let b = copy(HGLOBAL(GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?.0))?;
+        Some(crate::util::text(&b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>())).filter(|t| !t.is_empty())
+    }
+}
 /// Paths carried by a drag or a file copy.
 pub fn dropped(d: HDROP) -> Vec<String> {
     unsafe {

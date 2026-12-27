@@ -1706,6 +1706,9 @@ impl App {
             Key::Board => self.board(),
             Key::Replay => self.save_replay(),
             Key::Letters => self.toggle_letters(),
+            Key::Drop => {
+                rancor_platform::util::thread("drop", || _ = crate::files::app(crate::files::Which::Drop, "toggle"));
+            }
             Key::Any => self.end_bar(),
             Key::Shown(k, with) => self.key_shown(k, with),
             Key::Profile(n) => {
