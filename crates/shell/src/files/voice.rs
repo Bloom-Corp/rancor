@@ -112,7 +112,7 @@ fn draw_shape(p: &Painter, r: Rect, v: &[f32], at: f32, c: &Palette) {
     }
 }
 impl Voice {
-    fn look(&mut self, e: &Env, f: &mut Face<Act>) {
+    fn look(&mut self, e: &Env, f: &mut Face) {
         let mut v: Vec<Item> = folder::list(&dir()).unwrap_or_default().into_iter().filter(|i| i.kind == Kind::Audio && !i.hidden).collect();
         v.sort_by_key(|i| std::cmp::Reverse(i.modified));
         self.all = v;
@@ -134,7 +134,7 @@ impl Voice {
         }
         f.fresh = true;
     }
-    fn choose(&mut self, _: &Env, f: &mut Face<Act>, path: Option<String>) {
+    fn choose(&mut self, _: &Env, f: &mut Face, path: Option<String>) {
         if self.chosen != path {
             self.hush(f);
             self.chosen = path;
@@ -144,7 +144,7 @@ impl Voice {
         f.no_focus();
         f.rewind();
     }
-    fn hush(&mut self, f: &mut Face<Act>) {
+    fn hush(&mut self, f: &mut Face) {
         self.turn += 1;
         self.engine = None;
         (self.on, self.at) = (false, 0.0);
@@ -153,7 +153,7 @@ impl Voice {
     fn length(&self) -> f64 {
         self.chosen.as_ref().and_then(|c| self.shapes.get(c)).map_or(0.0, |s| s.1)
     }
-    fn toggle(&mut self, e: &Env, f: &mut Face<Act>) -> Result<()> {
+    fn toggle(&mut self, e: &Env, f: &mut Face) -> Result<()> {
         if let Some(x) = self.engine.as_ref().filter(|x| x.has()) {
             self.on = !self.on;
             if self.on && self.at >= self.length() - 0.05 {
@@ -195,7 +195,7 @@ impl Voice {
         });
         Ok(())
     }
-    fn record(&mut self, e: &Env, f: &mut Face<Act>) {
+    fn record(&mut self, e: &Env, f: &mut Face) {
         self.hush(f);
         self.deaf = None;
         let names: Vec<String> = self.all.iter().map(|i| util::file_stem(&i.name).to_lowercase()).collect();
@@ -206,7 +206,7 @@ impl Voice {
         let rec = Recorder::start(&path, mic, sound, move |w| tell::<Voice>(&link, h, move |b, e, f| b.heard(e, f, w)));
         self.take = Some(Take { rec, paused: false, levels: vec![], secs: 0.0 });
     }
-    fn heard(&mut self, e: &Env, f: &mut Face<Act>, w: Heard) {
+    fn heard(&mut self, e: &Env, f: &mut Face, w: Heard) {
         match w {
             Heard::Level(v, secs) => {
                 if let Some(t) = &mut self.take {
@@ -226,7 +226,7 @@ impl Voice {
             }
         }
     }
-    fn work(&mut self, e: &Env, f: &mut Face<Act>, j: Job) {
+    fn work(&mut self, e: &Env, f: &mut Face, j: Job) {
         let (h, link) = (f.h(), e.link.clone());
         self.hush(f);
         folder::work(h, j, move |d| {
@@ -238,7 +238,7 @@ impl Voice {
             });
         });
     }
-    fn name_it(&mut self, e: &Env, f: &mut Face<Act>) {
+    fn name_it(&mut self, e: &Env, f: &mut Face) {
         let Some(old) = self.chosen.clone() else { return };
         let name: String = f.text(NAME).trim().chars().filter(|c| !"\\/:*?\"<>|".contains(*c) && *c >= ' ').collect();
         if name.is_empty() || name == util::file_stem(&old) {
@@ -258,12 +258,13 @@ impl Voice {
         self.look(e, f);
     }
 }
+impl super::sheet::Acts for Act {}
 impl Body for Voice {
     type Act = Act;
     const WHICH: Which = Which::Voice;
     const SIZE: (f32, f32) = (940.0, 600.0);
     const LEAST: (f32, f32) = (680.0, 460.0);
-    fn new(e: &mut Env, f: &mut Face<Act>, what: &str) -> Result<Self> {
+    fn new(e: &mut Env, f: &mut Face, what: &str) -> Result<Self> {
         let (link, h) = (e.link.clone(), f.h());
         let watch = folder::watch_deep(&dir(), {
             let link = link.clone();
@@ -297,7 +298,7 @@ impl Body for Voice {
         me.open(e, f, what);
         Ok(me)
     }
-    fn open(&mut self, e: &mut Env, f: &mut Face<Act>, what: &str) {
+    fn open(&mut self, e: &mut Env, f: &mut Face, what: &str) {
         if what == "record" && self.take.is_none() && !self.busy {
             self.record(e, f);
         } else if let Some(i) = self.all.iter().find(|i| i.path.eq_ignore_ascii_case(what)) {
@@ -335,7 +336,7 @@ impl Body for Voice {
         }
         v
     }
-    fn bar(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn bar(&self, _: &Env, t: &mut Sheet) {
         if self.take.is_some() || self.chosen.is_none() {
             return;
         }
@@ -350,7 +351,7 @@ impl Body for Voice {
             ],
         );
     }
-    fn page(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn page(&self, _: &Env, t: &mut Sheet) {
         let a = t.area;
         let c = t.c;
         if let Some(k) = &self.take {
@@ -414,7 +415,7 @@ impl Body for Voice {
         t.text(&clock(self.at), rect(r.x, y, 90.0, 18.0), 12.5, 500, c.dim);
         t.right(&format!("−{}", clock((secs - self.at).max(0.0))), rect(r.right() - 90.0, y, 90.0, 18.0), 12.5, 500, c.dim);
         let (m, y) = (a.w / 2.0, y + 40.0);
-        let knob = |t: &mut Sheet<Act>, x: f32, size, glyph, name: &str, act| {
+        let knob = |t: &mut Sheet, x: f32, size, glyph, name: &str, act| {
             let b = rect(x - 19.0, y - 19.0, 38.0, 38.0);
             t.icon(glyph, b, size, c.text);
             t.place(b, name, 19.0, act);
@@ -429,7 +430,7 @@ impl Body for Voice {
     fn foot(&self, _: &Env, _: f32) -> f32 {
         84.0
     }
-    fn in_foot(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn in_foot(&self, _: &Env, t: &mut Sheet) {
         let a = t.area;
         let c = t.c;
         let (m, y) = (a.cx(), a.cy());
@@ -452,7 +453,7 @@ impl Body for Voice {
             t.drop(rect(a.x + 20.0, y - 16.0, w, 32.0), name, FromMenu);
         }
     }
-    fn act(&mut self, e: &mut Env, f: &mut Face<Act>, a: Act) -> Result<()> {
+    fn act(&mut self, e: &mut Env, f: &mut Face, a: Act) -> Result<()> {
         f.fresh = true;
         match a {
             Choose(p) => {
@@ -516,7 +517,7 @@ impl Body for Voice {
         }
         Ok(())
     }
-    fn context(&mut self, e: &mut Env, f: &mut Face<Act>, on: Option<Act>) -> Vec<Entry<Act>> {
+    fn context(&mut self, e: &mut Env, f: &mut Face, on: Option<Act>) -> Vec<Entry<Act>> {
         match on {
             Some(Choose(p)) if self.take.is_none() => {
                 self.choose(e, f, Some(p));
@@ -525,18 +526,18 @@ impl Body for Voice {
             _ => vec![],
         }
     }
-    fn entered(&mut self, e: &mut Env, f: &mut Face<Act>, _: u16) {
+    fn entered(&mut self, e: &mut Env, f: &mut Face, _: u16) {
         self.name_it(e, f);
         f.no_focus();
     }
-    fn slid(&mut self, _: &mut Env, f: &mut Face<Act>, _: u16, v: f32, done: bool) {
+    fn slid(&mut self, _: &mut Env, f: &mut Face, _: u16, v: f32, done: bool) {
         f.fresh = true;
         self.at = v as f64 * self.length();
         if done || !self.on {
             self.seek(self.at);
         }
     }
-    fn key(&mut self, e: &mut Env, f: &mut Face<Act>, k: VIRTUAL_KEY, ctrl: bool, _: bool) -> Result<bool> {
+    fn key(&mut self, e: &mut Env, f: &mut Face, k: VIRTUAL_KEY, ctrl: bool, _: bool) -> Result<bool> {
         if k == VK_ESCAPE {
             // A name that was begun is left as it was.
             let name = self.chosen.as_deref().map(util::file_stem).unwrap_or_default();
@@ -573,7 +574,7 @@ impl Body for Voice {
         self.act(e, f, a)?;
         Ok(true)
     }
-    fn tick(&mut self, e: &mut Env, f: &mut Face<Act>, id: usize) -> Result<()> {
+    fn tick(&mut self, e: &mut Env, f: &mut Face, id: usize) -> Result<()> {
         if id == SCAN {
             f.timer(id, None);
             if self.take.is_none() && !self.busy && f.focus.is_none() {
@@ -585,7 +586,7 @@ impl Body for Voice {
         }
         Ok(())
     }
-    fn shut(&mut self, _: &mut Env, f: &mut Face<Act>) -> bool {
+    fn shut(&mut self, _: &mut Env, f: &mut Face) -> bool {
         if self.take.is_some() || self.busy {
             f.say(tr("Stop the recording first"));
             return false;

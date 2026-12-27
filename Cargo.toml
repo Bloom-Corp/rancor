@@ -68,6 +68,13 @@ strip = true
 opt-level = "z"
 [profile.release.package.rancor-core]
 opt-level = "z"
+[profile.release.package.rancor-platform]
+opt-level = "z"
+[profile.release.package."*"]
+opt-level = "z"
+# Pictures and films go through this one.
+[profile.release.package.libwebp-sys]
+opt-level = "s"
 
 # Same speed class as release but builds in seconds; used for day-to-day work.
 [profile.fast]

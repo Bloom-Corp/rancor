@@ -259,7 +259,7 @@ fn edge(p: &Painter, r: Rect, q: f32, dark: bool) {
     p.stroke(r.inset(0.5, 0.5), q - 0.5, 1.0, if dark { Color::WHITE.alpha(0.08) } else { Color::BLACK.alpha(0.07) });
 }
 /// A button that is only its sign.
-fn knob(t: &mut Sheet<Act>, c: (f32, f32), size: f32, glyph: char, name: &str, on: bool, act: Act) {
+fn knob(t: &mut Sheet, c: (f32, f32), size: f32, glyph: char, name: &str, on: bool, act: Act) {
     let r = rect(c.0 - 17.0, c.1 - 17.0, 34.0, 34.0);
     let col = if on { t.c.accent } else { t.c.text };
     t.icon(glyph, r, size, col);
@@ -275,7 +275,7 @@ impl Player {
         self.k.at = self.at;
         let _ = store::save(&dir().join("player.json"), &self.k);
     }
-    fn keep_soon(&self, f: &Face<Act>) {
+    fn keep_soon(&self, f: &Face) {
         f.timer(SAVE, Some(1200));
     }
     fn save_all(&self) {
@@ -283,7 +283,7 @@ impl Player {
         util::thread("tunes", move || _ = store::write_atomic(&dir().join("library.txt"), s.as_bytes()));
     }
     /// Look for what is new, on a thread.
-    fn scan(&mut self, e: &Env, f: &Face<Act>) {
+    fn scan(&mut self, e: &Env, f: &Face) {
         if self.looking {
             self.again = true;
             return;
@@ -398,7 +398,7 @@ impl Player {
             }
         }
     }
-    fn arrange(&mut self, f: &mut Face<Act>) {
+    fn arrange(&mut self, f: &mut Face) {
         let typed = f.text(FIND).to_string();
         let ok = |i: &u32| {
             let o = &self.all[*i as usize];
@@ -429,7 +429,7 @@ impl Player {
         (self.lead, self.over) = (None, None);
         f.fresh = true;
     }
-    fn go_tab(&mut self, f: &mut Face<Act>, t: Tab, back: bool) {
+    fn go_tab(&mut self, f: &mut Face, t: Tab, back: bool) {
         if self.tab == t {
             return;
         }
@@ -478,7 +478,7 @@ impl Player {
 
     // Playing.
 
-    fn engine(&mut self, e: &Env, f: &Face<Act>) -> Result<&mut Engine> {
+    fn engine(&mut self, e: &Env, f: &Face) -> Result<&mut Engine> {
         if self.engine.is_none() {
             let (link, h) = (e.link.clone(), f.h());
             let x = Engine::new(move |w| hint::<Player>(&link, h, move |b, e, f| b.heard(e, f, w)))?;
@@ -488,7 +488,7 @@ impl Player {
         }
         Ok(self.engine.as_mut().unwrap())
     }
-    fn play_these(&mut self, e: &mut Env, f: &mut Face<Act>, v: Vec<String>, at: usize) {
+    fn play_these(&mut self, e: &mut Env, f: &mut Face, v: Vec<String>, at: usize) {
         if v.is_empty() {
             return;
         }
@@ -497,7 +497,7 @@ impl Player {
         self.start(e, f, 0.0, true);
     }
     /// Begin with the one the queue is at.
-    fn start(&mut self, e: &mut Env, f: &mut Face<Act>, at: f64, play: bool) {
+    fn start(&mut self, e: &mut Env, f: &mut Face, at: f64, play: bool) {
         let Some(path) = self.k.queue.now().map(String::from) else { return };
         self.meet(std::slice::from_ref(&path));
         self.turn += 1;
@@ -537,7 +537,7 @@ impl Player {
         Card { cover: self.cover(&t).path, title: t.title, artist: t.artist, album: t.album, film: t.film }
     }
     /// What belongs to the one that begins: the words of a song, or those below a film.
-    fn fresh_song(&mut self, e: &Env, f: &mut Face<Act>, path: &str) {
+    fn fresh_song(&mut self, e: &Env, f: &mut Face, path: &str) {
         (self.lyrics, self.line, self.words, self.size) = (None, 0, None, (0.0, 0.0));
         (self.own, self.within, self.read, self.voices) = (vec![], vec![], None, (vec![], 0));
         let (path, link, h, film) = (path.to_string(), e.link.clone(), f.h(), self.watching);
@@ -567,7 +567,7 @@ impl Player {
         });
     }
     /// Open what comes next, so that it can begin without a gap.
-    fn prepare(&mut self, e: &Env, f: &Face<Act>) {
+    fn prepare(&mut self, e: &Env, f: &Face) {
         self.soon += 1;
         let (soon, h, link) = (self.soon, f.h(), e.link.clone());
         let next = self.k.queue.after().and_then(|i| self.k.queue.list.get(i)).filter(|p| !self.watching && !film(p)).cloned();
@@ -589,7 +589,7 @@ impl Player {
         });
     }
     /// The queue is another one, but what plays goes on.
-    fn queued(&mut self, e: &Env, f: &mut Face<Act>) {
+    fn queued(&mut self, e: &Env, f: &mut Face) {
         if self.engine.as_ref().is_some_and(|x| x.has()) {
             self.prepare(e, f);
         }
@@ -599,7 +599,7 @@ impl Player {
         self.keep_soon(f);
         f.fresh = true;
     }
-    fn heard(&mut self, e: &mut Env, f: &mut Face<Act>, w: Heard) {
+    fn heard(&mut self, e: &mut Env, f: &mut Face, w: Heard) {
         let Some(x) = &mut self.engine else { return };
         match w {
             Heard::Moved(t) if x.is(t) => {
@@ -652,14 +652,14 @@ impl Player {
         }
     }
     /// It is played no more, or for the first time: look at the time only as long as something plays.
-    fn beat(&mut self, f: &Face<Act>) {
+    fn beat(&mut self, f: &Face) {
         let fast = self.watching && self.read == Some(0) && !self.own.is_empty() || self.lyrics.is_some() && self.tab == Tab::Now && self.sing;
         f.timer(TICK, Some(if fast { 120 } else { 500 }).filter(|_| self.on && !self.away));
         play::awake(self.on && self.watching && !self.away);
         // Nobody sees it and nobody hears it: some time later it goes.
         f.timer(IDLE, Some(600_000).filter(|_| self.away && !self.on));
     }
-    fn lost(&mut self, e: &mut Env, f: &mut Face<Act>) {
+    fn lost(&mut self, e: &mut Env, f: &mut Face) {
         self.failed += 1;
         let n = self.now().map_or(String::new(), |t| t.title.clone());
         f.say(tr("Windows cannot play “{}”").replace("{}", &n));
@@ -678,7 +678,7 @@ impl Player {
             }
         }
     }
-    fn ended(&mut self, e: &mut Env, f: &mut Face<Act>) {
+    fn ended(&mut self, e: &mut Env, f: &mut Face) {
         if self.watching {
             self.mark(true);
         }
@@ -703,7 +703,7 @@ impl Player {
             }
         }
     }
-    fn go(&mut self, e: &mut Env, f: &mut Face<Act>, by: i32) {
+    fn go(&mut self, e: &mut Env, f: &mut Face, by: i32) {
         if self.watching {
             self.mark(false);
         }
@@ -720,7 +720,7 @@ impl Player {
             None => self.ended(e, f),
         }
     }
-    fn seek(&mut self, f: &mut Face<Act>, to: f64) {
+    fn seek(&mut self, f: &mut Face, to: f64) {
         self.at = to.clamp(0.0, self.len.max(0.0));
         if let Some(x) = &self.engine {
             let _ = x.seek(self.at);
@@ -728,7 +728,7 @@ impl Player {
         self.words = None;
         f.foot_fresh = true;
     }
-    fn toggle(&mut self, e: &mut Env, f: &mut Face<Act>) {
+    fn toggle(&mut self, e: &mut Env, f: &mut Face) {
         match &self.engine {
             Some(x) if x.has() => {
                 self.on = !self.on;
@@ -761,7 +761,7 @@ impl Player {
             self.k.films.insert(p, Seen { at: if done { 0.0 } else { self.at as f32 }, done, when: util::local_now() });
         }
     }
-    fn watch_film(&mut self, e: &mut Env, f: &mut Face<Act>, path: &str, again: bool) {
+    fn watch_film(&mut self, e: &mut Env, f: &mut Face, path: &str, again: bool) {
         // The other parts of a series come after it.
         let mut v = vec![path.to_string()];
         if let (Some(ep), Some(d)) = (episode(path.rsplit('\\').next().unwrap_or("")), path.rsplit_once('\\')) {
@@ -780,7 +780,7 @@ impl Player {
         self.start(e, f, at, true);
         f.timer(HIDE, Some(2600));
     }
-    fn leave(&mut self, f: &mut Face<Act>) {
+    fn leave(&mut self, f: &mut Face) {
         self.mark(false);
         if let Some(x) = &mut self.engine {
             x.stop();
@@ -797,7 +797,7 @@ impl Player {
         self.beat(f);
         self.keep_soon(f);
     }
-    fn open_files(&mut self, e: &mut Env, f: &mut Face<Act>, files: Vec<String>) {
+    fn open_files(&mut self, e: &mut Env, f: &mut Face, files: Vec<String>) {
         let mut v: Vec<String> = vec![];
         for p in files {
             if std::path::Path::new(&p).is_dir() {
@@ -826,7 +826,7 @@ impl Player {
         let r = self.at_rows.get().r;
         rect(r.x, r.y + i as f32 * r.h, r.w, r.h)
     }
-    fn at_row(&self, f: &Face<Act>, p: (f32, f32)) -> Option<usize> {
+    fn at_row(&self, f: &Face, p: (f32, f32)) -> Option<usize> {
         if f.bare || f.busy() || f.stands(p.0, p.1) || self.rows.is_empty() {
             return None;
         }
@@ -835,7 +835,7 @@ impl Player {
         let i = ((y - r.y) / r.h.max(1.0)).floor();
         (x >= r.x && x < r.right() && i >= 0.0 && (i as usize) < self.rows.len()).then_some(i as usize)
     }
-    fn spoil(&self, f: &mut Face<Act>, i: usize) {
+    fn spoil(&self, f: &mut Face, i: usize) {
         let r = self.row(i);
         f.scroll.spoil_part(r.y - 2.0, r.bottom() + 2.0);
     }
@@ -932,12 +932,12 @@ impl Player {
             }
         }
     }
-    fn put_rows(&self, t: &mut Sheet<Act>, r: Rect, numbered: bool) {
+    fn put_rows(&self, t: &mut Sheet, r: Rect, numbered: bool) {
         self.at_rows.set(Rows { r, numbered });
         t.reach(r.y + r.h * self.rows.len() as f32 + 10.0);
     }
     /// Pictures side by side with words below. Answers how high they are together.
-    fn cards(&self, t: &mut Sheet<Act>, y: f32, wide: f32, shape: f32, v: Vec<Tile>) -> f32 {
+    fn cards(&self, t: &mut Sheet, y: f32, wide: f32, shape: f32, v: Vec<Tile>) -> f32 {
         let w = t.area.w - 48.0;
         let gap = 18.0;
         let n = ((w + gap) / (wide + gap)).round().max(1.0);
@@ -973,7 +973,7 @@ impl Player {
                 edge(p, r, q, c.dark);
             });
             let center = k.round;
-            let line = |t: &mut Sheet<Act>, s: &str, r: Rect, size, weight, col| if center { t.center(s, r, size, weight, col) } else { t.text(s, r, size, weight, col) };
+            let line = |t: &mut Sheet, s: &str, r: Rect, size, weight, col| if center { t.center(s, r, size, weight, col) } else { t.text(s, r, size, weight, col) };
             line(t, &k.title, rect(r.x, r.bottom() + 8.0, r.w, 18.0), 13.0, 600, c.text);
             line(t, &k.sub, rect(r.x, r.bottom() + 26.0, r.w, 16.0), 12.0, 400, c.dim);
             t.place(rect(r.x - 6.0, r.y - 6.0, r.w + 12.0, high - 4.0), &k.title, 14.0, k.act);
@@ -1007,7 +1007,7 @@ impl Player {
     }
     /// The top of an album, an artist or a list. Answers where the rest begins.
     #[allow(clippy::too_many_arguments)]
-    fn top(&self, t: &mut Sheet<Act>, of: Option<&Tune>, round: bool, title: &str, sub: &str, link: Option<Act>, more: Option<Act>) -> f32 {
+    fn top(&self, t: &mut Sheet, of: Option<&Tune>, round: bool, title: &str, sub: &str, link: Option<Act>, more: Option<Act>) -> f32 {
         let c = t.c;
         let s = if t.area.w > 620.0 { 176.0 } else { 120.0 };
         let r = rect(24.0, 10.0, s, s);
@@ -1048,7 +1048,7 @@ impl Player {
         }
         r.bottom() + 22.0
     }
-    fn films(&self, t: &mut Sheet<Act>) {
+    fn films(&self, t: &mut Sheet) {
         let typed = t.typed(FIND).to_string();
         let mut v: Vec<&Tune> = self.all.iter().filter(|o| !o.out && o.t.film && (typed.trim().is_empty() || fits(&o.t, &typed))).map(|o| &o.t).collect();
         if v.is_empty() {
@@ -1069,7 +1069,7 @@ impl Player {
         let h = self.cards(t, y, 230.0, 0.5625, v.into_iter().map(|t| self.film_tile(t)).collect());
         t.reach(y + h);
     }
-    fn none(&self, t: &mut Sheet<Act>, glyph: char, title: &str, sub: &str) {
+    fn none(&self, t: &mut Sheet, glyph: char, title: &str, sub: &str) {
         if !t.typed(FIND).is_empty() {
             return t.empty(g::SEARCH, nothing(), "");
         }
@@ -1082,7 +1082,7 @@ impl Player {
             t.button(rect(a.cx() - 80.0, t.y + 12.0, 160.0, 34.0), None, tr("Add a folder…"), Look::Strong, Add);
         }
     }
-    fn page_now(&self, t: &mut Sheet<Act>) {
+    fn page_now(&self, t: &mut Sheet) {
         let c = t.c;
         let a = t.area;
         let Some(now) = self.now() else { return t.empty(NOTE, tr("Nothing plays"), tr("Choose a song, or drop files here.")) };
@@ -1129,7 +1129,7 @@ impl Player {
             None => self.put_rows(t, rect(x, y, w, 52.0), false),
         }
     }
-    fn film_foot(&self, t: &mut Sheet<Act>) {
+    fn film_foot(&self, t: &mut Sheet) {
         let a = t.area;
         let c = t.c;
         let at = self.pull.unwrap_or(self.at);
@@ -1153,7 +1153,7 @@ impl Player {
     fn full(&self) -> bool {
         self.stage.is_some() && self.wide.get()
     }
-    fn loudness(&self, t: &mut Sheet<Act>, x: f32, y: f32, w: f32) {
+    fn loudness(&self, t: &mut Sheet, x: f32, y: f32, w: f32) {
         let v = if self.muted { 0.0 } else { self.k.loud };
         knob(t, (x + 17.0, y), 14.0, if v == 0.0 { g::MUTE } else { g::VOLUME[(v * 3.0).ceil().clamp(0.0, 3.0) as usize] }, tr("Mute"), false, Mute);
         t.scrub(rect(x + 34.0, y - 11.0, w, 22.0), tr("Volume"), v, LOUD);
@@ -1199,7 +1199,7 @@ impl Player {
         m.push(entry(g::FOLDER, tr("Show in Files"), "", Show(on)));
         m
     }
-    fn pick(&mut self, f: &mut Face<Act>, i: usize, range: bool, more: bool) {
+    fn pick(&mut self, f: &mut Face, i: usize, range: bool, more: bool) {
         if range {
             let a = self.lead.unwrap_or(i);
             self.picks.extend(a.min(i)..=a.max(i));
@@ -1217,7 +1217,7 @@ impl Player {
         }
         f.scroll.spoil();
     }
-    fn play_row(&mut self, e: &mut Env, f: &mut Face<Act>, i: usize) {
+    fn play_row(&mut self, e: &mut Env, f: &mut Face, i: usize) {
         if self.tab == Tab::Now {
             // The rows are those of the queue that are still there.
             let path = self.all[self.rows[i] as usize].t.path.clone();
@@ -1230,7 +1230,7 @@ impl Player {
         let v = self.rows.iter().map(|i| self.all[*i as usize].t.path.clone()).collect();
         self.play_these(e, f, v, i);
     }
-    fn watch(&mut self, e: &Env, f: &Face<Act>) {
+    fn watch(&mut self, e: &Env, f: &Face) {
         let h = f.h();
         self.watch = self
             .roots()
@@ -1242,7 +1242,7 @@ impl Player {
             .collect();
     }
     /// The covers of the rows that can be seen.
-    fn want(&mut self, e: &mut Env, f: &mut Face<Act>) {
+    fn want(&mut self, e: &mut Env, f: &mut Face) {
         let how = self.at_rows.get();
         if f.bare || self.rows.is_empty() || how.numbered || how.r.h == 0.0 {
             return;
@@ -1265,7 +1265,7 @@ impl Player {
             self.faces.clear();
         }
     }
-    fn pointer_back(&mut self, f: &mut Face<Act>) {
+    fn pointer_back(&mut self, f: &mut Face) {
         let _ = f.veil(false);
         f.timer(HIDE, Some(2600));
     }
@@ -1291,12 +1291,13 @@ struct Tile {
     act: Act,
 }
 
+impl super::sheet::Acts for Act {}
 impl Body for Player {
     type Act = Act;
     const WHICH: Which = Which::Player;
     const SIZE: (f32, f32) = (1120.0, 740.0);
     const LEAST: (f32, f32) = (720.0, 480.0);
-    fn new(e: &mut Env, f: &mut Face<Act>, what: &str) -> Result<Self> {
+    fn new(e: &mut Env, f: &mut Face, what: &str) -> Result<Self> {
         let k: Kept = store::load(&dir().join("player.json"));
         let mut me = Player {
             all: vec![],
@@ -1358,7 +1359,7 @@ impl Body for Player {
         me.open(e, f, what);
         Ok(me)
     }
-    fn open(&mut self, e: &mut Env, f: &mut Face<Act>, what: &str) {
+    fn open(&mut self, e: &mut Env, f: &mut Face, what: &str) {
         self.away = false;
         self.beat(f);
         f.fresh = true;
@@ -1427,7 +1428,7 @@ impl Body for Player {
         v.push(Row::go(g::ADD, tr("New list…"), false, NewList(On::Rows)));
         v
     }
-    fn bar(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn bar(&self, _: &Env, t: &mut Sheet) {
         let right = t.area.right() - 4.0;
         if self.watching {
             let b = rect(right - 34.0, 11.0, 34.0, 34.0);
@@ -1457,7 +1458,7 @@ impl Body for Player {
             }
         }
     }
-    fn page(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn page(&self, _: &Env, t: &mut Sheet) {
         self.at_rows.set(Rows::default());
         if self.watching {
             return;
@@ -1581,7 +1582,7 @@ impl Body for Player {
             0.0
         }
     }
-    fn in_foot(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn in_foot(&self, _: &Env, t: &mut Sheet) {
         if self.watching {
             return self.film_foot(t);
         }
@@ -1627,7 +1628,7 @@ impl Body for Player {
     fn panel(&self, _: &Env) -> Option<f32> {
         self.panel.as_ref().map(|p| if matches!(p, Panel::Setup) { 460.0 } else { 360.0 })
     }
-    fn in_panel(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn in_panel(&self, _: &Env, t: &mut Sheet) {
         let c = t.c;
         let (x, w) = (t.area.x + 24.0, t.area.w - 48.0);
         let mut y = t.area.y + 20.0;
@@ -1663,11 +1664,11 @@ impl Body for Player {
             None => {}
         }
     }
-    fn shut_panel(&mut self, _: &mut Env, f: &mut Face<Act>) {
+    fn shut_panel(&mut self, _: &mut Env, f: &mut Face) {
         self.panel = None;
         f.no_focus();
     }
-    fn act(&mut self, e: &mut Env, f: &mut Face<Act>, a: Act) -> Result<()> {
+    fn act(&mut self, e: &mut Env, f: &mut Face, a: Act) -> Result<()> {
         match a {
             Act::Tab(t) => self.go_tab(f, t, false),
             Back => {
@@ -1910,7 +1911,7 @@ impl Body for Player {
         f.fresh = true;
         Ok(())
     }
-    fn typed(&mut self, _: &mut Env, f: &mut Face<Act>, id: u16) {
+    fn typed(&mut self, _: &mut Env, f: &mut Face, id: u16) {
         if id == FIND {
             if matches!(self.tab, Tab::Artist(_)) {
                 self.tab = Tab::Songs;
@@ -1919,14 +1920,14 @@ impl Body for Player {
             f.rewind();
         }
     }
-    fn entered(&mut self, e: &mut Env, f: &mut Face<Act>, id: u16) {
+    fn entered(&mut self, e: &mut Env, f: &mut Face, id: u16) {
         if id == NAME {
             let _ = self.act(e, f, Named);
         } else if !self.rows.is_empty() {
             self.play_row(e, f, 0);
         }
     }
-    fn slid(&mut self, _: &mut Env, f: &mut Face<Act>, id: u16, v: f32, done: bool) {
+    fn slid(&mut self, _: &mut Env, f: &mut Face, id: u16, v: f32, done: bool) {
         // Only the bar at the bottom looks different.
         f.fresh = false;
         f.foot_fresh = true;
@@ -1944,7 +1945,7 @@ impl Body for Player {
             self.seek(f, to);
         }
     }
-    fn context(&mut self, _: &mut Env, f: &mut Face<Act>, on: Option<Act>) -> Vec<Entry<Act>> {
+    fn context(&mut self, _: &mut Env, f: &mut Face, on: Option<Act>) -> Vec<Entry<Act>> {
         match on {
             Some(Act::Tab(Tab::Album(k))) => self.menu(On::Album(k)),
             Some(Act::Tab(Tab::Artist(k))) => self.menu(On::Artist(k)),
@@ -1965,7 +1966,7 @@ impl Body for Player {
             _ => vec![],
         }
     }
-    fn event(&mut self, e: &mut Env, f: &mut Face<Act>, ev: &Ev) -> Result<bool> {
+    fn event(&mut self, e: &mut Env, f: &mut Face, ev: &Ev) -> Result<bool> {
         if self.watching {
             match *ev {
                 Ev::Move(x, y) if (x, y) != self.pointer => {
@@ -2097,7 +2098,7 @@ impl Body for Player {
             _ => Ok(false),
         }
     }
-    fn key(&mut self, e: &mut Env, f: &mut Face<Act>, k: VIRTUAL_KEY, ctrl: bool, shift: bool) -> Result<bool> {
+    fn key(&mut self, e: &mut Env, f: &mut Face, k: VIRTUAL_KEY, ctrl: bool, shift: bool) -> Result<bool> {
         if f.busy() {
             return Ok(false);
         }
@@ -2165,10 +2166,10 @@ impl Body for Player {
         self.act(e, f, act)?;
         Ok(true)
     }
-    fn dropped(&mut self, e: &mut Env, f: &mut Face<Act>, files: Vec<String>) {
+    fn dropped(&mut self, e: &mut Env, f: &mut Face, files: Vec<String>) {
         self.open_files(e, f, files);
     }
-    fn tick(&mut self, e: &mut Env, f: &mut Face<Act>, id: usize) -> Result<()> {
+    fn tick(&mut self, e: &mut Env, f: &mut Face, id: usize) -> Result<()> {
         match id {
             SCAN => {
                 f.timer(id, None);
@@ -2221,7 +2222,7 @@ impl Body for Player {
         }
         Ok(())
     }
-    fn dress(&mut self, e: &Env, f: &mut Face<Act>) -> Result<()> {
+    fn dress(&mut self, e: &Env, f: &mut Face) -> Result<()> {
         if !self.watching {
             self.stage = None;
             if let Some(x) = &mut self.engine {
@@ -2242,7 +2243,7 @@ impl Body for Player {
         self.stage = Some(Stage { black, film, words, said: None });
         Ok(())
     }
-    fn paint(&mut self, e: &mut Env, f: &mut Face<Act>) -> Result<()> {
+    fn paint(&mut self, e: &mut Env, f: &mut Face) -> Result<()> {
         self.want(e, f);
         let Some(s) = &mut self.stage else { return Ok(()) };
         let k = f.s.scale;
@@ -2269,7 +2270,7 @@ impl Body for Player {
         }
         Ok(())
     }
-    fn portrait(&mut self, _: &Env, f: &Face<Act>, p: &mut Painter) {
+    fn portrait(&mut self, _: &Env, f: &Face, p: &mut Painter) {
         if let Some(s) = &self.stage {
             p.fill(rect(0.0, 0.0, f.s.w, f.s.hgt), 0.0, Color::BLACK);
             let r = fit(self.size, f.s.w, f.s.hgt);
@@ -2279,7 +2280,7 @@ impl Body for Player {
             }
         }
     }
-    fn shut(&mut self, _: &mut Env, f: &mut Face<Act>) -> bool {
+    fn shut(&mut self, _: &mut Env, f: &mut Face) -> bool {
         if self.watching {
             self.leave(f);
         }
@@ -2327,7 +2328,7 @@ impl Player {
             let _ = x.loud(v * v);
         }
     }
-    fn love(&mut self, f: &mut Face<Act>, v: Vec<String>) {
+    fn love(&mut self, f: &mut Face, v: Vec<String>) {
         let all = v.iter().all(|p| self.k.loved.contains(p));
         for p in v {
             if all {

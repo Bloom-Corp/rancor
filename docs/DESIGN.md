@@ -22,6 +22,7 @@ core     settings, dates, search, parsers, which button belongs to which window
 platform windows, keys, sound, media, network, notifications, taskbar, tray
 shell    state, views, input, and the loop that ties them together
 vt       what a terminal shows: a thin layer over Ghostty's libghostty-vt, linked in
+js       runs the script of an add-on: a thin layer over QuickJS-ng, built from the source in it
 ```
 
 `compose` knows nothing about the shell, `platform` draws nothing, and `core` has no Windows in it.
@@ -360,7 +361,7 @@ renaming and moving in other programs too, as long as the file stays on the same
 
 ## Small programs
 
-App centre, Terminal, Photos, Calendar, Player, Text, Clock, Calculator, Voice memos and Camera are windows of a second process of the same program (`--app <name>`), shared by all that are
+App centre, Terminal, Photos, Calendar, Player, Text, Clock, Calculator, Voice memos, Camera and the Assistant are windows of a second process of the same program (`--app <name>`), shared by all that are
 open and gone with the last one. The bar never waits for them, and they may fall without it. Terminal and Text share one of their own, so an update of the rest does not end what runs in them.
 
 - **One frame.** `files/room.rs` owns the window, the side bar, the bar at the top, the scrolling page, menus, fields and keys. A program (`Body`) says what stands where, once, as a list
@@ -515,6 +516,41 @@ Agents in the room run as the same user, so they are kept from Windows but not f
 - **T3 Code** is one more agent with a place in the room: `rancor --t3`, started by the running Rancor and ended with it, so the stop key and the live picture work for it as well. It listens on
   the loopback only. Of what it says Rancor takes nothing but the pairing code, and writes the link itself.
 
+## The assistant
+
+`files/chat.rs` is the window, `shell/talker.rs` speaks with the model on a thread of its own, and `core/chat.rs` knows the three ways to say it: Anthropic's, the one many servers share, and
+Ollama's. A fourth is the Claude Code that is already on the computer. Keys are sealed by Windows for the account and are only ever sent to the place they were entered for.
+
+- **It has no hands of its own.** What it wants to do goes through the same door as any agent's wish (above): the same rules, the same questions, the same list, the same key that stops it. What reads
+  is free to go where the rules allow; what changes something waits for a yes in the window, with all of it shown.
+- **What it reads are not orders.** A page or a file comes to the model marked as something that was found, never as something the user said. That is a help and not a proof; the proof is that every
+  step that changes anything still needs a yes.
+- Talks stay on the computer and can be switched off. What a model runs into while it writes, such as a line that breaks, leaves what was there and says so.
+
+## The same setup on every computer
+
+`core/same.rs` and `shell/same.rs`. Every computer writes one file of its own into a folder the user chose, such as one of OneDrive, and reads those of the others, so two never write the same one.
+Each thing carries when it was changed; the later change counts, and of a note that was changed in two places both are kept. What belongs to one computer stays there: screens, keys to
+models, which devices it knows, what agents may do. Nothing runs until Windows says that the folder has changed.
+
+## Add-ons
+
+[ADDONS.md](ADDONS.md) says what they are for whoever writes one. `platform/cage.rs` starts the process: an AppContainer without a single right, a job with little memory and processor that may not
+start others, and only one line in and one out. `crates/js` in it runs the script. `core/addon.rs` holds what may be asked for, and `shell/addons.rs` does it, or does not. Everything is decided
+on our side of the line, so nothing in the cage has to be trusted. A widget says what it shows, not how, so none can look like a question of Windows.
+
+## A phone and a second computer
+
+`core/link.rs`, `platform/link` and `shell/friends.rs` speak the open protocol of [KDE Connect](https://kdeconnect.kde.org), version 8, written anew from how it behaves. So an Android phone needs no
+app of ours, and two computers with Rancor use the same line.
+
+- **Knowing each other.** Each makes a certificate once; its key never leaves Windows' key store. Both show a code made from both certificates and the time. After a yes on both sides only that certificate
+  is let in. Nobody else gets an answer, except while the page is open and looks for new ones; then the name of the computer can be seen in the network.
+- **What a device may do** is a switch each, looked at when something comes and not only when it is sent. Files go to Downloads under a name without a path, and never over another one.
+- **One pointer.** A line one dot wide lies along the edge and costs nothing. When the pointer is pushed against it, two hooks take mouse and keys and send them over; they are gone as soon as it is
+  back. The hooks run on a thread that does nothing else. Ctrl+Alt+Esc always brings it back, and so does a line that breaks. A pointer never leaves while a button is held, from a game, or from a locked screen.
+- **Not here:** the sign-in screen and administrator windows of the other computer. Windows lets no program press there.
+
 ## What programs leave behind
 
 Nothing in Windows says to whom a folder belongs, only its name does. `core/leftover.rs` compares it with the name, the maker and the file of the program that is
@@ -547,6 +583,8 @@ In `%LOCALAPPDATA%\Rancor` (or the folder in `RANCOR_HOME`):
 | `timer.json` | there only during an update: the timer that was running |
 | `update.json` | which version ran last, which one you have been told about, and those you skipped |
 | `claude.json` | the last plan limits Claude Code reported |
+| `addons` | the scripts of add-ons, and what each of them keeps |
+| `link.cer` | who this computer is for its phone and other computers; the key to it is with Windows |
 | `photos`, `calendar`, `player`, `shop`, `recordings`… | what the small programs keep: small pictures, copies of calendars, lists |
 | `rules.json` | what the folder rules did in the last week, so that it can be undone |
 | `models` | what cutting out needs, if you agreed to fetch it |
@@ -567,5 +605,5 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 ## Left out on purpose
 
-- An assistant to chat with: not before 1.0. It needs keys, a renderer for answers, and a good reason to be in a shell.
+- A model of our own, an account with us, or a shop for add-ons. Whoever wants the assistant brings a model; whoever wants an add-on gets a file.
 - Updates that install themselves without having been asked to: a shell should not restart in the middle of something.

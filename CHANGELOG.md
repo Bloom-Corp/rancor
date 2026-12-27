@@ -3,6 +3,22 @@
 What is under a version here becomes the text of its release. Everything up to 0.4.0 is the history of
 [Smooth](https://github.com/fursonek/smooth), from which Rancor was made.
 
+## 0.14.0
+
+### New
+
+- **An assistant.** Ask in its window, and it answers or does it: finds and tidies files, opens apps, sets a timer, keeps everybody quiet. Before it changes anything it shows what it will do and waits
+  for your yes, and Win+Esc stops it. You bring the model: Claude with your key or through Claude Code, anything that speaks like OpenAI, or Ollama on your own computer. Off until you choose one.
+- **Your Android phone.** Its notifications, which you can answer from here, calls, music and battery; files in both directions, one clipboard, a touchpad and keyboard on the phone, and a way to let it ring.
+  It needs KDE Connect, a free app. Both show a code once; after that everything goes encrypted through your own network.
+- **Two computers, one pointer.** Push the pointer over the edge of the screen and it goes on, on the other computer, with the keyboard and the clipboard. Send files from Files, the ring or the shelf.
+  Ctrl+Alt+Esc brings the pointer back.
+- **The same setup everywhere.** Settings, notes and lists follow you to every computer through a folder you choose, such as one of OneDrive. If you change something on two of them, both changes stay.
+- **Add-ons.** A widget, a place in the ring or a word in the search from one small script. Its card says what it wants, and you say yes or no; each runs in a process of its own, away from your files and the net.
+  Three come with the source, and [docs/ADDONS.md](docs/ADDONS.md) says how to write one.
+
+This is the first time for phones and second computers. Tell us how it goes with yours.
+
 ## 0.13.0
 
 ### New

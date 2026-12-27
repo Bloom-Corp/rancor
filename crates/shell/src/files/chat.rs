@@ -191,7 +191,7 @@ impl Chat {
         let _ = store::save(&Self::list_file(), &self.list);
     }
     /// A new sheet. What the model is told stays the same for the whole talk.
-    fn fresh(&mut self, f: &mut Face<Act>) {
+    fn fresh(&mut self, f: &mut Face) {
         self.quiet();
         self.hands = hands_on();
         self.now = Talk { mind: self.mind.clone(), ..Default::default() };
@@ -232,7 +232,7 @@ impl Chat {
             }
         }
     }
-    fn ask(&mut self, e: &Env, f: &mut Face<Act>, text: &str) {
+    fn ask(&mut self, e: &Env, f: &mut Face, text: &str) {
         let text = text.trim().to_string();
         if text.is_empty() || self.live.is_some() {
             return;
@@ -262,7 +262,7 @@ impl Chat {
         f.timer(DOTS, Some(420));
         self.keep();
     }
-    fn news(&mut self, f: &mut Face<Act>, turn: u64, n: News) {
+    fn news(&mut self, f: &mut Face, turn: u64, n: News) {
         if turn != self.turn {
             return;
         }
@@ -312,7 +312,7 @@ impl Chat {
 
     // Setting it up.
 
-    fn begin_setup(&mut self, e: &Env, f: &mut Face<Act>) {
+    fn begin_setup(&mut self, e: &Env, f: &mut Face) {
         self.quiet();
         let m = &self.mind;
         let code = crate::install::claude().is_some();
@@ -328,7 +328,7 @@ impl Chat {
         self.search(e, f);
     }
     /// Which programs with models listen on this computer? Nothing else is asked.
-    fn search(&mut self, e: &Env, f: &mut Face<Act>) {
+    fn search(&mut self, e: &Env, f: &mut Face) {
         let Some(s) = &mut self.setup else { return };
         s.looking = true;
         let (link, h) = (e.link.clone(), f.h());
@@ -353,7 +353,7 @@ impl Chat {
         });
     }
     /// Ask once whether it answers, and keep it if so.
-    fn try_it(&mut self, e: &Env, f: &mut Face<Act>) {
+    fn try_it(&mut self, e: &Env, f: &mut Face) {
         let Some(s) = &mut self.setup else { return };
         let mut m = Mind { brain: s.pick, model: s.model.clone(), url: s.url.clone(), talk_only: self.mind.talk_only };
         s.wrong.clear();
@@ -402,7 +402,7 @@ impl Chat {
             });
         });
     }
-    fn settled(&mut self, f: &mut Face<Act>, m: Mind, key: String) {
+    fn settled(&mut self, f: &mut Face, m: Mind, key: String) {
         if key.is_empty() {
             let _ = std::fs::remove_file(key_file());
         } else {
@@ -423,7 +423,7 @@ impl Chat {
 
     // The page.
 
-    fn answer(&self, t: &Sheet<Act>, i: usize, s: &str, w: f32) -> Rc<Done> {
+    fn answer(&self, t: &Sheet, i: usize, s: &str, w: f32) -> Rc<Done> {
         let mut l = self.laid.borrow_mut();
         if l.0 != w {
             *l = (w, HashMap::new());
@@ -437,13 +437,13 @@ impl Chat {
             }
         }
     }
-    fn put_answer(&self, t: &mut Sheet<Act>, i: usize, s: &str, a: Rect, y: f32) -> f32 {
+    fn put_answer(&self, t: &mut Sheet, i: usize, s: &str, a: Rect, y: f32) -> f32 {
         let (d, c) = (self.answer(t, i, s, a.w), t.c);
         let h = d.high;
         t.draw(rect(a.x, y, a.w, h), move |p| draw(p, &c, &d, a.x, y));
         y + h
     }
-    fn put_plan(&self, t: &mut Sheet<Act>, p: &Plan, said: Option<bool>, a: Rect, y: f32) -> f32 {
+    fn put_plan(&self, t: &mut Sheet, p: &Plan, said: Option<bool>, a: Rect, y: f32) -> f32 {
         let c = t.c;
         let w = a.w;
         let lines: Vec<(f32, f32)> = p.0.iter().map(|s| (t.sh.measure(&s.say, 13.5, 500, Some(w - 70.0)).1, t.sh.measure(&s.on, 12.0, 400, Some(w - 70.0)).1.min(32.0))).collect();
@@ -471,7 +471,7 @@ impl Chat {
         }
         r.bottom()
     }
-    fn welcome(&self, t: &mut Sheet<Act>) {
+    fn welcome(&self, t: &mut Sheet) {
         let (a, c) = (t.area, t.c);
         let y = (a.h * 0.24).max(16.0);
         t.center(tr("What can I do for you?"), rect(a.x, y, a.w, 34.0), 26.0, 650, c.text);
@@ -506,7 +506,7 @@ impl Chat {
             t.place(r, tr(s), 14.0, Example(s));
         }
     }
-    fn put_setup(&self, t: &mut Sheet<Act>, s: &Setup) {
+    fn put_setup(&self, t: &mut Sheet, s: &Setup) {
         let c = t.c;
         let a = t.column(600.0);
         let mut y = 12.0;
@@ -573,9 +573,9 @@ impl Chat {
         t.reach(y + 10.0);
     }
     /// What there is to say about the one that is chosen. Answers where it ends.
-    fn put_choice(&self, t: &mut Sheet<Act>, s: &Setup, k: Brain, x: f32, mut y: f32, w: f32) -> f32 {
+    fn put_choice(&self, t: &mut Sheet, s: &Setup, k: Brain, x: f32, mut y: f32, w: f32) -> f32 {
         let c = t.c;
-        let label = |t: &mut Sheet<Act>, y: f32, s: &str| t.text(s, rect(x, y, w, 18.0), 12.0, 600, c.dim);
+        let label = |t: &mut Sheet, y: f32, s: &str| t.text(s, rect(x, y, w, 18.0), 12.0, 600, c.dim);
         let mut can = true;
         match k {
             Brain::Here => {
@@ -680,12 +680,13 @@ fn models(m: &Mind, key: &str) -> std::result::Result<Vec<String>, String> {
     Ok(list.iter().filter_map(|x| x["name"].as_str().or(x["id"].as_str())).filter(|n| !n.contains("embed")).map(|s| s.to_string()).collect())
 }
 
+impl super::sheet::Acts for Act {}
 impl Body for Chat {
     type Act = Act;
     const WHICH: Which = Which::Chat;
     const SIZE: (f32, f32) = (980.0, 700.0);
     const LEAST: (f32, f32) = (560.0, 460.0);
-    fn new(e: &mut Env, f: &mut Face<Act>, what: &str) -> Result<Self> {
+    fn new(e: &mut Env, f: &mut Face, what: &str) -> Result<Self> {
         let mut me = Chat {
             mind: ready().unwrap_or_default(),
             list: store::load(&Self::list_file()),
@@ -710,7 +711,7 @@ impl Body for Chat {
         Ok(me)
     }
     /// `ask ` and a question: it is asked at once.
-    fn open(&mut self, e: &mut Env, f: &mut Face<Act>, what: &str) {
+    fn open(&mut self, e: &mut Env, f: &mut Face, what: &str) {
         if let Some(q) = what.strip_prefix("ask ").filter(|_| self.mind.on()) {
             self.setup = None;
             self.fresh(f);
@@ -749,7 +750,7 @@ impl Body for Chat {
         }
         v
     }
-    fn bar(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn bar(&self, _: &Env, t: &mut Sheet) {
         let x = t.area.right() - 4.0;
         if self.setup.is_some() {
             if self.mind.on() {
@@ -759,7 +760,7 @@ impl Body for Chat {
         }
         t.tools(x, 28.0, vec![(g::EDIT, tr("New talk"), true, false, New), (g::MORE, tr("More"), true, false, More)]);
     }
-    fn page(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn page(&self, _: &Env, t: &mut Sheet) {
         if let Some(s) = &self.setup {
             return self.put_setup(t, s);
         }
@@ -838,7 +839,7 @@ impl Body for Chat {
         }
         t.reach(y + 22.0);
     }
-    fn placed(&mut self, f: &mut Face<Act>) {
+    fn placed(&mut self, f: &mut Face) {
         if self.setup.is_some() {
             return;
         }
@@ -861,7 +862,7 @@ impl Body for Chat {
         let h = kit::flow(&e.gfx.shared, &t, w, SIZE).map_or(20.0, |l| l.height());
         h.clamp(SIZE * kit::LEAD, 150.0) + 24.0 + 40.0
     }
-    fn in_foot(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn in_foot(&self, _: &Env, t: &mut Sheet) {
         let c = t.c;
         let a = t.area;
         let w = (a.w - 48.0).min(WIDE);
@@ -900,7 +901,7 @@ impl Body for Chat {
         };
         t.center(&format!("{}  ·  {to}  ·  {}", m.name(), tr("It can be wrong. Check what matters.")), rect(a.x + 10.0, r.bottom() + 5.0, a.w - 20.0, 18.0), 11.5, 400, c.faint);
     }
-    fn act(&mut self, e: &mut Env, f: &mut Face<Act>, a: Act) -> Result<()> {
+    fn act(&mut self, e: &mut Env, f: &mut Face, a: Act) -> Result<()> {
         f.fresh = true;
         match a {
             New => {
@@ -1061,18 +1062,18 @@ impl Body for Chat {
         }
         Ok(())
     }
-    fn context(&mut self, _: &mut Env, _: &mut Face<Act>, on: Option<Act>) -> Vec<Entry<Act>> {
+    fn context(&mut self, _: &mut Env, _: &mut Face, on: Option<Act>) -> Vec<Entry<Act>> {
         match on {
             Some(Open(id)) => vec![entry(g::DELETE, tr("Delete this talk"), "", Delete(id))],
             _ => vec![],
         }
     }
-    fn typed(&mut self, _: &mut Env, f: &mut Face<Act>, id: u16) {
+    fn typed(&mut self, _: &mut Env, f: &mut Face, id: u16) {
         if id == ASK {
             self.draft = f.text(ASK).into();
         }
     }
-    fn entered(&mut self, e: &mut Env, f: &mut Face<Act>, id: u16) {
+    fn entered(&mut self, e: &mut Env, f: &mut Face, id: u16) {
         let a = match id {
             ASK if self.live.is_some() => return,
             ASK => Send,
@@ -1080,7 +1081,7 @@ impl Body for Chat {
         };
         let _ = self.act(e, f, a);
     }
-    fn event(&mut self, _: &mut Env, f: &mut Face<Act>, ev: &super::win::Ev) -> Result<bool> {
+    fn event(&mut self, _: &mut Env, f: &mut Face, ev: &super::win::Ev) -> Result<bool> {
         // It may have been allowed in the settings in the meantime.
         if matches!(ev, super::win::Ev::Active(true)) {
             self.hands = hands_on();
@@ -1088,7 +1089,7 @@ impl Body for Chat {
         }
         Ok(false)
     }
-    fn key(&mut self, e: &mut Env, f: &mut Face<Act>, k: VIRTUAL_KEY, ctrl: bool, _: bool) -> Result<bool> {
+    fn key(&mut self, e: &mut Env, f: &mut Face, k: VIRTUAL_KEY, ctrl: bool, _: bool) -> Result<bool> {
         let a = match k {
             VK_ESCAPE if self.live.is_some() => Stop,
             VK_ESCAPE if self.setup.is_some() && self.mind.on() => Leave,
@@ -1099,14 +1100,14 @@ impl Body for Chat {
         self.act(e, f, a)?;
         Ok(true)
     }
-    fn tick(&mut self, _: &mut Env, f: &mut Face<Act>, id: usize) -> Result<()> {
+    fn tick(&mut self, _: &mut Env, f: &mut Face, id: usize) -> Result<()> {
         if id == DOTS {
             self.dots += 1;
             f.fresh |= self.live.as_ref().is_some_and(|l| l.text.is_empty()) && !self.waits();
         }
         Ok(())
     }
-    fn dropped(&mut self, _: &mut Env, f: &mut Face<Act>, files: Vec<String>) {
+    fn dropped(&mut self, _: &mut Env, f: &mut Face, files: Vec<String>) {
         /// What is longer would leave no room for the answer.
         const LONG: u64 = 120_000;
         for p in files {
@@ -1126,7 +1127,7 @@ impl Body for Chat {
             }
         }
     }
-    fn shut(&mut self, _: &mut Env, f: &mut Face<Act>) -> bool {
+    fn shut(&mut self, _: &mut Env, f: &mut Face) -> bool {
         let _ = f;
         self.quiet();
         self.talker = None;

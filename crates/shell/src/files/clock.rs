@@ -116,7 +116,7 @@ impl Clock {
         });
     }
     /// Look again when something is due, or when the minute changes; faster while a stopwatch can be seen.
-    fn wind(&self, f: &Face<Act>) {
+    fn wind(&self, f: &Face) {
         let t = now();
         let running = self.all.timers.iter().any(|x| x.ends.is_some());
         let ms = match self.tab {
@@ -127,7 +127,7 @@ impl Clock {
         };
         f.timer(EVERY, Some(ms));
     }
-    fn ring(&mut self, f: &mut Face<Act>, id: u32) {
+    fn ring(&mut self, f: &mut Face, id: u32) {
         if matches!(self.open, Some(Open::Ringing(i, ..)) if i == id) {
             return;
         }
@@ -148,7 +148,7 @@ impl Clock {
         f.fresh = true;
         f.s.show();
     }
-    fn hush(&mut self, e: &Env, f: &mut Face<Act>, later: bool) {
+    fn hush(&mut self, e: &Env, f: &mut Face, later: bool) {
         let Some(Open::Ringing(id, name, _, _)) = self.open.take() else { return };
         alarm::play(None, false);
         f.timer(3, None);
@@ -163,14 +163,14 @@ impl Clock {
         f.fresh = true;
         self.wind(f);
     }
-    fn begin_edit(&mut self, f: &mut Face<Act>, a: Alarm, new: bool) {
+    fn begin_edit(&mut self, f: &mut Face, a: Alarm, new: bool) {
         f.set(AT, &clean_time(a.at, util::system_look().h24));
         f.set(NAME, &a.name);
         f.go_to(AT);
         self.wrong = false;
         self.open = Some(Open::Alarm(a, new));
     }
-    fn start(&mut self, e: &Env, f: &mut Face<Act>, secs: i64) {
+    fn start(&mut self, e: &Env, f: &mut Face, secs: i64) {
         // The same length again is the same timer.
         let t = now();
         let id = match self.all.timers.iter_mut().find(|x| x.secs == secs && x.ends.is_none()) {
@@ -218,7 +218,7 @@ fn days(a: &Alarm) -> String {
     }
 }
 /// A small clock with hands.
-fn face(t: &mut Sheet<Act>, r: Rect, minutes: i64, day: bool) {
+fn face(t: &mut Sheet, r: Rect, minutes: i64, day: bool) {
     let c = t.c;
     t.draw(r, move |p| {
         let (x, y, q) = (r.cx(), r.cy(), r.w / 2.0);
@@ -240,18 +240,19 @@ fn face(t: &mut Sheet<Act>, r: Rect, minutes: i64, day: bool) {
     });
 }
 
+impl super::sheet::Acts for Act {}
 impl Body for Clock {
     type Act = Act;
     const WHICH: Which = Which::Clock;
     const SIZE: (f32, f32) = (820.0, 600.0);
-    fn new(e: &mut Env, f: &mut Face<Act>, what: &str) -> Result<Self> {
+    fn new(e: &mut Env, f: &mut Face, what: &str) -> Result<Self> {
         let all: Clocks = store::load(&file());
         let mut c = Clock { all, tab: Tab::Alarms, open: None, paper: e.gfx.layer()?, begun: Instant::now(), begun_at: util::now() * 1000, wrong: false, painted: -1 };
         c.open(e, f, what);
         c.wind(f);
         Ok(c)
     }
-    fn open(&mut self, _: &mut Env, f: &mut Face<Act>, what: &str) {
+    fn open(&mut self, _: &mut Env, f: &mut Face, what: &str) {
         if let Some(id) = what.strip_prefix("ring:").and_then(|s| s.parse().ok()) {
             self.ring(f, id);
         } else {
@@ -284,12 +285,12 @@ impl Body for Clock {
             Row::go(g::CLOCK, tr("Stopwatch"), self.tab == Tab::Watch, Tab(self::Tab::Watch)),
         ]
     }
-    fn bar(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn bar(&self, _: &Env, t: &mut Sheet) {
         if matches!(self.tab, Tab::World | Tab::Alarms) {
             t.tools(t.area.right(), 28.0, vec![(g::ADD, if self.tab == Tab::World { tr("Add a place") } else { tr("Add an alarm") }, true, false, Add)]);
         }
     }
-    fn page(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn page(&self, _: &Env, t: &mut Sheet) {
         let c = t.c;
         let (here, h24) = (now(), t.h24);
         let col = t.column(640.0);
@@ -426,7 +427,7 @@ impl Body for Clock {
             Open::Ringing(..) => 320.0,
         })
     }
-    fn in_panel(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn in_panel(&self, _: &Env, t: &mut Sheet) {
         let (c, a) = (t.c, t.area);
         let (x, w) = (a.x + 22.0, a.w - 44.0);
         let mut y = a.y + 20.0;
@@ -491,7 +492,7 @@ impl Body for Clock {
             }
         }
     }
-    fn shut_panel(&mut self, e: &mut Env, f: &mut Face<Act>) {
+    fn shut_panel(&mut self, e: &mut Env, f: &mut Face) {
         if matches!(self.open, Some(Open::Ringing(..))) {
             return self.hush(e, f, false);
         }
@@ -499,7 +500,7 @@ impl Body for Clock {
         alarm::play(None, false);
         f.no_focus();
     }
-    fn act(&mut self, e: &mut Env, f: &mut Face<Act>, a: Act) -> Result<()> {
+    fn act(&mut self, e: &mut Env, f: &mut Face, a: Act) -> Result<()> {
         let t = now();
         match a {
             Tab(tab) => {
@@ -633,17 +634,17 @@ impl Body for Clock {
         self.wind(f);
         Ok(())
     }
-    fn context(&mut self, _: &mut Env, _: &mut Face<Act>, on: Option<Act>) -> Vec<Entry<Act>> {
+    fn context(&mut self, _: &mut Env, _: &mut Face, on: Option<Act>) -> Vec<Entry<Act>> {
         match on {
             Some(Edit(id)) => vec![entry(g::EDIT, tr("Edit"), "", Edit(id)), entry(g::DELETE, tr("Delete"), "", Drop(id))],
             Some(Unplace(i)) => vec![entry(g::DELETE, tr("Remove"), "", Forget(i))],
             _ => vec![],
         }
     }
-    fn typed(&mut self, _: &mut Env, _: &mut Face<Act>, _: u16) {
+    fn typed(&mut self, _: &mut Env, _: &mut Face, _: u16) {
         self.wrong = false;
     }
-    fn entered(&mut self, e: &mut Env, f: &mut Face<Act>, id: u16) {
+    fn entered(&mut self, e: &mut Env, f: &mut Face, id: u16) {
         if id == LONG {
             let s = f.text(LONG).trim().to_string();
             let secs = match s.parse::<i64>() {
@@ -664,7 +665,7 @@ impl Body for Clock {
             let _ = self.act(e, f, Keep);
         }
     }
-    fn key(&mut self, e: &mut Env, f: &mut Face<Act>, k: VIRTUAL_KEY, ctrl: bool, _: bool) -> Result<bool> {
+    fn key(&mut self, e: &mut Env, f: &mut Face, k: VIRTUAL_KEY, ctrl: bool, _: bool) -> Result<bool> {
         if let Some(Open::Ringing(..)) = self.open {
             if matches!(k, VK_RETURN | VK_SPACE) {
                 self.hush(e, f, false);
@@ -683,7 +684,7 @@ impl Body for Clock {
         }
         Ok(true)
     }
-    fn tick(&mut self, e: &mut Env, f: &mut Face<Act>, id: usize) -> Result<()> {
+    fn tick(&mut self, e: &mut Env, f: &mut Face, id: usize) -> Result<()> {
         if id == 3 {
             self.hush(e, f, false);
             return Ok(());
@@ -702,10 +703,10 @@ impl Body for Clock {
         self.wind(f);
         Ok(())
     }
-    fn dress(&mut self, _: &Env, f: &mut Face<Act>) -> Result<()> {
+    fn dress(&mut self, _: &Env, f: &mut Face) -> Result<()> {
         super::kit::above(&f.over, &self.paper.visual)
     }
-    fn paint(&mut self, e: &mut Env, f: &mut Face<Act>) -> Result<()> {
+    fn paint(&mut self, e: &mut Env, f: &mut Face) -> Result<()> {
         let on = self.tab == self::Tab::Watch;
         self.paper.visual.SetIsVisible(on)?;
         if on {
@@ -720,13 +721,13 @@ impl Body for Clock {
         }
         Ok(())
     }
-    fn portrait(&mut self, e: &Env, f: &Face<Act>, p: &mut Painter) {
+    fn portrait(&mut self, e: &Env, f: &Face, p: &mut Painter) {
         if self.tab == self::Tab::Watch {
             let a = f.area();
             self.digits(p, a.x + (a.w - (6.0 * 42.0 + 40.0)) / 2.0, super::room::TOP + 18.0, e.pal.text);
         }
     }
-    fn shut(&mut self, e: &mut Env, f: &mut Face<Act>) -> bool {
+    fn shut(&mut self, e: &mut Env, f: &mut Face) -> bool {
         self.hush(e, f, false);
         alarm::play(None, false);
         true

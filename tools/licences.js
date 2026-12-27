@@ -39,6 +39,7 @@ for (const [name, licence, where, file] of [
     ['Wuffs, in libghostty-vt', 'Apache-2.0 OR MIT', 'https://github.com/google/wuffs', 'wuffs'],
     ['uucode, in libghostty-vt', 'MIT AND Unicode-3.0', 'https://github.com/jacobsandlund/uucode', 'uucode'],
     ['Zig, in libghostty-vt', 'MIT', 'https://ziglang.org', 'zig'],
+    ['QuickJS-ng, which runs add-ons', 'MIT', 'https://github.com/quickjs-ng/quickjs', 'quickjs'],
     ['How to speak with winget (winget-cli)', 'MIT', 'https://github.com/microsoft/winget-cli', 'winget'],
 ]) {
     out += `${name}  ${licence}\n    ${where}\n`;

@@ -171,18 +171,18 @@ pub fn app(which: Which, with: &str) -> bool {
 }
 fn room(e: &mut Env, which: Which, what: &str) -> Result<Box<dyn Window>> {
     Ok(match which {
-        Which::Store => Box::new(Room::<centre::Centre>::new(e, what)?),
-        Which::Clock => Box::new(Room::<clock::Clock>::new(e, what)?),
-        Which::Terminal => Box::new(Room::<console::Console<false>>::new(e, what)?),
-        Which::Drop => Box::new(Room::<console::Console<true>>::new(e, what)?),
-        Which::Calendar => Box::new(Room::<calendar::Calendar>::new(e, what)?),
-        Which::Photos => Box::new(Room::<gallery::Gallery>::new(e, what)?),
-        Which::Player => Box::new(Room::<player::Player>::new(e, what)?),
-        Which::Voice => Box::new(Room::<voice::Voice>::new(e, what)?),
-        Which::Camera => Box::new(Room::<camera::Camera>::new(e, what)?),
-        Which::Text => Box::new(Room::<text::Text>::new(e, what)?),
-        Which::Chat => Box::new(Room::<chat::Chat>::new(e, what)?),
-        _ => Box::new(Room::<sums::Sums>::new(e, what)?),
+        Which::Store => Box::new(Room::new::<centre::Centre>(e, what)?),
+        Which::Clock => Box::new(Room::new::<clock::Clock>(e, what)?),
+        Which::Terminal => Box::new(Room::new::<console::Console>(e, what)?),
+        Which::Drop => Box::new(Room::other::<console::Console>(e, what, which)?),
+        Which::Calendar => Box::new(Room::new::<calendar::Calendar>(e, what)?),
+        Which::Photos => Box::new(Room::new::<gallery::Gallery>(e, what)?),
+        Which::Player => Box::new(Room::new::<player::Player>(e, what)?),
+        Which::Voice => Box::new(Room::new::<voice::Voice>(e, what)?),
+        Which::Camera => Box::new(Room::new::<camera::Camera>(e, what)?),
+        Which::Text => Box::new(Room::new::<text::Text>(e, what)?),
+        Which::Chat => Box::new(Room::new::<chat::Chat>(e, what)?),
+        _ => Box::new(Room::new::<sums::Sums>(e, what)?),
     })
 }
 /// A command line in this folder: ours, or that of Windows if the user wants it so.

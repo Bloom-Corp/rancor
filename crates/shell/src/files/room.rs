@@ -3,7 +3,7 @@
 //! are the same in all of them.
 use super::kit::{self, style, Did, Entry, Lights, Menu};
 use super::scroll::Scroll;
-use super::sheet::{Does, Kind, List, Place, Row, Sheet, Written};
+use super::sheet::{Acts, Deed, Does, Kind, List, Place, Row, Sheet, Written};
 use super::win::{self, Button, Cursor, Ev, Stage};
 use super::{Env, Link, Which};
 use crate::win::{capture, held};
@@ -30,7 +30,7 @@ pub const FREE: usize = 100;
 /// One of our programs.
 #[allow(unused_variables)]
 pub trait Body: Sized + 'static {
-    type Act: Clone + PartialEq + 'static;
+    type Act: Acts;
     const WHICH: Which;
     const SIZE: (f32, f32) = (980.0, 680.0);
     const LEAST: (f32, f32) = (520.0, 420.0);
@@ -38,9 +38,9 @@ pub trait Body: Sized + 'static {
     /// The page goes up to the edge of the window, below the bar, and is not scrolled by us.
     const BARE: bool = false;
     /// `what`: what it was started with, often nothing.
-    fn new(e: &mut Env, f: &mut Face<Self::Act>, what: &str) -> Result<Self>;
+    fn new(e: &mut Env, f: &mut Face, what: &str) -> Result<Self>;
     /// It was asked for once more while it was open.
-    fn open(&mut self, e: &mut Env, f: &mut Face<Self::Act>, what: &str) {}
+    fn open(&mut self, e: &mut Env, f: &mut Face, what: &str) {}
     fn title(&self) -> String {
         Self::WHICH.name().into()
     }
@@ -48,8 +48,8 @@ pub trait Body: Sized + 'static {
         vec![]
     }
     /// What stands in the bar. Its area is what is left beside the title.
-    fn bar(&self, e: &Env, t: &mut Sheet<Self::Act>) {}
-    fn page(&self, e: &Env, t: &mut Sheet<Self::Act>) {}
+    fn bar(&self, e: &Env, t: &mut Sheet) {}
+    fn page(&self, e: &Env, t: &mut Sheet) {}
     /// How much higher the bar is, for what has to stay in sight above the page. `bar` paints that too, below `TOP`.
     fn head(&self, e: &Env, w: f32) -> f32 {
         0.0
@@ -58,60 +58,60 @@ pub trait Body: Sized + 'static {
     fn foot(&self, e: &Env, w: f32) -> f32 {
         0.0
     }
-    fn in_foot(&self, e: &Env, t: &mut Sheet<Self::Act>) {}
+    fn in_foot(&self, e: &Env, t: &mut Sheet) {}
     /// Painted before what is on the page, for those with too much on it to put it into a list. It only has to paint
     /// what the painter sees.
     fn behind(&self, p: &mut Painter, pal: &Palette) {}
     /// The page is laid out, but nothing of it is painted yet: now it can be scrolled.
-    fn placed(&mut self, f: &mut Face<Self::Act>) {}
+    fn placed(&mut self, f: &mut Face) {}
     /// The preview wants the next thing.
-    fn step(&mut self, f: &mut Face<Self::Act>, s: Step) -> Option<Item> {
+    fn step(&mut self, f: &mut Face, s: Step) -> Option<Item> {
         None
     }
     /// A window in the window: how wide it is, and what stands in it. As long as it is there nothing else can be done.
     fn panel(&self, e: &Env) -> Option<f32> {
         None
     }
-    fn in_panel(&self, e: &Env, t: &mut Sheet<Self::Act>) {}
+    fn in_panel(&self, e: &Env, t: &mut Sheet) {}
     /// Escape, or a click beside the panel.
-    fn shut_panel(&mut self, e: &mut Env, f: &mut Face<Self::Act>) {}
-    fn act(&mut self, e: &mut Env, f: &mut Face<Self::Act>, a: Self::Act) -> Result<()>;
+    fn shut_panel(&mut self, e: &mut Env, f: &mut Face) {}
+    fn act(&mut self, e: &mut Env, f: &mut Face, a: Self::Act) -> Result<()>;
     /// The text in a field is another one now.
-    fn typed(&mut self, e: &mut Env, f: &mut Face<Self::Act>, id: u16) {}
+    fn typed(&mut self, e: &mut Env, f: &mut Face, id: u16) {}
     /// Enter in a field.
-    fn entered(&mut self, e: &mut Env, f: &mut Face<Self::Act>, id: u16) {}
-    fn slid(&mut self, e: &mut Env, f: &mut Face<Self::Act>, id: u16, v: f32, done: bool) {}
+    fn entered(&mut self, e: &mut Env, f: &mut Face, id: u16) {}
+    fn slid(&mut self, e: &mut Env, f: &mut Face, id: u16, v: f32, done: bool) {}
     /// Everything that happens comes here first. True: it is dealt with.
-    fn event(&mut self, e: &mut Env, f: &mut Face<Self::Act>, ev: &Ev) -> Result<bool> {
+    fn event(&mut self, e: &mut Env, f: &mut Face, ev: &Ev) -> Result<bool> {
         Ok(false)
     }
-    fn key(&mut self, e: &mut Env, f: &mut Face<Self::Act>, k: VIRTUAL_KEY, ctrl: bool, shift: bool) -> Result<bool> {
+    fn key(&mut self, e: &mut Env, f: &mut Face, k: VIRTUAL_KEY, ctrl: bool, shift: bool) -> Result<bool> {
         Ok(false)
     }
-    fn tick(&mut self, e: &mut Env, f: &mut Face<Self::Act>, id: usize) -> Result<()> {
+    fn tick(&mut self, e: &mut Env, f: &mut Face, id: usize) -> Result<()> {
         Ok(())
     }
     /// A click with the right button, on something or beside it.
-    fn context(&mut self, e: &mut Env, f: &mut Face<Self::Act>, on: Option<Self::Act>) -> Vec<Entry<Self::Act>> {
+    fn context(&mut self, e: &mut Env, f: &mut Face, on: Option<Self::Act>) -> Vec<Entry<Self::Act>> {
         vec![]
     }
-    fn dropped(&mut self, e: &mut Env, f: &mut Face<Self::Act>, files: Vec<String>) {}
+    fn dropped(&mut self, e: &mut Env, f: &mut Face, files: Vec<String>) {}
     /// Visuals of its own are put into `f.under` and `f.over`, which are empty now.
-    fn dress(&mut self, e: &Env, f: &mut Face<Self::Act>) -> Result<()> {
+    fn dress(&mut self, e: &Env, f: &mut Face) -> Result<()> {
         Ok(())
     }
     /// After everything else has been painted.
-    fn paint(&mut self, e: &mut Env, f: &mut Face<Self::Act>) -> Result<()> {
+    fn paint(&mut self, e: &mut Env, f: &mut Face) -> Result<()> {
         Ok(())
     }
     /// What has layers of its own paints them into a picture of the window here.
-    fn portrait(&mut self, e: &Env, f: &Face<Self::Act>, p: &mut Painter) {}
+    fn portrait(&mut self, e: &Env, f: &Face, p: &mut Painter) {}
     /// It is made and painted, and is to be seen.
-    fn show(&mut self, e: &mut Env, f: &mut Face<Self::Act>) {
+    fn show(&mut self, e: &mut Env, f: &mut Face) {
         f.s.show();
     }
     /// May the window be closed?
-    fn shut(&mut self, e: &mut Env, f: &mut Face<Self::Act>) -> bool {
+    fn shut(&mut self, e: &mut Env, f: &mut Face) -> bool {
         true
     }
 }
@@ -130,8 +130,8 @@ pub trait Window {
     fn step(&mut self, s: Step) -> Option<Item>;
 }
 
-enum Press<A> {
-    Place(Place<A>),
+enum Press {
+    Place(Place),
     Slide(u16, Rect),
     Text(Written),
     Bar(f32, f32),
@@ -146,7 +146,7 @@ enum Part {
     Panel,
 }
 
-pub struct Face<A> {
+pub struct Face {
     pub s: Stage,
     /// Below and above what is painted on the page, but below the bar.
     pub under: ContainerVisual,
@@ -180,12 +180,12 @@ pub struct Face<A> {
     top: f32,
     foot: f32,
     side_y: f32,
-    page: List<A>,
+    page: List,
     /// A page that does not scroll is painted in one piece.
     whole: Layer,
     spoilt: bool,
     /// At the side, at the top, at the bottom.
-    lists: [List<A>; 3],
+    lists: [List; 3],
     layers: [Layer; 3],
     base: ContainerVisual,
     frost: [Frost; 2],
@@ -196,24 +196,24 @@ pub struct Face<A> {
     caret: Caret,
     lights: Lights,
     over_lights: bool,
-    menu: Option<Menu<A>>,
-    gone: Vec<Menu<A>>,
-    press: Option<Press<A>>,
+    menu: Option<Menu<Deed>>,
+    gone: Vec<Menu<Deed>>,
+    press: Option<Press>,
     from: (f32, f32),
     word: Option<String>,
     said: Layer,
-    panel: Option<Panel<A>>,
+    panel: Option<Panel>,
     left: Option<(Glass, Layer)>,
 }
-struct Panel<A> {
+struct Panel {
     glass: Glass,
     layer: Layer,
-    list: List<A>,
+    list: List,
     r: Rect,
 }
 
-impl<A: Clone + PartialEq + 'static> Face<A> {
-    fn new(e: &Env, which: Which, size: (f32, f32), least: (f32, f32), side: bool, bare: bool) -> Result<Face<A>> {
+impl Face {
+    fn new(e: &Env, which: Which, size: (f32, f32), least: (f32, f32), side: bool, bare: bool) -> Result<Face> {
         let keep: HashMap<String, (f32, f32)> = store::load(&sizes());
         let size = keep.get(which.id()).copied().filter(|s| s.0 >= least.0 && s.1 >= least.1).unwrap_or(size);
         let s = Stage::new(&e.gfx, which.name(), size, None)?;
@@ -270,6 +270,9 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
     }
     pub fn h(&self) -> isize {
         self.s.h
+    }
+    pub fn which(&self) -> Which {
+        self.which
     }
     pub fn has_side(&self) -> bool {
         self.side && !self.narrow
@@ -369,7 +372,10 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
     pub fn busy(&self) -> bool {
         self.menu.is_some() || self.panel.is_some()
     }
-    pub fn pop(&mut self, e: &Env, at: (f32, f32), right: bool, v: Vec<Entry<A>>) -> Result<()> {
+    pub fn pop(&mut self, e: &Env, at: (f32, f32), right: bool, v: Vec<Entry<impl Acts>>) -> Result<()> {
+        self.pop_up(e, at, right, v.into_iter().map(Entry::plain).collect())
+    }
+    fn pop_up(&mut self, e: &Env, at: (f32, f32), right: bool, v: Vec<Entry<Deed>>) -> Result<()> {
         self.close_menu(e)?;
         if v.is_empty() {
             return Ok(());
@@ -382,14 +388,17 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
         Ok(())
     }
     /// A menu below what does `a`.
-    pub fn pop_under(&mut self, e: &Env, a: &A, v: Vec<Entry<A>>) -> Result<()> {
+    pub fn pop_under<A: Acts>(&mut self, e: &Env, a: &A, v: Vec<Entry<A>>) -> Result<()> {
         let r = self.where_is(a).unwrap_or(rect(self.from.0, self.from.1, 0.0, 0.0));
         let right = r.cx() > self.s.w * 0.6;
         self.pop(e, (if right { r.right() } else { r.x }, r.bottom() + 6.0), right, v)
     }
     /// The place in the window of what does `a`.
-    pub fn where_is(&self, a: &A) -> Option<Rect> {
-        let is = |p: &&Place<A>| p.does == Does::Act(a.clone());
+    pub fn where_is(&self, a: &impl Acts) -> Option<Rect> {
+        self.stands_at(Does::Act(a.clone().into()))
+    }
+    fn stands_at(&self, does: Does) -> Option<Rect> {
+        let is = |p: &&Place| p.does == does;
         if let Some(p) = &self.panel {
             return p.list.places.iter().find(is).map(|x| x.r);
         }
@@ -487,7 +496,7 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
         }
         self.lights.paint(&self.s, &self.pal(e), if self.has_side() { 24.0 } else { 20.0 }, 21.0, self.over_lights, self.active)
     }
-    fn hit(&self, x: f32, y: f32) -> Option<(Part, &Place<A>)> {
+    fn hit(&self, x: f32, y: f32) -> Option<(Part, &Place)> {
         if let Some(p) = &self.panel {
             return p.list.hit(x, y).map(|s| (Part::Panel, s));
         }
@@ -574,7 +583,7 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
             None => self.ring.hide(Duration::from_millis(60)),
         }
     }
-    fn of(&self, part: Part) -> &List<A> {
+    fn of(&self, part: Part) -> &List {
         match part {
             Part::Side => &self.lists[0],
             Part::Top => &self.lists[1],
@@ -623,24 +632,111 @@ fn sizes() -> std::path::PathBuf {
     rancor_platform::util::data_dir().join("windows.json")
 }
 
-pub struct Room<B: Body> {
-    pub f: Face<B::Act>,
-    pub b: B,
+/// An app as the frame sees it.
+trait Inner {
+    fn any(&mut self) -> &mut dyn Any;
+    fn title(&self) -> String;
+    fn side(&self, e: &Env) -> Vec<Row<Deed>>;
+    fn bar(&self, e: &Env, t: &mut Sheet);
+    fn page(&self, e: &Env, t: &mut Sheet);
+    fn head(&self, e: &Env, w: f32) -> f32;
+    fn foot(&self, e: &Env, w: f32) -> f32;
+    fn in_foot(&self, e: &Env, t: &mut Sheet);
+    fn behind(&self, p: &mut Painter, pal: &Palette);
+    fn placed(&mut self, f: &mut Face);
+    fn step(&mut self, f: &mut Face, s: Step) -> Option<Item>;
+    fn panel(&self, e: &Env) -> Option<f32>;
+    fn in_panel(&self, e: &Env, t: &mut Sheet);
+    fn shut_panel(&mut self, e: &mut Env, f: &mut Face);
+    fn act(&mut self, e: &mut Env, f: &mut Face, a: Deed) -> Result<()>;
+    fn typed(&mut self, e: &mut Env, f: &mut Face, id: u16);
+    fn entered(&mut self, e: &mut Env, f: &mut Face, id: u16);
+    fn slid(&mut self, e: &mut Env, f: &mut Face, id: u16, v: f32, done: bool);
+    fn event(&mut self, e: &mut Env, f: &mut Face, ev: &Ev) -> Result<bool>;
+    fn key(&mut self, e: &mut Env, f: &mut Face, k: VIRTUAL_KEY, ctrl: bool, shift: bool) -> Result<bool>;
+    fn tick(&mut self, e: &mut Env, f: &mut Face, id: usize) -> Result<()>;
+    fn context(&mut self, e: &mut Env, f: &mut Face, on: Option<Deed>) -> Vec<Entry<Deed>>;
+    fn dropped(&mut self, e: &mut Env, f: &mut Face, files: Vec<String>);
+    fn dress(&mut self, e: &Env, f: &mut Face) -> Result<()>;
+    fn paint(&mut self, e: &mut Env, f: &mut Face) -> Result<()>;
+    fn portrait(&mut self, e: &Env, f: &Face, p: &mut Painter);
+    fn show(&mut self, e: &mut Env, f: &mut Face);
+    fn shut(&mut self, e: &mut Env, f: &mut Face) -> bool;
+    fn open(&mut self, e: &mut Env, f: &mut Face, what: &str);
 }
-impl<B: Body> Room<B> {
-    pub fn new(e: &mut Env, what: &str) -> Result<Room<B>> {
-        let mut f = Face::new(e, B::WHICH, B::SIZE, B::LEAST, B::HAS_SIDE, B::BARE)?;
+macro_rules! same {
+    ($(fn $n:ident(&self $(, $a:ident: $t:ty)*) $(-> $r:ty)?;)* mut $(fn $m:ident(&mut self $(, $b:ident: $u:ty)*) $(-> $s:ty)?;)*) => {
+        $(fn $n(&self $(, $a: $t)*) $(-> $r)? { Body::$n(self $(, $a)*) })*
+        $(fn $m(&mut self $(, $b: $u)*) $(-> $s)? { Body::$m(self $(, $b)*) })*
+    };
+}
+impl<B: Body> Inner for B {
+    fn any(&mut self) -> &mut dyn Any {
+        self
+    }
+    fn side(&self, e: &Env) -> Vec<Row<Deed>> {
+        Body::side(self, e).into_iter().map(Row::plain).collect()
+    }
+    fn act(&mut self, e: &mut Env, f: &mut Face, a: Deed) -> Result<()> {
+        a.of().map_or(Ok(()), |a| Body::act(self, e, f, a))
+    }
+    fn context(&mut self, e: &mut Env, f: &mut Face, on: Option<Deed>) -> Vec<Entry<Deed>> {
+        Body::context(self, e, f, on.and_then(|a| a.of())).into_iter().map(Entry::plain).collect()
+    }
+    same! {
+        fn title(&self) -> String;
+        fn bar(&self, e: &Env, t: &mut Sheet);
+        fn page(&self, e: &Env, t: &mut Sheet);
+        fn head(&self, e: &Env, w: f32) -> f32;
+        fn foot(&self, e: &Env, w: f32) -> f32;
+        fn in_foot(&self, e: &Env, t: &mut Sheet);
+        fn behind(&self, p: &mut Painter, pal: &Palette);
+        fn panel(&self, e: &Env) -> Option<f32>;
+        fn in_panel(&self, e: &Env, t: &mut Sheet);
+        mut
+        fn placed(&mut self, f: &mut Face);
+        fn step(&mut self, f: &mut Face, s: Step) -> Option<Item>;
+        fn shut_panel(&mut self, e: &mut Env, f: &mut Face);
+        fn typed(&mut self, e: &mut Env, f: &mut Face, id: u16);
+        fn entered(&mut self, e: &mut Env, f: &mut Face, id: u16);
+        fn slid(&mut self, e: &mut Env, f: &mut Face, id: u16, v: f32, done: bool);
+        fn event(&mut self, e: &mut Env, f: &mut Face, ev: &Ev) -> Result<bool>;
+        fn key(&mut self, e: &mut Env, f: &mut Face, k: VIRTUAL_KEY, ctrl: bool, shift: bool) -> Result<bool>;
+        fn tick(&mut self, e: &mut Env, f: &mut Face, id: usize) -> Result<()>;
+        fn dropped(&mut self, e: &mut Env, f: &mut Face, files: Vec<String>);
+        fn dress(&mut self, e: &Env, f: &mut Face) -> Result<()>;
+        fn paint(&mut self, e: &mut Env, f: &mut Face) -> Result<()>;
+        fn portrait(&mut self, e: &Env, f: &Face, p: &mut Painter);
+        fn show(&mut self, e: &mut Env, f: &mut Face);
+        fn shut(&mut self, e: &mut Env, f: &mut Face) -> bool;
+        fn open(&mut self, e: &mut Env, f: &mut Face, what: &str);
+    }
+}
+
+pub struct Room {
+    f: Face,
+    b: Box<dyn Inner>,
+}
+impl Room {
+    pub fn new<B: Body>(e: &mut Env, what: &str) -> Result<Room> {
+        Self::other::<B>(e, what, B::WHICH)
+    }
+    /// The same app under another name.
+    pub fn other<B: Body>(e: &mut Env, what: &str, which: Which) -> Result<Room> {
+        let mut f = Face::new(e, which, B::SIZE, B::LEAST, B::HAS_SIDE, B::BARE)?;
         win::least(f.h(), B::LEAST);
         f.dress(e)?;
-        let mut b = B::new(e, &mut f, what)?;
-        b.dress(e, &mut f)?;
-        super::drag::accept(f.h());
-        let mut r = Room { f, b };
-        Window::paint(&mut r, e)?;
-        r.b.show(e, &mut r.f);
-        Ok(r)
+        let b = Box::new(B::new(e, &mut f, what)?);
+        Room { f, b }.ready(e)
     }
-    fn act(&mut self, e: &mut Env, a: B::Act) -> Result<()> {
+    fn ready(mut self, e: &mut Env) -> Result<Room> {
+        self.b.dress(e, &mut self.f)?;
+        super::drag::accept(self.f.h());
+        Window::paint(&mut self, e)?;
+        self.b.show(e, &mut self.f);
+        Ok(self)
+    }
+    fn act(&mut self, e: &mut Env, a: Deed) -> Result<()> {
         self.f.fresh = true;
         self.b.act(e, &mut self.f, a)
     }
@@ -935,7 +1031,7 @@ impl<B: Body> Room<B> {
         if b == Button::Right {
             let v = self.b.context(e, f, on.and_then(|p| if let Does::Act(a) = p.does { Some(a) } else { None }));
             f.fresh = true;
-            return f.pop(e, (x, y), false, v);
+            return f.pop_up(e, (x, y), false, v);
         }
         let Some(p) = on.filter(|_| b == Button::Left) else {
             if f.focus.is_some() {
@@ -1237,7 +1333,7 @@ fn along(r: Rect, x: f32) -> f32 {
     ((x - r.x - 8.0) / (r.w - 16.0).max(1.0)).clamp(0.0, 1.0)
 }
 
-impl<B: Body> Window for Room<B> {
+impl Window for Room {
     fn h(&self) -> isize {
         self.f.h()
     }
@@ -1419,8 +1515,8 @@ impl<B: Body> Window for Room<B> {
             f.paint_lights(e)?;
             f.hold();
             f.s.title(&match self.b.title() {
-                t if t.is_empty() || t == B::WHICH.name() => B::WHICH.name().into(),
-                t => format!("{t} – {}", B::WHICH.name()),
+                t if t.is_empty() || t == f.which.name() => f.which.name().into(),
+                t => format!("{t} – {}", f.which.name()),
             });
             f.paint_caret(e)?;
             f.paint_ring()?;
@@ -1434,21 +1530,25 @@ impl<B: Body> Window for Room<B> {
 }
 
 /// The same as `tell` for what changes nothing that we paint.
-pub fn hint<B: Body>(link: &Link, h: isize, say: impl FnOnce(&mut B, &mut Env, &mut Face<B::Act>) + Send + 'static) {
+pub fn hint<B: Body>(link: &Link, h: isize, say: impl FnOnce(&mut B, &mut Env, &mut Face) + Send + 'static) {
     link.send(move |a| {
         let e = &mut a.env;
-        if let Some(r) = a.rooms.iter_mut().find(|r| r.h() == h).and_then(|r| r.any().downcast_mut::<Room<B>>()) {
-            say(&mut r.b, e, &mut r.f);
+        if let Some(r) = a.rooms.iter_mut().find(|r| r.h() == h).and_then(|r| r.any().downcast_mut::<Room>()) {
+            if let Some(b) = r.b.any().downcast_mut::<B>() {
+                say(b, e, &mut r.f);
+            }
         }
     });
 }
 /// Tell an app what a thread has found out. It may be closed by then.
-pub fn tell<B: Body>(link: &Link, h: isize, say: impl FnOnce(&mut B, &mut Env, &mut Face<B::Act>) + Send + 'static) {
+pub fn tell<B: Body>(link: &Link, h: isize, say: impl FnOnce(&mut B, &mut Env, &mut Face) + Send + 'static) {
     link.send(move |a| {
         let e = &mut a.env;
-        if let Some(r) = a.rooms.iter_mut().find(|r| r.h() == h).and_then(|r| r.any().downcast_mut::<Room<B>>()) {
+        if let Some(r) = a.rooms.iter_mut().find(|r| r.h() == h).and_then(|r| r.any().downcast_mut::<Room>()) {
             r.f.fresh = true;
-            say(&mut r.b, e, &mut r.f);
+            if let Some(b) = r.b.any().downcast_mut::<B>() {
+                say(b, e, &mut r.f);
+            }
         }
     });
 }

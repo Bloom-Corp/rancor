@@ -187,7 +187,7 @@ impl Sums {
     fn whole(&self) -> i128 {
         bits::eval(&closed(&self.typed), self.base(), self.k.bits, self.k.signed).unwrap_or(0)
     }
-    fn press(&mut self, e: &Env, f: &mut Face<Act>, k: &str) {
+    fn press(&mut self, e: &Env, f: &mut Face, k: &str) {
         let digit = k.chars().all(|c| c.is_ascii_hexdigit()) && k != "E" && k != "e" || matches!(k, "." | "00") || self.k.mode == Mode::Bits && k == "E";
         let over = self.was.is_some();
         self.wrong = false;
@@ -273,7 +273,7 @@ impl Sums {
             _ => self.typed.push_str(k),
         }
     }
-    fn equals(&mut self, f: &mut Face<Act>) {
+    fn equals(&mut self, f: &mut Face) {
         if self.k.mode == Mode::Units || self.typed.is_empty() || self.was.is_some() {
             return;
         }
@@ -325,7 +325,7 @@ impl Sums {
             });
         });
     }
-    fn fit(&self, f: &Face<Act>) {
+    fn fit(&self, f: &Face) {
         if !f.s.big() && f.s.w > 0.0 {
             let (w, h) = match self.k.mode {
                 Mode::Basic | Mode::Units => (340.0, 560.0),
@@ -335,7 +335,7 @@ impl Sums {
             f.s.resize((w, h), Some(f.h()));
         }
     }
-    fn act_now(&mut self, e: &Env, f: &mut Face<Act>, a: Act) -> Result<()> {
+    fn act_now(&mut self, e: &Env, f: &mut Face, a: Act) -> Result<()> {
         match a {
             Mode(m) => {
                 let v = if self.was.is_some() || self.k.mode == self::Mode::Units { self.typed.clone() } else { String::new() };
@@ -455,7 +455,7 @@ impl Sums {
         Ok(())
     }
     /// The keys in a grid that fills the place.
-    fn keys(&self, t: &mut Sheet<Act>, a: Rect, rows: &[&[&'static str]], small: bool) {
+    fn keys(&self, t: &mut Sheet, a: Rect, rows: &[&[&'static str]], small: bool) {
         let c = t.c;
         let gap = if small { 6.0 } else { 9.0 };
         let h = (a.h - gap * (rows.len() - 1) as f32) / rows.len() as f32;
@@ -514,7 +514,7 @@ impl Sums {
         }
     }
     /// What is typed, as large as it fits, and what it comes to.
-    fn display(&self, t: &mut Sheet<Act>, a: Rect) {
+    fn display(&self, t: &mut Sheet, a: Rect) {
         let c = t.c;
         let bits = self.k.mode == Mode::Bits;
         let big = match &self.typed {
@@ -547,6 +547,7 @@ impl Sums {
     }
 }
 
+impl super::sheet::Acts for Act {}
 impl Body for Sums {
     type Act = Act;
     const WHICH: Which = Which::Sums;
@@ -554,7 +555,7 @@ impl Body for Sums {
     const LEAST: (f32, f32) = (320.0, 500.0);
     const HAS_SIDE: bool = false;
     const BARE: bool = true;
-    fn new(e: &mut Env, f: &mut Face<Act>, what: &str) -> Result<Self> {
+    fn new(e: &mut Env, f: &mut Face, what: &str) -> Result<Self> {
         let mut s = Sums { k: store::load(&file()), typed: String::new(), was: None, wrong: false, lit: None, rates: None, may_ask: false };
         s.open(e, f, what);
         s.fit(f);
@@ -565,7 +566,7 @@ impl Body for Sums {
         }
         Ok(s)
     }
-    fn open(&mut self, _: &mut Env, _: &mut Face<Act>, what: &str) {
+    fn open(&mut self, _: &mut Env, _: &mut Face, what: &str) {
         match what {
             "basic" => self.k.mode = self::Mode::Basic,
             "science" => self.k.mode = self::Mode::Science,
@@ -579,7 +580,7 @@ impl Body for Sums {
         // The buttons say it all.
         String::new()
     }
-    fn bar(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn bar(&self, _: &Env, t: &mut Sheet) {
         let m = self.k.mode;
         let a = t.area;
         let b = |glyph, name, mode| (glyph, name, true, m == mode, Mode(mode));
@@ -597,7 +598,7 @@ impl Body for Sums {
             t.tools(x - 8.0, 28.0, vec![('\u{E81C}', tr("Earlier sums"), true, false, Past)]);
         }
     }
-    fn page(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn page(&self, _: &Env, t: &mut Sheet) {
         let c = t.c;
         let a = t.area.inset(14.0, 0.0);
         let low = a.bottom() - 14.0;
@@ -712,10 +713,10 @@ impl Body for Sums {
             }
         }
     }
-    fn act(&mut self, e: &mut Env, f: &mut Face<Act>, a: Act) -> Result<()> {
+    fn act(&mut self, e: &mut Env, f: &mut Face, a: Act) -> Result<()> {
         self.act_now(e, f, a)
     }
-    fn event(&mut self, e: &mut Env, f: &mut Face<Act>, ev: &super::win::Ev) -> Result<bool> {
+    fn event(&mut self, e: &mut Env, f: &mut Face, ev: &super::win::Ev) -> Result<bool> {
         let super::win::Ev::Char(ch) = ev else { return Ok(false) };
         if f.busy() || held(VK_CONTROL) && !held(VK_MENU) || *ch < ' ' {
             return Ok(false);
@@ -765,7 +766,7 @@ impl Body for Sums {
         self.press(e, f, k);
         Ok(true)
     }
-    fn key(&mut self, e: &mut Env, f: &mut Face<Act>, k: VIRTUAL_KEY, ctrl: bool, _: bool) -> Result<bool> {
+    fn key(&mut self, e: &mut Env, f: &mut Face, k: VIRTUAL_KEY, ctrl: bool, _: bool) -> Result<bool> {
         let k = match k {
             VK_RETURN => "=",
             VK_BACK => "⌫",
@@ -793,7 +794,7 @@ impl Body for Sums {
         self.press(e, f, k);
         Ok(true)
     }
-    fn tick(&mut self, _: &mut Env, f: &mut Face<Act>, id: usize) -> Result<()> {
+    fn tick(&mut self, _: &mut Env, f: &mut Face, id: usize) -> Result<()> {
         f.timer(id, None);
         if id == 1 {
             self.lit = None;

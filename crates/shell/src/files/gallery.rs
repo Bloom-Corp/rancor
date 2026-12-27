@@ -190,7 +190,7 @@ impl Gallery {
         let _ = store::save(&dir().join("photos.json"), &self.k);
     }
     /// Look for what is new, on a thread.
-    fn scan(&mut self, e: &Env, f: &Face<Act>) {
+    fn scan(&mut self, e: &Env, f: &Face) {
         if self.looking {
             self.again = true;
             return;
@@ -318,13 +318,13 @@ impl Gallery {
     fn paths(&self) -> Vec<String> {
         self.chosen().into_iter().map(|i| self.all[i as usize].s.path.clone()).collect()
     }
-    fn spoil(&self, f: &mut Face<Act>, i: usize) {
+    fn spoil(&self, f: &mut Face, i: usize) {
         if i < self.shown.len() && self.walled() {
             let r = self.wall.borrow().of(i);
             f.scroll.spoil_part(r.y - 4.0, r.bottom() + 4.0);
         }
     }
-    fn look_at(&mut self, e: &mut Env, f: &mut Face<Act>, i: usize) {
+    fn look_at(&mut self, e: &mut Env, f: &mut Face, i: usize) {
         if let Some(old) = self.lead.replace(i) {
             self.spoil(f, old);
         }
@@ -332,7 +332,7 @@ impl Gallery {
         e.wishes.push(Wish::Look(f.h(), item(&self.shot(i).s)));
     }
     /// Ask for the pictures that can be seen, and those a little further.
-    fn want(&mut self, f: &Face<Act>) {
+    fn want(&mut self, f: &Face) {
         if !self.walled() || self.shown.is_empty() {
             return;
         }
@@ -375,7 +375,7 @@ impl Gallery {
             self.pics.retain(|i, _| keep.contains(i));
         }
     }
-    fn got(&mut self, f: &mut Face<Act>, id: u32, px: u32, p: Option<image::Pixels>, made: Option<Made>) {
+    fn got(&mut self, f: &mut Face, id: u32, px: u32, p: Option<image::Pixels>, made: Option<Made>) {
         let Some(o) = self.all.get_mut(id as usize) else { return };
         if let Some(m) = made {
             self.left = self.left.saturating_sub(1);
@@ -409,7 +409,7 @@ impl Gallery {
         good.or_else(wide).or(v.first()).map(s)
     }
     /// A card with a photo, and words on it.
-    fn card(&self, t: &mut Sheet<Act>, r: Rect, v: &[u32], title: &str, act: Act) {
+    fn card(&self, t: &mut Sheet, r: Rect, v: &[u32], title: &str, act: Act) {
         let c = t.c;
         t.fill(r, 14.0, c.well);
         if let Some(s) = self.cover(v) {
@@ -426,7 +426,7 @@ impl Gallery {
         t.place(r, &name, 14.0, act);
     }
     /// Cards side by side. Answers how high they are together.
-    fn cards(&self, t: &mut Sheet<Act>, y: f32, wide: f32, high: f32, v: Vec<(String, Vec<u32>, Act)>) -> f32 {
+    fn cards(&self, t: &mut Sheet, y: f32, wide: f32, high: f32, v: Vec<(String, Vec<u32>, Act)>) -> f32 {
         let w = t.area.w - 48.0;
         let n = ((w + 14.0) / (wide + 14.0)).round().max(1.0);
         let cw = (w + 14.0) / n - 14.0;
@@ -491,7 +491,7 @@ impl Gallery {
             p.stroke(r.inset(-3.0, -3.0), q + 3.0, 2.0, pal.accent);
         }
     }
-    fn love(&mut self, f: &mut Face<Act>) {
+    fn love(&mut self, f: &mut Face) {
         let v = self.paths();
         let all = v.iter().all(|p| self.k.loved.contains(p));
         for p in v {
@@ -508,7 +508,7 @@ impl Gallery {
         }
         f.fresh = true;
     }
-    fn work(&mut self, e: &Env, f: &Face<Act>, j: Job) {
+    fn work(&mut self, e: &Env, f: &Face, j: Job) {
         let (h, link) = (f.h(), e.link.clone());
         folder::work(h, j, move |d| {
             tell::<Gallery>(&link, h, move |b, e, f| {
@@ -519,7 +519,7 @@ impl Gallery {
             });
         });
     }
-    fn pick(&mut self, f: &mut Face<Act>, i: usize, range: bool) {
+    fn pick(&mut self, f: &mut Face, i: usize, range: bool) {
         let id = self.shown[i];
         if range {
             let a = self.lead.unwrap_or(i);
@@ -530,7 +530,7 @@ impl Gallery {
         self.lead = Some(i);
         f.fresh = true;
     }
-    fn shape(&self, f: &Face<Act>, p: (f32, f32)) -> Option<(usize, Rect)> {
+    fn shape(&self, f: &Face, p: (f32, f32)) -> Option<(usize, Rect)> {
         if !self.walled() || f.busy() || f.stands(p.0, p.1) {
             return None;
         }
@@ -593,12 +593,13 @@ fn worker(shared: Arc<Shared>, link: super::Link, h: isize) {
     });
 }
 
+impl super::sheet::Acts for Act {}
 impl Body for Gallery {
     type Act = Act;
     const WHICH: Which = Which::Photos;
     const SIZE: (f32, f32) = (1120.0, 740.0);
     const LEAST: (f32, f32) = (820.0, 460.0);
-    fn new(e: &mut Env, f: &mut Face<Act>, _: &str) -> Result<Self> {
+    fn new(e: &mut Env, f: &mut Face, _: &str) -> Result<Self> {
         let started = Instant::now();
         let k: Kept = store::load(&dir().join("photos.json"));
         let mut near: HashMap<(i32, i32), Option<u32>> = HashMap::new();
@@ -641,7 +642,7 @@ impl Body for Gallery {
         me.watch(e, f);
         Ok(me)
     }
-    fn open(&mut self, _: &mut Env, f: &mut Face<Act>, what: &str) {
+    fn open(&mut self, _: &mut Env, f: &mut Face, what: &str) {
         if !what.is_empty() {
             f.set(FIND, what);
             self.arrange(what);
@@ -695,7 +696,7 @@ impl Body for Gallery {
         }
         v
     }
-    fn bar(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn bar(&self, _: &Env, t: &mut Sheet) {
         let right = t.area.right() - 4.0;
         if !self.picks.is_empty() {
             let loved = self.paths().iter().all(|p| self.k.loved.contains(p));
@@ -724,7 +725,7 @@ impl Body for Gallery {
             );
         }
     }
-    fn page(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn page(&self, _: &Env, t: &mut Sheet) {
         let a = t.area;
         if self.shown.is_empty() {
             if self.looking && self.all.is_empty() {
@@ -737,7 +738,7 @@ impl Body for Gallery {
             return t.button(rect(a.cx() - 80.0, t.y + 12.0, 160.0, 34.0), None, tr("Add a folder…"), Look::Strong, Add);
         }
         let text = t.c.text;
-        let title = |t: &mut Sheet<Act>, s: &str, y: f32| t.text(s, rect(24.0, y, a.w - 48.0, 28.0), 19.0, 700, text);
+        let title = |t: &mut Sheet, s: &str, y: f32| t.text(s, rect(24.0, y, a.w - 48.0, 28.0), 19.0, 700, text);
         if self.tab == Tab::Places {
             let mut lands: BTreeMap<String, HashMap<u32, Vec<u32>>> = BTreeMap::new();
             for i in &self.shown {
@@ -806,7 +807,7 @@ impl Body for Gallery {
             }
         }
     }
-    fn placed(&mut self, f: &mut Face<Act>) {
+    fn placed(&mut self, f: &mut Face) {
         if let Some(i) = self.jump.take().filter(|i| *i < self.shown.len()) {
             let w = self.wall.borrow();
             let r = w.of(i);
@@ -831,7 +832,7 @@ impl Body for Gallery {
     fn panel(&self, _: &Env) -> Option<f32> {
         self.panel.as_ref().map(|_| 460.0)
     }
-    fn in_panel(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn in_panel(&self, _: &Env, t: &mut Sheet) {
         let c = t.c;
         let (x, w) = (t.area.x + 24.0, t.area.w - 48.0);
         let mut y = t.area.y + 20.0;
@@ -905,11 +906,11 @@ impl Body for Gallery {
             None => {}
         }
     }
-    fn shut_panel(&mut self, _: &mut Env, f: &mut Face<Act>) {
+    fn shut_panel(&mut self, _: &mut Env, f: &mut Face) {
         self.panel = None;
         f.fresh = true;
     }
-    fn act(&mut self, e: &mut Env, f: &mut Face<Act>, a: Act) -> Result<()> {
+    fn act(&mut self, e: &mut Env, f: &mut Face, a: Act) -> Result<()> {
         f.fresh = true;
         match a {
             Act::Tab(t) => {
@@ -1018,7 +1019,7 @@ impl Body for Gallery {
         }
         Ok(())
     }
-    fn typed(&mut self, _: &mut Env, f: &mut Face<Act>, _: u16) {
+    fn typed(&mut self, _: &mut Env, f: &mut Face, _: u16) {
         let s = f.text(FIND).to_string();
         if self.k.view != View::All && self.tab == Tab::All {
             self.k.view = View::All;
@@ -1026,7 +1027,7 @@ impl Body for Gallery {
         self.arrange(&s);
         f.rewind();
     }
-    fn event(&mut self, e: &mut Env, f: &mut Face<Act>, ev: &Ev) -> Result<bool> {
+    fn event(&mut self, e: &mut Env, f: &mut Face, ev: &Ev) -> Result<bool> {
         match *ev {
             Ev::Move(x, y) => {
                 let p = f.s.point(x, y);
@@ -1112,7 +1113,7 @@ impl Body for Gallery {
             _ => Ok(false),
         }
     }
-    fn key(&mut self, e: &mut Env, f: &mut Face<Act>, k: VIRTUAL_KEY, ctrl: bool, shift: bool) -> Result<bool> {
+    fn key(&mut self, e: &mut Env, f: &mut Face, k: VIRTUAL_KEY, ctrl: bool, shift: bool) -> Result<bool> {
         let n = self.shown.len();
         let act = match k {
             VK_F if ctrl => {
@@ -1161,11 +1162,11 @@ impl Body for Gallery {
         }
         Ok(true)
     }
-    fn step(&mut self, f: &mut Face<Act>, s: Step) -> Option<Item> {
+    fn step(&mut self, f: &mut Face, s: Step) -> Option<Item> {
         self.walk(f, s);
         self.lead.filter(|l| *l < self.shown.len()).map(|l| item(&self.shot(l).s))
     }
-    fn tick(&mut self, e: &mut Env, f: &mut Face<Act>, id: usize) -> Result<()> {
+    fn tick(&mut self, e: &mut Env, f: &mut Face, id: usize) -> Result<()> {
         f.timer(id, None);
         if id == SCAN {
             self.scan(e, f);
@@ -1174,11 +1175,11 @@ impl Body for Gallery {
         }
         Ok(())
     }
-    fn paint(&mut self, _: &mut Env, f: &mut Face<Act>) -> Result<()> {
+    fn paint(&mut self, _: &mut Env, f: &mut Face) -> Result<()> {
         self.want(f);
         Ok(())
     }
-    fn shut(&mut self, _: &mut Env, _: &mut Face<Act>) -> bool {
+    fn shut(&mut self, _: &mut Env, _: &mut Face) -> bool {
         self.shared.stop.store(true, SeqCst);
         self.shared.q.lock().unwrap().over = true;
         self.shared.news.notify_all();
@@ -1191,7 +1192,7 @@ impl Body for Gallery {
     }
 }
 impl Gallery {
-    fn walk(&mut self, f: &mut Face<Act>, s: Step) {
+    fn walk(&mut self, f: &mut Face, s: Step) {
         let n = self.shown.len();
         if n == 0 {
             return;
@@ -1260,7 +1261,7 @@ impl Gallery {
             }
         }
     }
-    fn watch(&mut self, e: &Env, f: &Face<Act>) {
+    fn watch(&mut self, e: &Env, f: &Face) {
         let h = f.h();
         self.watch = self
             .roots()

@@ -311,7 +311,7 @@ impl Calendar {
         self.seen.sort_by(|a, b| (a.ev.start, !a.bar(), a.ev.start - a.ev.end, &a.ev.title).cmp(&(b.ev.start, !b.bar(), b.ev.start - b.ev.end, &b.ev.title)));
         self.search_again();
     }
-    fn go(&mut self, f: &mut Face<Act>, d: Date) {
+    fn go(&mut self, f: &mut Face, d: Date) {
         if self.finding {
             self.finding = false;
             f.no_focus();
@@ -322,7 +322,7 @@ impl Calendar {
         }
         f.fresh = true;
     }
-    fn look(&mut self, f: &mut Face<Act>, v: View) {
+    fn look(&mut self, f: &mut Face, v: View) {
         self.dawn = matches!(v, View::Day | View::Week) && !matches!(self.view, View::Day | View::Week);
         if !matches!(v, View::Day | View::Week) {
             f.rewind();
@@ -445,7 +445,7 @@ impl Calendar {
         (out, more)
     }
     /// What is at a point of the page.
-    fn under(&self, f: &Face<Act>, p: (f32, f32)) -> Option<Hit> {
+    fn under(&self, f: &Face, p: (f32, f32)) -> Option<Hit> {
         if self.finding || self.view == View::Year || f.busy() || f.scroll.on_bar(p.0, p.1) {
             return None;
         }
@@ -475,7 +475,7 @@ impl Calendar {
         let d = (((x - GUTTER) / self.column(w)) as i64).clamp(0, n as i64 - 1);
         from.add(d).at(0) + (((y - DAWN) / HOUR * 3600.0) as i64).clamp(0, DAY)
     }
-    fn dragged(&mut self, f: &mut Face<Act>, p: (f32, f32)) {
+    fn dragged(&mut self, f: &mut Face, p: (f32, f32)) {
         let a = f.area();
         let Some(d) = &self.down else { return };
         if d.to.is_none() && (p.0 - d.at.0).hypot(p.1 - d.at.1) < 5.0 {
@@ -546,7 +546,7 @@ impl Calendar {
             wrong: false,
         }
     }
-    fn begin(&mut self, e: &Env, f: &mut Face<Act>, start: i64, end: i64, all_day: bool, auto: bool) {
+    fn begin(&mut self, e: &Env, f: &mut Face, start: i64, end: i64, all_day: bool, auto: bool) {
         // New ones go where the last one went.
         let last: String = store::load(&agenda::dir().join("last.json"));
         let book = self.books.iter().position(|b| b.id == last && !b.fixed).unwrap_or(0);
@@ -568,7 +568,7 @@ impl Calendar {
         };
         self.edit(e, f, d);
     }
-    fn edit(&mut self, e: &Env, f: &mut Face<Act>, d: Draft) {
+    fn edit(&mut self, e: &Env, f: &mut Face, d: Draft) {
         if d.src.as_ref().is_some_and(|s| self.books[s.book].fixed) {
             self.open = Some(Open::Look(d.src.unwrap()));
             f.no_focus();
@@ -581,7 +581,7 @@ impl Calendar {
         self.fill_times(e.h24, f);
         f.go_to(TITLE);
     }
-    fn fill_times(&self, h24: bool, f: &mut Face<Act>) {
+    fn fill_times(&self, h24: bool, f: &mut Face) {
         if let Some(Open::Edit(d)) = &self.open {
             f.set(FROM, &date::clock(date::minutes(d.start), h24));
             f.set(TO, &date::clock(date::minutes(d.end), h24));
@@ -766,7 +766,7 @@ impl Calendar {
         self.load();
         back
     }
-    fn commit(&mut self, e: &Env, f: &mut Face<Act>, d: &Draft, scope: Scope, gone: bool) {
+    fn commit(&mut self, e: &Env, f: &mut Face, d: &Draft, scope: Scope, gone: bool) {
         let Some(v) = self.steps(d, scope, gone) else { return };
         let back = self.make(v);
         self.undo.push(back);
@@ -782,7 +782,7 @@ impl Calendar {
         self.sync(e, f);
     }
     /// Keep it, or ask first which of the series is meant.
-    fn settle(&mut self, e: &Env, f: &mut Face<Act>, d: Draft, gone: bool) {
+    fn settle(&mut self, e: &Env, f: &mut Face, d: Draft, gone: bool) {
         if d.src.as_ref().is_some_and(|s| s.series()) {
             f.no_focus();
             self.open = Some(Open::Ask(d, gone));
@@ -790,7 +790,7 @@ impl Calendar {
             self.commit(e, f, &d, Scope::All, gone);
         }
     }
-    fn sync(&mut self, e: &Env, f: &Face<Act>) {
+    fn sync(&mut self, e: &Env, f: &Face) {
         if self.accounts.is_empty() && self.books.iter().all(|b| b.url.is_empty()) {
             return;
         }
@@ -829,7 +829,7 @@ impl Calendar {
         });
         self.load();
     }
-    fn begin_account(&mut self, f: &mut Face<Act>, again: Option<String>) {
+    fn begin_account(&mut self, f: &mut Face, again: Option<String>) {
         let known = again.as_ref().and_then(|id| self.accounts.iter().find(|a| a.id == *id)).cloned();
         let service = known.as_ref().map_or(0, |a| SERVICES.iter().position(|s| s.1 == a.server).unwrap_or(3));
         f.set(SERVER, known.as_ref().map_or("", |a| &a.server));
@@ -838,7 +838,7 @@ impl Calendar {
         f.go_to(if known.is_some() { PASS } else { USER });
         self.open = Some(Open::Account { service, busy: false, why: None });
     }
-    fn sign_in(&mut self, e: &Env, f: &mut Face<Act>) {
+    fn sign_in(&mut self, e: &Env, f: &mut Face) {
         let Some(Open::Account { service, busy, why, .. }) = &mut self.open else { return };
         let (user, pass) = (f.text(USER).trim().to_string(), f.text(PASS).to_string());
         let server = if SERVICES[*service].1.is_empty() { f.text(SERVER).trim().to_string() } else { SERVICES[*service].1.to_string() };
@@ -891,7 +891,7 @@ impl Calendar {
 
     // How it looks.
 
-    fn bar_of(&self, t: &mut Sheet<Act>, i: usize, b: &grid::Bar, r: Rect, now: i64) {
+    fn bar_of(&self, t: &mut Sheet, i: usize, b: &grid::Bar, r: Rect, now: i64) {
         let s = &self.seen[i];
         let c = t.c;
         let past = s.ev.end <= now;
@@ -924,7 +924,7 @@ impl Calendar {
         }
         t.place(r, &title, r.h * 0.28, Open(i));
     }
-    fn paint_head(&self, t: &mut Sheet<Act>, a: Rect) {
+    fn paint_head(&self, t: &mut Sheet, a: Rect) {
         let c = t.c;
         let today = Date::of(util::local_now());
         let (from, n) = self.days();
@@ -979,7 +979,7 @@ impl Calendar {
             t.place(r, tr("More"), 6.0, OnDay(from.add(i as i64)));
         }
     }
-    fn paint_hours(&self, t: &mut Sheet<Act>) {
+    fn paint_hours(&self, t: &mut Sheet) {
         let c = t.c;
         let w = t.area.w;
         let (from, n) = self.days();
@@ -1045,7 +1045,7 @@ impl Calendar {
         }
         t.reach(high);
     }
-    fn block(&self, t: &mut Sheet<Act>, s: &Seen, r: Rect, past: bool, see: f32, (a, b): (i64, i64)) {
+    fn block(&self, t: &mut Sheet, s: &Seen, r: Rect, past: bool, see: f32, (a, b): (i64, i64)) {
         let c = t.c;
         let color = self.color(s);
         let (bg, ink) = tints(&c, color, past);
@@ -1090,7 +1090,7 @@ impl Calendar {
             p.unclip();
         });
     }
-    fn paint_month(&self, t: &mut Sheet<Act>) {
+    fn paint_month(&self, t: &mut Sheet) {
         let c = t.c;
         let (w, h) = (t.area.w, t.area.h);
         let (from, n) = self.days();
@@ -1147,7 +1147,7 @@ impl Calendar {
         }
         t.list.high = h;
     }
-    fn paint_year(&self, t: &mut Sheet<Act>) {
+    fn paint_year(&self, t: &mut Sheet) {
         let c = t.c;
         let w = t.area.w - 48.0;
         let cols = ((w / 210.0) as usize).clamp(2, 4);
@@ -1210,7 +1210,7 @@ impl Calendar {
         }
         t.reach(16.0 + rows as f32 * high);
     }
-    fn paint_hits(&self, t: &mut Sheet<Act>) {
+    fn paint_hits(&self, t: &mut Sheet) {
         let c = t.c;
         if self.hits.is_empty() {
             let s = t.typed(FIND).trim().is_empty();
@@ -1241,7 +1241,7 @@ impl Calendar {
         t.reach(y);
     }
     /// A small month to choose a day from. Answers how high it is.
-    fn small_month(&self, t: &mut Sheet<Act>, d: &Draft, r: Rect, on: Date) -> f32 {
+    fn small_month(&self, t: &mut Sheet, d: &Draft, r: Rect, on: Date) -> f32 {
         let c = t.c;
         let (start, rows) = grid::month(d.shown, self.monday);
         let high = 34.0 + 18.0 + rows as f32 * 27.0 + 8.0;
@@ -1282,7 +1282,7 @@ impl Calendar {
         }
         high
     }
-    fn paint_edit(&self, t: &mut Sheet<Act>, d: &Draft) {
+    fn paint_edit(&self, t: &mut Sheet, d: &Draft) {
         let (c, a) = (t.c, t.area);
         let (x, w) = (a.x + 20.0, a.w - 40.0);
         let mut y = a.y + 20.0;
@@ -1294,7 +1294,7 @@ impl Calendar {
             t.field(rect(x, y, w, 32.0), PLACE, tr("Place or address of a call"), Some(g::PLACE), 13.0);
             y += 44.0;
         }
-        let row = |t: &mut Sheet<Act>, y: f32, s: &str| t.text(s, rect(x + 2.0, y, 110.0, 30.0), 13.0, 400, c.dim);
+        let row = |t: &mut Sheet, y: f32, s: &str| t.text(s, rect(x + 2.0, y, 110.0, 30.0), 13.0, 400, c.dim);
         row(t, y, tr("All day"));
         t.toggle(rect(x + w - 50.0, y + 2.0, 50.0, 26.0), tr("All day"), d.all_day, AllDay);
         y += 38.0;
@@ -1357,7 +1357,7 @@ impl Calendar {
         t.button(rect(x + w - 96.0, y, 96.0, 32.0), None, if d.src.is_some() { tr("Save") } else { tr("Add") }, Look::Strong, Save);
         t.reach(y + 32.0 + 20.0);
     }
-    fn paint_account(&self, t: &mut Sheet<Act>, service: usize, busy: bool, why: &Option<Why>) {
+    fn paint_account(&self, t: &mut Sheet, service: usize, busy: bool, why: &Option<Why>) {
         let (c, a) = (t.c, t.area);
         let (x, w) = (a.x + 22.0, a.w - 44.0);
         let mut y = a.y + 20.0;
@@ -1400,7 +1400,7 @@ impl Calendar {
         t.button(rect(x + w - 106.0, y, 106.0, 32.0), None, if busy { tr("A moment…") } else { tr("Sign in") }, Look::Strong, SignIn);
         t.reach(y + 32.0 + 20.0);
     }
-    fn paint_look(&self, t: &mut Sheet<Act>, s: &Seen) {
+    fn paint_look(&self, t: &mut Sheet, s: &Seen) {
         let (c, a) = (t.c, t.area);
         let (x, w) = (a.x + 22.0, a.w - 44.0);
         let mut y = a.y + 20.0;
@@ -1431,12 +1431,13 @@ impl Calendar {
     }
 }
 
+impl super::sheet::Acts for Act {}
 impl Body for Calendar {
     type Act = Act;
     const WHICH: Which = Which::Calendar;
     const SIZE: (f32, f32) = (1120.0, 760.0);
     const LEAST: (f32, f32) = (820.0, 640.0);
-    fn new(e: &mut Env, f: &mut Face<Act>, what: &str) -> Result<Self> {
+    fn new(e: &mut Env, f: &mut Face, what: &str) -> Result<Self> {
         let cfg = Config::load(&util::data_dir().join("config.toml"));
         agenda::mirror(&cfg.feeds.calendars);
         let view = match store::load::<String>(&agenda::dir().join("view.json")).as_str() {
@@ -1473,7 +1474,7 @@ impl Body for Calendar {
         f.timer(MINUTE, Some(20_000));
         Ok(c)
     }
-    fn open(&mut self, e: &mut Env, f: &mut Face<Act>, what: &str) {
+    fn open(&mut self, e: &mut Env, f: &mut Face, what: &str) {
         let (word, rest) = what.split_once(' ').unwrap_or((what, ""));
         match word {
             "day" | "week" | "month" | "year" => {
@@ -1548,7 +1549,7 @@ impl Body for Calendar {
             }
         }
     }
-    fn bar(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn bar(&self, _: &Env, t: &mut Sheet) {
         let r = t.area.right();
         if self.finding {
             let w = (t.area.w - 200.0).clamp(160.0, 340.0);
@@ -1572,7 +1573,7 @@ impl Body for Calendar {
             self.paint_head(t, rect(left, TOP, r + 12.0 - left, 0.0));
         }
     }
-    fn page(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn page(&self, _: &Env, t: &mut Sheet) {
         match self.view {
             _ if self.finding => self.paint_hits(t),
             View::Month => self.paint_month(t),
@@ -1580,7 +1581,7 @@ impl Body for Calendar {
             _ => self.paint_hours(t),
         }
     }
-    fn placed(&mut self, f: &mut Face<Act>) {
+    fn placed(&mut self, f: &mut Face) {
         if std::mem::take(&mut self.dawn) && self.hours() {
             // What matters now, or else the first thing of the day.
             let (from, n) = self.days();
@@ -1601,7 +1602,7 @@ impl Body for Calendar {
             Open::Name(_) => 320.0,
         })
     }
-    fn in_panel(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn in_panel(&self, _: &Env, t: &mut Sheet) {
         let (c, a) = (t.c, t.area);
         let (x, w) = (a.x + 22.0, a.w - 44.0);
         let mut y = a.y + 20.0;
@@ -1649,12 +1650,12 @@ impl Body for Calendar {
             }
         }
     }
-    fn shut_panel(&mut self, _: &mut Env, f: &mut Face<Act>) {
+    fn shut_panel(&mut self, _: &mut Env, f: &mut Face) {
         self.open = None;
         f.set(PASS, "");
         f.no_focus();
     }
-    fn act(&mut self, e: &mut Env, f: &mut Face<Act>, a: Act) -> Result<()> {
+    fn act(&mut self, e: &mut Env, f: &mut Face, a: Act) -> Result<()> {
         let now = util::local_now();
         match a {
             View(v) => {
@@ -1915,7 +1916,7 @@ impl Body for Calendar {
         }
         Ok(())
     }
-    fn typed(&mut self, e: &mut Env, f: &mut Face<Act>, id: u16) {
+    fn typed(&mut self, e: &mut Env, f: &mut Face, id: u16) {
         if id == FIND {
             let s = f.text(FIND).to_string();
             self.search(&s);
@@ -1962,7 +1963,7 @@ impl Body for Calendar {
             _ => {}
         }
     }
-    fn entered(&mut self, e: &mut Env, f: &mut Face<Act>, id: u16) {
+    fn entered(&mut self, e: &mut Env, f: &mut Face, id: u16) {
         let _ = match id {
             FIND => match self.hits.first().copied() {
                 Some(i) => self.act(e, f, Open(i)),
@@ -1982,7 +1983,7 @@ impl Body for Calendar {
             _ => self.act(e, f, Save),
         };
     }
-    fn event(&mut self, e: &mut Env, f: &mut Face<Act>, ev: &Ev) -> Result<bool> {
+    fn event(&mut self, e: &mut Env, f: &mut Face, ev: &Ev) -> Result<bool> {
         match *ev {
             Ev::Press(b, x, y, twice) => {
                 let p = f.s.point(x, y);
@@ -2079,7 +2080,7 @@ impl Body for Calendar {
             _ => Ok(false),
         }
     }
-    fn key(&mut self, e: &mut Env, f: &mut Face<Act>, k: VIRTUAL_KEY, ctrl: bool, _: bool) -> Result<bool> {
+    fn key(&mut self, e: &mut Env, f: &mut Face, k: VIRTUAL_KEY, ctrl: bool, _: bool) -> Result<bool> {
         if k == VK_ESCAPE {
             if self.down.take().is_some() {
                 capture(None);
@@ -2113,7 +2114,7 @@ impl Body for Calendar {
         self.act(e, f, a)?;
         Ok(true)
     }
-    fn tick(&mut self, e: &mut Env, f: &mut Face<Act>, id: usize) -> Result<()> {
+    fn tick(&mut self, e: &mut Env, f: &mut Face, id: usize) -> Result<()> {
         if id == MINUTE && f.active {
             f.fresh |= self.hours() && self.down.is_none();
             f.fresh |= self.look_again();
@@ -2123,7 +2124,7 @@ impl Body for Calendar {
         }
         Ok(())
     }
-    fn context(&mut self, _: &mut Env, _: &mut Face<Act>, on: Option<Act>) -> Vec<Entry<Act>> {
+    fn context(&mut self, _: &mut Env, _: &mut Face, on: Option<Act>) -> Vec<Entry<Act>> {
         match on {
             Some(Open(i)) => {
                 let fixed = self.books[self.seen[i].book].fixed;

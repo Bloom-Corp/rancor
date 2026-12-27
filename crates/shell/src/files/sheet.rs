@@ -13,10 +13,42 @@ use rancor_core::{rect, Rect};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+/// What an app can be told to do. Each app has its own list of these.
+pub trait Acts: Clone + PartialEq + 'static {}
+trait Any: 'static {
+    fn same(&self, o: &dyn Any) -> bool;
+    fn any(&self) -> &dyn std::any::Any;
+}
+impl<A: Acts> Any for A {
+    fn same(&self, o: &dyn Any) -> bool {
+        o.any().downcast_ref::<A>() == Some(self)
+    }
+    fn any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+/// One of them, whichever app it belongs to. So the frame around the apps is in the program once and not once for each.
+#[derive(Clone)]
+pub struct Deed(Rc<dyn Any>);
+impl Deed {
+    pub fn of<A: Acts>(&self) -> Option<A> {
+        self.0.any().downcast_ref::<A>().cloned()
+    }
+}
+impl<A: Acts> From<A> for Deed {
+    fn from(a: A) -> Deed {
+        Deed(Rc::new(a))
+    }
+}
+impl PartialEq for Deed {
+    fn eq(&self, o: &Deed) -> bool {
+        self.0.same(&*o.0)
+    }
+}
 /// What a place does when it is pressed.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Does<A> {
-    Act(A),
+#[derive(Clone, PartialEq)]
+pub enum Does {
+    Act(Deed),
     /// A value from 0 to 1 that is pulled.
     Slide(u16),
     /// A field that is typed in.
@@ -30,10 +62,10 @@ pub enum Kind {
     Slider(f32),
     Field,
 }
-#[derive(Clone, Debug)]
-pub struct Place<A> {
+#[derive(Clone)]
+pub struct Place {
     pub r: Rect,
-    pub does: Does<A>,
+    pub does: Does,
     /// Corner radius of the light under the pointer; negative: none.
     pub glow: f32,
     /// What it is called, for those who cannot see it.
@@ -60,20 +92,20 @@ pub struct Written {
     pub lines: bool,
 }
 
-pub struct List<A> {
+pub struct List {
     things: Vec<(Rect, Thing)>,
-    pub places: Vec<Place<A>>,
+    pub places: Vec<Place>,
     pub fields: Vec<Written>,
     pub high: f32,
 }
-impl<A> Default for List<A> {
+impl Default for List {
     fn default() -> Self {
         List { things: vec![], places: vec![], fields: vec![], high: 0.0 }
     }
 }
 /// What a picture was asked for with, and the picture when it is there.
 pub type Faces = HashMap<(String, u32), Rc<Bitmap>>;
-impl<A> List<A> {
+impl List {
     /// The pictures of files between two heights.
     pub fn faces(&self, e: &mut Env, from: f32, to: f32) -> Faces {
         let mut v = Faces::new();
@@ -117,7 +149,7 @@ impl<A> List<A> {
             }
         }
     }
-    pub fn hit(&self, x: f32, y: f32) -> Option<&Place<A>> {
+    pub fn hit(&self, x: f32, y: f32) -> Option<&Place> {
         // What was put there last lies on top.
         self.places.iter().rev().find(|s| s.r.contains(x, y))
     }
@@ -140,7 +172,7 @@ pub struct Tabbed<A> {
     pub shut: A,
 }
 /// What an app writes on.
-pub struct Sheet<'a, A> {
+pub struct Sheet<'a> {
     pub c: Palette,
     pub sh: &'a Shared,
     /// Everything there is to use. For a page its height is what can be seen at once.
@@ -150,13 +182,13 @@ pub struct Sheet<'a, A> {
     pub texts: &'a HashMap<u16, TextBox>,
     pub focus: Option<u16>,
     pub h24: bool,
-    pub list: List<A>,
+    pub list: List,
 }
-impl<'a, A> Sheet<'a, A> {
+impl<'a> Sheet<'a> {
     pub fn new(e: &'a Env, area: Rect, texts: &'a HashMap<u16, TextBox>, focus: Option<u16>) -> Self {
         Sheet { c: e.pal, sh: &e.gfx.shared, area, y: area.y, texts, focus, h24: e.h24, list: List::default() }
     }
-    pub fn done(mut self) -> List<A> {
+    pub fn done(mut self) -> List {
         self.list.high = self.list.high.max(self.y);
         self.list
     }
@@ -211,10 +243,10 @@ impl<'a, A> Sheet<'a, A> {
     pub fn icon(&mut self, i: char, r: Rect, size: f32, c: Color) {
         self.draw(r, move |p| p.icon(i, r, size, c));
     }
-    pub fn place(&mut self, r: Rect, name: &str, glow: f32, act: A) -> &mut Place<A> {
-        self.does(r, name, glow, Does::Act(act), Kind::Button)
+    pub fn place(&mut self, r: Rect, name: &str, glow: f32, act: impl Into<Deed>) -> &mut Place {
+        self.does(r, name, glow, Does::Act(act.into()), Kind::Button)
     }
-    fn does(&mut self, r: Rect, name: &str, glow: f32, does: Does<A>, kind: Kind) -> &mut Place<A> {
+    fn does(&mut self, r: Rect, name: &str, glow: f32, does: Does, kind: Kind) -> &mut Place {
         self.list.places.push(Place { r, does, glow, name: name.into(), kind });
         self.list.places.last_mut().unwrap()
     }
@@ -233,7 +265,10 @@ impl<'a, A> Sheet<'a, A> {
         let plate = self.list.things.pop().unwrap();
         self.list.things.insert(i, plate);
     }
-    pub fn button(&mut self, r: Rect, glyph: Option<char>, label: &str, look: Look, act: A) {
+    pub fn button(&mut self, r: Rect, glyph: Option<char>, label: &str, look: Look, act: impl Into<Deed>) {
+        self.button_(r, glyph, label, look, act.into())
+    }
+    fn button_(&mut self, r: Rect, glyph: Option<char>, label: &str, look: Look, act: Deed) {
         let c = self.c;
         let clear = Color::BLACK.alpha(0.0);
         let (bg, fg) = match look {
@@ -262,21 +297,24 @@ impl<'a, A> Sheet<'a, A> {
         self.place(r, label, q, act);
     }
     /// A button as wide as its words. Answers its place.
-    pub fn small(&mut self, at: (f32, f32), glyph: Option<char>, label: &str, look: Look, act: A) -> Rect {
+    pub fn small(&mut self, at: (f32, f32), glyph: Option<char>, label: &str, look: Look, act: impl Into<Deed>) -> Rect {
+        self.small_(at, glyph, label, look, act.into(), false)
+    }
+    fn small_(&mut self, at: (f32, f32), glyph: Option<char>, label: &str, look: Look, act: Deed, right: bool) -> Rect {
         let w = self.wide(label, 13.0, 600) + 30.0 + if glyph.is_some() { 20.0 } else { 0.0 };
-        let r = rect(at.0, at.1, w, 30.0);
-        self.button(r, glyph, label, look, act);
+        let r = rect(if right { at.0 - w } else { at.0 }, at.1, w, 30.0);
+        self.button_(r, glyph, label, look, act);
         r
     }
     /// The same, ending at `x`.
-    pub fn small_right(&mut self, x: f32, y: f32, glyph: Option<char>, label: &str, look: Look, act: A) -> Rect {
-        let w = self.wide(label, 13.0, 600) + 30.0 + if glyph.is_some() { 20.0 } else { 0.0 };
-        let r = rect(x - w, y, w, 30.0);
-        self.button(r, glyph, label, look, act);
-        r
+    pub fn small_right(&mut self, x: f32, y: f32, glyph: Option<char>, label: &str, look: Look, act: impl Into<Deed>) -> Rect {
+        self.small_((x, y), glyph, label, look, act.into(), true)
     }
     /// A button that a menu opens from.
-    pub fn drop(&mut self, r: Rect, label: &str, act: A) {
+    pub fn drop(&mut self, r: Rect, label: &str, act: impl Into<Deed>) {
+        self.drop_(r, label, act.into())
+    }
+    fn drop_(&mut self, r: Rect, label: &str, act: Deed) {
         let c = self.c;
         let l = label.to_string();
         self.draw(r, move |p| {
@@ -288,7 +326,10 @@ impl<'a, A> Sheet<'a, A> {
         });
         self.place(r, label, r.h / 2.0, act);
     }
-    pub fn toggle(&mut self, r: Rect, name: &str, on: bool, act: A) {
+    pub fn toggle(&mut self, r: Rect, name: &str, on: bool, act: impl Into<Deed>) {
+        self.toggle_(r, name, on, act.into())
+    }
+    fn toggle_(&mut self, r: Rect, name: &str, on: bool, act: Deed) {
         let c = self.c;
         let t = rect(r.right() - 44.0, r.cy() - 12.0, 44.0, 24.0);
         self.draw(t, move |p| {
@@ -319,7 +360,10 @@ impl<'a, A> Sheet<'a, A> {
         self.does(r, name, -1.0, Does::Slide(id), Kind::Slider(value.clamp(0.0, 1.0)));
     }
     /// One of a few.
-    pub fn choice(&mut self, r: Rect, items: Vec<(String, bool, A)>) {
+    pub fn choice(&mut self, r: Rect, items: Vec<(String, bool, impl Acts)>) {
+        self.choice_(r, items.into_iter().map(|(s, on, a)| (s, on, a.into())).collect())
+    }
+    fn choice_(&mut self, r: Rect, items: Vec<(String, bool, Deed)>) {
         let c = self.c;
         let q = r.h / 2.0;
         self.fill(r, q, c.well);
@@ -413,7 +457,10 @@ impl<'a, A> Sheet<'a, A> {
         self.y = y + 100.0 + h;
     }
     /// Tabs in the bar, from the beginning of the area to `end`.
-    pub fn tabs(&mut self, end: f32, v: Vec<Tabbed<A>>) {
+    pub fn tabs(&mut self, end: f32, v: Vec<Tabbed<impl Acts>>) {
+        self.tabs_(end, v.into_iter().map(|t| Tabbed { name: t.name, on: t.on, dot: t.dot, act: t.act.into(), shut: t.shut.into() }).collect())
+    }
+    fn tabs_(&mut self, end: f32, v: Vec<Tabbed<Deed>>) {
         let c = self.c;
         let a = self.area;
         let x = a.x - 6.0;
@@ -443,7 +490,10 @@ impl<'a, A> Sheet<'a, A> {
         }
     }
     /// Buttons in one piece of glass at the right end of `x`. Answers where they begin.
-    pub fn tools(&mut self, x: f32, cy: f32, items: Vec<(char, &str, bool, bool, A)>) -> f32 {
+    pub fn tools(&mut self, x: f32, cy: f32, items: Vec<(char, &str, bool, bool, impl Acts)>) -> f32 {
+        self.tools_(x, cy, items.into_iter().map(|(g, n, can, on, a)| (g, n, can, on, a.into())).collect())
+    }
+    fn tools_(&mut self, x: f32, cy: f32, items: Vec<(char, &str, bool, bool, Deed)>) -> f32 {
         let c = self.c;
         let r = rect(x - items.len() as f32 * 36.0, cy - 16.0, items.len() as f32 * 36.0, 32.0);
         self.draw(r, move |p| kit::capsule(p, &c, r));
@@ -476,6 +526,15 @@ pub enum Row<A> {
     Head(String),
     Go { glyph: char, label: String, note: String, color: Option<Color>, on: bool, act: A },
     Gap,
+}
+impl<A: Acts> Row<A> {
+    pub fn plain(self) -> Row<Deed> {
+        match self {
+            Row::Head(s) => Row::Head(s),
+            Row::Go { glyph, label, note, color, on, act } => Row::Go { glyph, label, note, color, on, act: act.into() },
+            Row::Gap => Row::Gap,
+        }
+    }
 }
 impl<A> Row<A> {
     pub fn go(glyph: char, label: &str, on: bool, act: A) -> Row<A> {

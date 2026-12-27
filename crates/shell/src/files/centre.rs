@@ -200,7 +200,7 @@ impl Centre {
             let _ = self.wanted.send((id.into(), site.into()));
         }
     }
-    fn heard(&mut self, _: &mut Env, f: &mut Face<Act>, s: Say) {
+    fn heard(&mut self, _: &mut Env, f: &mut Face, s: Say) {
         self.broken = None;
         match s {
             Say::Found(n, v) => {
@@ -296,7 +296,7 @@ impl Centre {
             self.ask(Cmd::Do(what, id));
         }
     }
-    fn search(&mut self, f: &Face<Act>) {
+    fn search(&mut self, f: &Face) {
         let s = f.text(FIND).trim().to_string();
         if self.tab == Tab::Mine {
             return;
@@ -314,7 +314,7 @@ impl Centre {
         self.ask(Cmd::Find(s, self.asked));
     }
 
-    fn picture(&self, t: &mut Sheet<Act>, id: &str, name: &str, r: Rect) {
+    fn picture(&self, t: &mut Sheet, id: &str, name: &str, r: Rect) {
         let q = r.w * 0.225;
         if let Some(a) = self.apps.get(id).filter(|a| a.here.is_some() && !a.icon.is_empty()) {
             let i = Item { name: a.name.clone(), path: a.icon.clone(), kind: Kind::App, size: 0, modified: 0, added: 0, hidden: false, from: None };
@@ -335,7 +335,7 @@ impl Centre {
         });
     }
     /// The button that says what can be done, ending at `x`, or how far it is.
-    fn button(&self, t: &mut Sheet<Act>, x: f32, cy: f32, id: &str, big: bool) {
+    fn button(&self, t: &mut Sheet, x: f32, cy: f32, id: &str, big: bool) {
         let c = t.c;
         let (w, h) = if big { (124.0, 34.0) } else { (82.0, 28.0) };
         let r = rect(x - w, cy - h / 2.0, w, h);
@@ -378,7 +378,7 @@ impl Centre {
         }
     }
     /// A plate with an app; the whole of it opens its page.
-    fn tile(&self, t: &mut Sheet<Act>, r: Rect, id: &str, name: &str, sub: &str) {
+    fn tile(&self, t: &mut Sheet, r: Rect, id: &str, name: &str, sub: &str) {
         let c = t.c;
         t.card(r);
         t.place(r, name, 14.0, Open(id.into()));
@@ -393,7 +393,7 @@ impl Centre {
         }
         self.button(t, r.right() - 14.0, r.cy(), id, false);
     }
-    fn grid(&self, t: &mut Sheet<Act>, x: f32, y: f32, w: f32, v: &[(String, String, String)]) -> f32 {
+    fn grid(&self, t: &mut Sheet, x: f32, y: f32, w: f32, v: &[(String, String, String)]) -> f32 {
         let n = ((w + 12.0) / 330.0).floor().clamp(1.0, 4.0);
         let cw = (w - (n - 1.0) * 12.0) / n;
         for (i, (id, name, sub)) in v.iter().enumerate() {
@@ -412,7 +412,7 @@ impl Centre {
         };
         [a.maker.as_str(), v.as_str()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")
     }
-    fn row(&self, t: &mut Sheet<Act>, r: Rect, a: &App, last: bool, remove: bool) {
+    fn row(&self, t: &mut Sheet, r: Rect, a: &App, last: bool, remove: bool) {
         let c = t.c;
         t.place(r, &a.name, 10.0, if a.listed { Open(a.id.clone()) } else { Ask(a.id.clone()) });
         self.picture(t, &a.id, &a.name, rect(r.x + 12.0, r.cy() - 16.0, 32.0, 32.0));
@@ -427,7 +427,7 @@ impl Centre {
             t.line(r.x + 56.0, r.bottom() - 1.0, r.w - 56.0);
         }
     }
-    fn list(&self, t: &mut Sheet<Act>, x: f32, y: f32, w: f32, v: &[&App], remove: bool) -> f32 {
+    fn list(&self, t: &mut Sheet, x: f32, y: f32, w: f32, v: &[&App], remove: bool) -> f32 {
         let all = rect(x, y, w, v.len() as f32 * 56.0);
         if !v.is_empty() {
             t.card(all);
@@ -437,7 +437,7 @@ impl Centre {
         }
         all.bottom()
     }
-    fn one(&self, t: &mut Sheet<Act>, id: &str) {
+    fn one(&self, t: &mut Sheet, id: &str) {
         let c = t.c;
         let col = t.column(720.0);
         let p = shop::pick(id);
@@ -501,12 +501,13 @@ impl Centre {
     }
 }
 
+impl super::sheet::Acts for Act {}
 impl Body for Centre {
     type Act = Act;
     const WHICH: Which = Which::Store;
     const SIZE: (f32, f32) = (1080.0, 740.0);
     const LEAST: (f32, f32) = (700.0, 480.0);
-    fn new(e: &mut Env, f: &mut Face<Act>, what: &str) -> Result<Self> {
+    fn new(e: &mut Env, f: &mut Face, what: &str) -> Result<Self> {
         let (wanted, from) = channel();
         let k = store::load(&file());
         let mut c = Centre {
@@ -532,7 +533,7 @@ impl Body for Centre {
         c.open(e, f, what);
         Ok(c)
     }
-    fn open(&mut self, _: &mut Env, f: &mut Face<Act>, what: &str) {
+    fn open(&mut self, _: &mut Env, f: &mut Face, what: &str) {
         match what {
             "" => {}
             "updates" => self.tab = self::Tab::Updates,
@@ -574,7 +575,7 @@ impl Body for Centre {
         }
         v
     }
-    fn bar(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn bar(&self, _: &Env, t: &mut Sheet) {
         if !self.k.on {
             return;
         }
@@ -584,7 +585,7 @@ impl Body for Centre {
         let w = (t.area.w * 0.42).clamp(150.0, 260.0);
         t.field(rect(t.area.right() - w - 4.0, 12.0, w, 32.0), FIND, if self.tab == Tab::Mine { tr("Filter") } else { tr("Find an app") }, Some(g::SEARCH), 13.0);
     }
-    fn page(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn page(&self, _: &Env, t: &mut Sheet) {
         let c: Palette = t.c;
         if !self.k.on {
             t.empty(g::DOWNLOAD, tr("Every program in one place"), tr("The App centre asks Microsoft's free list of programs (winget), and the makers' own sites for their pictures. Nothing about you is sent. Programs come straight from their makers, and Windows checks them"));
@@ -722,7 +723,7 @@ impl Body for Centre {
     fn panel(&self, _: &Env) -> Option<f32> {
         self.sure.as_ref().map(|_| 360.0)
     }
-    fn in_panel(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn in_panel(&self, _: &Env, t: &mut Sheet) {
         let (c, a) = (t.c, t.area);
         let id = self.sure.clone().unwrap_or_default();
         let name = self.apps.get(&id).map_or(id.clone(), |a| a.name.clone());
@@ -739,10 +740,10 @@ impl Body for Centre {
         t.button(rect(a.x + 32.0 + w, y, w, 34.0), None, tr("Remove"), Look::Bad, Sure);
         t.reach(y + 34.0 + 22.0);
     }
-    fn shut_panel(&mut self, _: &mut Env, _: &mut Face<Act>) {
+    fn shut_panel(&mut self, _: &mut Env, _: &mut Face) {
         self.sure = None;
     }
-    fn act(&mut self, e: &mut Env, f: &mut Face<Act>, a: Act) -> Result<()> {
+    fn act(&mut self, e: &mut Env, f: &mut Face, a: Act) -> Result<()> {
         match a {
             On => {
                 self.k.on = true;
@@ -802,22 +803,22 @@ impl Body for Centre {
         }
         Ok(())
     }
-    fn typed(&mut self, _: &mut Env, f: &mut Face<Act>, _: u16) {
+    fn typed(&mut self, _: &mut Env, f: &mut Face, _: u16) {
         // When nobody has typed for a moment.
         f.timer(1, Some(260));
     }
-    fn entered(&mut self, _: &mut Env, f: &mut Face<Act>, _: u16) {
+    fn entered(&mut self, _: &mut Env, f: &mut Face, _: u16) {
         f.timer(1, None);
         self.search(f);
     }
-    fn tick(&mut self, _: &mut Env, f: &mut Face<Act>, id: usize) -> Result<()> {
+    fn tick(&mut self, _: &mut Env, f: &mut Face, id: usize) -> Result<()> {
         f.timer(id, None);
         f.fresh = true;
         f.rewind();
         self.search(f);
         Ok(())
     }
-    fn key(&mut self, e: &mut Env, f: &mut Face<Act>, k: VIRTUAL_KEY, ctrl: bool, _: bool) -> Result<bool> {
+    fn key(&mut self, e: &mut Env, f: &mut Face, k: VIRTUAL_KEY, ctrl: bool, _: bool) -> Result<bool> {
         match k {
             VK_F if ctrl => f.go_to(FIND),
             VK_ESCAPE | VK_BROWSER_BACK if self.open.is_some() => self.act(e, f, Back)?,
@@ -827,7 +828,7 @@ impl Body for Centre {
         }
         Ok(true)
     }
-    fn context(&mut self, _: &mut Env, _: &mut Face<Act>, on: Option<Act>) -> Vec<Entry<Act>> {
+    fn context(&mut self, _: &mut Env, _: &mut Face, on: Option<Act>) -> Vec<Entry<Act>> {
         let Some(Open(id)) = on else { return vec![] };
         let Some(a) = self.apps.get(&id) else { return vec![] };
         let mut v = vec![entry(g::INFO, tr("More about it"), "", Open(id.clone()))];
@@ -842,7 +843,7 @@ impl Body for Centre {
         }
         v
     }
-    fn shut(&mut self, _: &mut Env, f: &mut Face<Act>) -> bool {
+    fn shut(&mut self, _: &mut Env, f: &mut Face) -> bool {
         // Windows goes on with what has begun, but nobody would hear how it ended.
         let busy = !self.going.is_empty();
         if busy {

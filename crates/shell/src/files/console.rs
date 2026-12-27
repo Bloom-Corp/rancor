@@ -163,7 +163,9 @@ enum Pull {
     /// The program itself follows the mouse.
     Told(u8),
 }
-pub struct Console<const DROP: bool> {
+pub struct Console {
+    /// It is the one that comes down from the top.
+    drop: bool,
     k: Kept,
     kinds: Vec<Shell>,
     tabs: Vec<Tab>,
@@ -310,7 +312,7 @@ fn unit(t: &Term, at: Spot, by: u8) -> (Spot, Spot) {
     }
 }
 
-impl<const DROP: bool> Console<DROP> {
+impl Console {
     fn tab(&self) -> &Tab {
         &self.tabs[self.here]
     }
@@ -321,11 +323,11 @@ impl<const DROP: bool> Console<DROP> {
         self.kinds.iter().position(|s| s.name == self.k.first).unwrap_or(0)
     }
     /// How many letters fit, beside each other and one below the other.
-    fn fits(&self, f: &Face<Act>) -> (usize, usize) {
+    fn fits(&self, f: &Face) -> (usize, usize) {
         let r = f.room();
         (((r.w - LEFT - 10.0) / self.cells.w).floor().max(8.0) as usize, ((r.h - 12.0) / self.cells.h).floor().max(2.0) as usize)
     }
-    fn add(&mut self, e: &Env, f: &Face<Act>, shell: Shell, folder: String) {
+    fn add(&mut self, e: &Env, f: &Face, shell: Shell, folder: String) {
         self.count += 1;
         let (id, size) = (self.count, self.fits(f));
         let mut t = Term::new(size.0, size.1);
@@ -354,7 +356,7 @@ impl<const DROP: bool> Console<DROP> {
         self.begin(e, f, at);
     }
     /// Run its command line, also once more after it has ended.
-    fn begin(&mut self, e: &Env, f: &Face<Act>, i: usize) {
+    fn begin(&mut self, e: &Env, f: &Face, i: usize) {
         let t = &mut self.tabs[i];
         let (id, h, link) = (t.id, f.h(), e.link.clone());
         let (term, told, say) = (t.term.clone(), t.told.clone(), link.clone());
@@ -392,7 +394,7 @@ impl<const DROP: bool> Console<DROP> {
         self.dirty = true;
     }
     /// Something was written in this tab.
-    fn heard(&mut self, f: &mut Face<Act>, i: usize) {
+    fn heard(&mut self, f: &mut Face, i: usize) {
         let here = i == self.here;
         let t = &mut self.tabs[i];
         t.told.store(false, SeqCst);
@@ -428,7 +430,7 @@ impl<const DROP: bool> Console<DROP> {
             f.fresh = true;
         }
     }
-    fn over(&mut self, e: &mut Env, f: &mut Face<Act>, id: u64, code: u32) {
+    fn over(&mut self, e: &mut Env, f: &mut Face, id: u64, code: u32) {
         let Some(i) = self.tabs.iter().position(|t| t.id == id) else { return };
         // One that ends at once has something to say about it.
         if code != 0 && self.tabs[i].since.elapsed() < Duration::from_secs(3) {
@@ -441,14 +443,14 @@ impl<const DROP: bool> Console<DROP> {
         }
         self.drop_tab(e, f, i);
     }
-    fn drop_tab(&mut self, e: &mut Env, f: &mut Face<Act>, i: usize) {
+    fn drop_tab(&mut self, e: &mut Env, f: &mut Face, i: usize) {
         self.tabs.remove(i);
         if i < self.here || self.here >= self.tabs.len() {
             self.here = self.here.saturating_sub(1);
         }
         (self.found, self.dirty, f.fresh) = (None, true, true);
         if self.tabs.is_empty() {
-            if DROP {
+            if self.drop {
                 f.s.hide();
             }
             e.link.event(f.h(), Ev::Close);
@@ -456,7 +458,7 @@ impl<const DROP: bool> Console<DROP> {
             self.go(e, f, self.here);
         }
     }
-    fn go(&mut self, e: &mut Env, f: &mut Face<Act>, i: usize) {
+    fn go(&mut self, e: &mut Env, f: &mut Face, i: usize) {
         self.here = i.min(self.tabs.len() - 1);
         self.tabs[self.here].news = false;
         (self.dirty, f.fresh, self.link) = (true, true, None);
@@ -467,7 +469,7 @@ impl<const DROP: bool> Console<DROP> {
         self.size(f);
     }
     /// Every tab gets the size of the window.
-    fn size(&mut self, f: &Face<Act>) {
+    fn size(&mut self, f: &Face) {
         let (w, h) = self.fits(f);
         let k = f.s.scale;
         for t in &mut self.tabs {
@@ -486,14 +488,14 @@ impl<const DROP: bool> Console<DROP> {
         }
         self.dirty = true;
     }
-    fn letters(&mut self, e: &Env, f: &Face<Act>) {
+    fn letters(&mut self, e: &Env, f: &Face) {
         if let Ok(c) = Cells::new(&e.gfx.shared, &self.k.font, self.k.size, 400, 1.0, f.s.scale) {
             self.cells = c;
         }
         self.size(f);
     }
     /// The place under a point of the window. The column may be one beyond the last letter.
-    fn at(&self, f: &Face<Act>, (x, y): (f32, f32), half: bool) -> Spot {
+    fn at(&self, f: &Face, (x, y): (f32, f32), half: bool) -> Spot {
         let t = self.tab();
         let m = t.term.lock().unwrap();
         let r = f.room();
@@ -516,7 +518,7 @@ impl<const DROP: bool> Console<DROP> {
             self.dirty = true;
         }
     }
-    fn paste(&mut self, f: &mut Face<Act>, s: String, sure: bool) {
+    fn paste(&mut self, f: &mut Face, s: String, sure: bool) {
         let m = self.tab().term.lock().unwrap().mode;
         // Every line of it would be run at once.
         if !sure && !m.paste && s.trim_end().contains('\n') {
@@ -551,14 +553,14 @@ impl<const DROP: bool> Console<DROP> {
         let s = m.text((a.0.checked_sub(from)? as usize, a.1), (b.0.checked_sub(from)? as usize, b.1));
         Some(s).filter(|s| !s.is_empty())
     }
-    fn copy(&mut self, f: &mut Face<Act>) -> bool {
+    fn copy(&mut self, f: &mut Face) -> bool {
         let Some(s) = self.chosen() else { return false };
         clipboard::write(f.h(), &Clip::Text(s.replace('\n', "\r\n")));
         self.tabs[self.here].chosen = None;
         self.dirty = true;
         true
     }
-    fn scroll(&mut self, f: &Face<Act>, rows: f32, glide: bool) {
+    fn scroll(&mut self, f: &Face, rows: f32, glide: bool) {
         let t = &mut self.tabs[self.here];
         let most = t.term.lock().unwrap().past as f32;
         t.goal = (t.goal + rows).clamp(0.0, most);
@@ -572,7 +574,7 @@ impl<const DROP: bool> Console<DROP> {
         }
         self.dirty = true;
     }
-    fn look(&mut self, f: &mut Face<Act>, fresh: bool) {
+    fn look(&mut self, f: &mut Face, fresh: bool) {
         let what = f.text(FIND).to_string();
         let t = &self.tabs[self.here];
         let m = t.term.lock().unwrap();
@@ -589,7 +591,7 @@ impl<const DROP: bool> Console<DROP> {
             self.show_found(f);
         }
     }
-    fn show_found(&mut self, f: &mut Face<Act>) {
+    fn show_found(&mut self, f: &mut Face) {
         f.fresh = true;
         let Some(&(y, ..)) = self.found.as_ref().and_then(|v| v.at.get(v.now)) else { return };
         let t = &self.tabs[self.here];
@@ -605,7 +607,7 @@ impl<const DROP: bool> Console<DROP> {
         }
         self.dirty = true;
     }
-    fn draw(&self, p: &mut Painter, e: &Env, f: &Face<Act>, r: Rect) -> Option<(Rect, Shape)> {
+    fn draw(&self, p: &mut Painter, e: &Env, f: &Face, r: Rect) -> Option<(Rect, Shape)> {
         let l = Looks::new(&self.k, &e.pal);
         let t = self.tab();
         let m = t.term.lock().unwrap();
@@ -767,7 +769,7 @@ impl<const DROP: bool> Console<DROP> {
         held(VK_SHIFT) as u8 | (held(VK_MENU) as u8) << 1 | (held(VK_CONTROL) as u8) << 2
     }
     /// Tell the program about the mouse, if it wants to know. True: it does.
-    fn told(&mut self, f: &Face<Act>, b: u8, p: (f32, f32), down: bool, moved: bool) -> bool {
+    fn told(&mut self, f: &Face, b: u8, p: (f32, f32), down: bool, moved: bool) -> bool {
         let m = self.tab().term.lock().unwrap().mode;
         let wants = match m.mouse {
             Mouse::Off => false,
@@ -787,7 +789,7 @@ impl<const DROP: bool> Console<DROP> {
         }
         true
     }
-    fn over_link(&mut self, f: &Face<Act>, p: (f32, f32)) {
+    fn over_link(&mut self, f: &Face, p: (f32, f32)) {
         let new = (held(VK_CONTROL) && !f.stands(p.0, p.1) && p.1 > TOP).then(|| self.at(f, p, false)).and_then(|(y, x)| {
             let m = self.tab().term.lock().unwrap();
             let i = (y - base(&m)) as usize;
@@ -802,14 +804,14 @@ impl<const DROP: bool> Console<DROP> {
             self.dirty = true;
         }
     }
-    fn zoom(&mut self, e: &Env, f: &mut Face<Act>, by: i32) {
+    fn zoom(&mut self, e: &Env, f: &mut Face, by: i32) {
         self.k.size = if by == 0 { Kept::default().size } else { (self.k.size + by as f32).clamp(8.0, 36.0) };
         self.save();
         self.letters(e, f);
         f.fresh = true;
     }
     /// A key of ours. False: it belongs to the program.
-    fn ours(&mut self, e: &mut Env, f: &mut Face<Act>, k: VIRTUAL_KEY) -> Result<bool> {
+    fn ours(&mut self, e: &mut Env, f: &mut Face, k: VIRTUAL_KEY) -> Result<bool> {
         let (ctrl, shift, alt) = (held(VK_CONTROL), held(VK_SHIFT), held(VK_MENU));
         let page = self.fits(f).1 as f32 - 1.0;
         let whole = self.tab().term.lock().unwrap().whole();
@@ -877,7 +879,7 @@ impl<const DROP: bool> Console<DROP> {
         self.say(b);
         true
     }
-    fn mouse(&mut self, e: &mut Env, f: &mut Face<Act>, ev: &Ev) -> Result<bool> {
+    fn mouse(&mut self, e: &mut Env, f: &mut Face, ev: &Ev) -> Result<bool> {
         match *ev {
             Ev::Move(x, y) => {
                 let p = f.s.point(x, y);
@@ -1039,7 +1041,7 @@ impl<const DROP: bool> Console<DROP> {
         }
         Ok(false)
     }
-    fn menu(&mut self, f: &Face<Act>, p: (f32, f32)) -> Vec<Entry<Act>> {
+    fn menu(&mut self, f: &Face, p: (f32, f32)) -> Vec<Entry<Act>> {
         let mut v = vec![];
         let (y, x) = self.at(f, p, false);
         let url = {
@@ -1061,14 +1063,14 @@ impl<const DROP: bool> Console<DROP> {
         v.push(entry(g::EDIT, tr("Rename tab…"), "", Name));
         v.push(Entry::Line);
         v.push(entry(g::ADD, tr("New tab"), "Ctrl+Shift+T", New));
-        if !DROP {
+        if !self.drop {
             v.push(entry(g::NEW_WINDOW, tr("New window"), "Ctrl+Shift+N", Window));
         }
         v.push(entry(g::SETTINGS, tr("Settings"), "Ctrl+,", Tune));
         v
     }
     /// The one from the top comes or goes.
-    fn slide(&mut self, e: &Env, f: &mut Face<Act>, on: bool) -> Result<()> {
+    fn slide(&mut self, e: &Env, f: &mut Face, on: bool) -> Result<()> {
         self.out = on;
         if on {
             f.s.hang(self.k.high as f32 / 10.0);
@@ -1082,7 +1084,7 @@ impl<const DROP: bool> Console<DROP> {
             Ok(())
         }
     }
-    fn step(&self, t: &mut Sheet<Act>, r: Rect, name: &str, size: String, less: Act, more: Act) {
+    fn step(&self, t: &mut Sheet, r: Rect, name: &str, size: String, less: Act, more: Act) {
         let c = t.c;
         t.fill(r, r.h / 2.0, c.well);
         t.center(&size, r, 13.0, 600, c.text);
@@ -1103,22 +1105,25 @@ fn from_end(r: &term::Row) -> usize {
     r.cells.iter().rposition(|c| c.c != ' ').map_or(0, |i| i + 1)
 }
 
-impl<const DROP: bool> Body for Console<DROP> {
+impl super::sheet::Acts for Act {}
+impl Body for Console {
     type Act = Act;
-    const WHICH: Which = if DROP { Which::Drop } else { Which::Terminal };
+    const WHICH: Which = Which::Terminal;
     const SIZE: (f32, f32) = (900.0, 580.0);
     const LEAST: (f32, f32) = (360.0, 200.0);
     const HAS_SIDE: bool = false;
     const BARE: bool = true;
-    fn new(e: &mut Env, f: &mut Face<Act>, what: &str) -> Result<Self> {
+    fn new(e: &mut Env, f: &mut Face, what: &str) -> Result<Self> {
         let k: Kept = store::load(&file());
+        let drop = f.which() == Which::Drop;
         win::with_alt(f.h());
-        if DROP {
+        if drop {
             f.plain = true;
             f.s.hang(k.high as f32 / 10.0);
         }
         let cells = Cells::new(&e.gfx.shared, &k.font, k.size, 400, 1.0, f.s.scale)?;
         let mut me = Console {
+            drop,
             k,
             kinds: shells(),
             tabs: vec![],
@@ -1153,7 +1158,7 @@ impl<const DROP: bool> Body for Console<DROP> {
         Ok(me)
     }
     /// `in <folder>`: a tab there. `run <command>`: a tab with this in it. `toggle`: the one from the top.
-    fn open(&mut self, e: &mut Env, f: &mut Face<Act>, what: &str) {
+    fn open(&mut self, e: &mut Env, f: &mut Face, what: &str) {
         let first = self.kinds[self.first()].clone();
         if let Some(d) = what.strip_prefix("in ") {
             self.add(e, f, first, d.trim_matches('"').to_string());
@@ -1161,13 +1166,13 @@ impl<const DROP: bool> Body for Console<DROP> {
             self.add(e, f, Shell { name: c.split([' ', '"']).find(|s| !s.is_empty()).unwrap_or(c).into(), command: c.into(), linux: false }, String::new());
         } else if let Some(s) = what.strip_prefix("say ") {
             self.say(format!("{s}\r").into_bytes());
-        } else if what == "toggle" && DROP && !self.tabs.is_empty() {
+        } else if what == "toggle" && self.drop && !self.tabs.is_empty() {
             let on = !(f.s.seen() && f.active);
             let _ = self.slide(e, f, on);
         }
     }
-    fn show(&mut self, e: &mut Env, f: &mut Face<Act>) {
-        if DROP {
+    fn show(&mut self, e: &mut Env, f: &mut Face) {
+        if self.drop {
             let _ = self.slide(e, f, true);
         } else {
             f.s.show();
@@ -1180,7 +1185,7 @@ impl<const DROP: bool> Body for Console<DROP> {
             String::new()
         }
     }
-    fn bar(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn bar(&self, _: &Env, t: &mut Sheet) {
         let a = t.area;
         let items = vec![
             (g::SEARCH, tr("Find"), true, self.found.is_some(), Find),
@@ -1195,7 +1200,7 @@ impl<const DROP: bool> Body for Console<DROP> {
         let v = self.tabs.iter().enumerate().map(|(i, x)| Tabbed { name: x.title(), on: i == self.here, dot: x.news, act: Tab(x.id), shut: Shut(x.id) }).collect();
         t.tabs(end, v);
     }
-    fn page(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn page(&self, _: &Env, t: &mut Sheet) {
         let Some(v) = &self.found else { return };
         let c = t.c;
         let a = t.area;
@@ -1228,7 +1233,7 @@ impl<const DROP: bool> Body for Console<DROP> {
             _ => 380.0,
         })
     }
-    fn in_panel(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn in_panel(&self, _: &Env, t: &mut Sheet) {
         let c = t.c;
         let a = t.area;
         let (x, w) = (a.x + 24.0, a.w - 48.0);
@@ -1265,11 +1270,11 @@ impl<const DROP: bool> Body for Console<DROP> {
                 Some((tr("Done"), Look::Strong))
             }
             Panel::Tune => {
-                let mut row = |t: &mut Sheet<Act>, name: &str, wide: f32| {
+                let mut row = |t: &mut Sheet, name: &str, wide: f32| {
                     let r = rect(x, y, w, 32.0);
                     t.text(name, r, 13.0, 450, c.text);
                     // The one from the top is not high.
-                    y += if DROP { 36.0 } else { 44.0 };
+                    y += if self.drop { 36.0 } else { 44.0 };
                     rect(r.right() - wide, r.y, wide, 32.0)
                 };
                 let r = row(t, tr("Typeface"), 220.0);
@@ -1282,7 +1287,7 @@ impl<const DROP: bool> Body for Console<DROP> {
                 t.choice(r, [1_000, 10_000, 100_000].map(|n| (rancor_core::calc::grouped(n as f64), self.k.keep == n, Keep(n))).into());
                 let r = row(t, tr("New tabs begin with"), 220.0);
                 t.drop(r, &self.kinds[self.first()].name, Usual);
-                if DROP {
+                if self.drop {
                     let r = row(t, tr("Height"), 250.0);
                     t.choice(r, [4, 5, 7, 10].map(|n| (format!("{} %", n as u32 * 10), self.k.high == n, High(n))).into());
                 }
@@ -1301,11 +1306,11 @@ impl<const DROP: bool> Body for Console<DROP> {
         }
         t.reach(y + 30.0 + 22.0);
     }
-    fn shut_panel(&mut self, _: &mut Env, f: &mut Face<Act>) {
+    fn shut_panel(&mut self, _: &mut Env, f: &mut Face) {
         self.panel = None;
         f.no_focus();
     }
-    fn act(&mut self, e: &mut Env, f: &mut Face<Act>, a: Act) -> Result<()> {
+    fn act(&mut self, e: &mut Env, f: &mut Face, a: Act) -> Result<()> {
         f.fresh = true;
         match a {
             Tab(id) => {
@@ -1448,15 +1453,15 @@ impl<const DROP: bool> Body for Console<DROP> {
         }
         Ok(())
     }
-    fn typed(&mut self, _: &mut Env, f: &mut Face<Act>, id: u16) {
+    fn typed(&mut self, _: &mut Env, f: &mut Face, id: u16) {
         if id == FIND {
             self.look(f, true);
         }
     }
-    fn entered(&mut self, e: &mut Env, f: &mut Face<Act>, id: u16) {
+    fn entered(&mut self, e: &mut Env, f: &mut Face, id: u16) {
         let _ = self.act(e, f, if id == FIND { Next(held(VK_SHIFT)) } else { Really });
     }
-    fn event(&mut self, e: &mut Env, f: &mut Face<Act>, ev: &Ev) -> Result<bool> {
+    fn event(&mut self, e: &mut Env, f: &mut Face, ev: &Ev) -> Result<bool> {
         match ev {
             Ev::Active(on) => {
                 self.dirty = true;
@@ -1464,7 +1469,7 @@ impl<const DROP: bool> Body for Console<DROP> {
                 if let Some(t) = t.filter(|t| t.term.lock().unwrap().mode.focus) {
                     t.send(if *on { b"\x1b[I".to_vec() } else { b"\x1b[O".to_vec() });
                 }
-                if DROP && !on && self.out && self.panel.is_none() {
+                if self.drop && !on && self.out && self.panel.is_none() {
                     self.slide(e, f, false)?;
                 }
                 return Ok(false);
@@ -1526,7 +1531,7 @@ impl<const DROP: bool> Body for Console<DROP> {
             _ => self.mouse(e, f, ev),
         }
     }
-    fn tick(&mut self, _: &mut Env, f: &mut Face<Act>, id: usize) -> Result<()> {
+    fn tick(&mut self, _: &mut Env, f: &mut Face, id: usize) -> Result<()> {
         match id {
             NEWS => {
                 f.timer(NEWS, None);
@@ -1572,7 +1577,7 @@ impl<const DROP: bool> Body for Console<DROP> {
         }
         Ok(())
     }
-    fn context(&mut self, _: &mut Env, _: &mut Face<Act>, on: Option<Act>) -> Vec<Entry<Act>> {
+    fn context(&mut self, _: &mut Env, _: &mut Face, on: Option<Act>) -> Vec<Entry<Act>> {
         match on {
             Some(Tab(id)) => {
                 if let Some(i) = self.tabs.iter().position(|t| t.id == id) {
@@ -1585,7 +1590,7 @@ impl<const DROP: bool> Body for Console<DROP> {
             _ => vec![],
         }
     }
-    fn dress(&mut self, e: &Env, f: &mut Face<Act>) -> Result<()> {
+    fn dress(&mut self, e: &Env, f: &mut Face) -> Result<()> {
         let l = Looks::new(&self.k, &e.pal);
         self.layer = e.gfx.layer()?;
         self.caret = Caret::new(&e.gfx, l.text)?;
@@ -1600,7 +1605,7 @@ impl<const DROP: bool> Body for Console<DROP> {
         self.dirty = true;
         Ok(())
     }
-    fn paint(&mut self, e: &mut Env, f: &mut Face<Act>) -> Result<()> {
+    fn paint(&mut self, e: &mut Env, f: &mut Face) -> Result<()> {
         if self.tabs.is_empty() {
             return Ok(());
         }
@@ -1666,7 +1671,7 @@ impl<const DROP: bool> Body for Console<DROP> {
         }
         Ok(())
     }
-    fn portrait(&mut self, e: &Env, f: &Face<Act>, p: &mut Painter) {
+    fn portrait(&mut self, e: &Env, f: &Face, p: &mut Painter) {
         if self.tabs.is_empty() {
             return;
         }
@@ -1676,8 +1681,8 @@ impl<const DROP: bool> Body for Console<DROP> {
             }
         }
     }
-    fn shut(&mut self, e: &mut Env, f: &mut Face<Act>) -> bool {
-        if DROP && !self.tabs.is_empty() {
+    fn shut(&mut self, e: &mut Env, f: &mut Face) -> bool {
+        if self.drop && !self.tabs.is_empty() {
             let _ = self.slide(e, f, false);
             return false;
         }

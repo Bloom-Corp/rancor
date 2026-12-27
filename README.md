@@ -56,6 +56,11 @@ Needs Windows 11 on x64.
 - **A small bar at the text you mark,** in nearly every program: copy, search, translate, note. And **clicking without the mouse:** Win+F puts letters on everything that can be clicked.
 - **Small programs of its own** in Start: an app centre that gets and updates your apps, a terminal on [Ghostty](https://ghostty.org)'s engine, photos by day and place, a calendar with your accounts,
   a player for music and films, a text editor that loses nothing, a clock whose alarms ring although Rancor is closed, a calculator, voice memos and a camera.
+- **An assistant,** if you bring the model: Claude with your key or through Claude Code, anything that speaks like OpenAI, or one on your own computer with Ollama. It finds, explains and does things
+  on this computer; whatever changes something waits for your yes.
+- **Android and your other computer,** encrypted and inside your own network: notifications you can answer, calls, files, one clipboard, and one pointer and keyboard for two computers.
+  The phone needs [KDE Connect](https://kdeconnect.kde.org). Your settings, notes and lists can be the same on every computer, through a folder you choose.
+- **Add-ons:** a widget, a place in the ring or a word in the search from one small script, locked away from your files and the net. [How to write one](docs/ADDONS.md).
 - **Rules for folders:** old screenshots go to the bin, downloads into folders by kind. Off at first; each shows what it would do, and a week can be undone.
 - **Drawing on the screen** on Win+Shift+D, over everything.
 - **Notification Centre** on Win+N: one pile per program, and widgets for music, calendar, weather, batteries, world clock, screen time, to-dos and more.
@@ -133,7 +138,8 @@ rancor.exe --preview    a file in Preview
 rancor.exe --draw       draw on a picture
 rancor.exe --board      the board; a file can follow
 rancor.exe --app clock  one of the small programs: store, terminal, photos, calendar,
-                        player, text, clock, calculator, voice, camera
+                        player, text, clock, calculator, voice, camera,
+                        assistant
 rancor.exe --mcp        what an agent talks to
 ```
 

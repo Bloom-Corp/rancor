@@ -147,6 +147,19 @@ pub enum Entry<A> {
         act: A,
     },
 }
+impl<A: super::sheet::Acts> Entry<A> {
+    /// The same for the frame, which does not know the app.
+    pub fn plain(self) -> Entry<super::sheet::Deed> {
+        match self {
+            Entry::Do { glyph, label, keys, act, ticked } => Entry::Do { glyph, label, keys, act: act.into(), ticked },
+            Entry::App { icon, label, act, on, ticked } => Entry::App { icon, label, act: act.into(), on, ticked },
+            Entry::Sub { glyph, icon, label, kids } => Entry::Sub { glyph, icon, label, kids: kids.into_iter().map(Entry::plain).collect() },
+            Entry::Line => Entry::Line,
+            Entry::Head(s) => Entry::Head(s),
+            Entry::Dot { color, on, act } => Entry::Dot { color, on, act: act.into() },
+        }
+    }
+}
 pub fn entry<A>(glyph: char, label: &str, keys: &'static str, act: A) -> Entry<A> {
     Entry::Do { glyph: Some(glyph), label: label.into(), keys, act, ticked: false }
 }

@@ -402,7 +402,7 @@ impl Text {
         self.k.here = self.here;
         let _ = self.keeper.send(Job::Session(serde_json::to_string(&self.k).unwrap_or_default()));
     }
-    fn add(&mut self, f: &mut Face<Act>, l: Leaf) {
+    fn add(&mut self, f: &mut Face, l: Leaf) {
         // An empty page without a name makes room.
         if let Some(p) = self.pages.get(self.here).filter(|p| p.path.is_none() && p.doc.is_empty() && !p.doc.dirty()) {
             let _ = p;
@@ -413,12 +413,12 @@ impl Text {
         }
         self.go(f, self.here);
     }
-    fn blank(&mut self, f: &mut Face<Act>) {
+    fn blank(&mut self, f: &mut Face) {
         let l = Leaf::new(self.id(), "");
         self.pages.push(l);
         self.go(f, self.pages.len() - 1);
     }
-    fn go(&mut self, f: &mut Face<Act>, i: usize) {
+    fn go(&mut self, f: &mut Face, i: usize) {
         self.here = i.min(self.pages.len() - 1);
         f.no_focus();
         (self.dirty, f.fresh, self.roll) = (true, true, 0.0);
@@ -427,7 +427,7 @@ impl Text {
         }
         f.timer(KEEP, Some(800));
     }
-    fn load(&mut self, f: &mut Face<Act>, path: &str) -> bool {
+    fn load(&mut self, f: &mut Face, path: &str) -> bool {
         if let Some(i) = self.pages.iter().position(|p| p.path.as_deref().is_some_and(|q| same(q, path))) {
             self.go(f, i);
             return true;
@@ -448,7 +448,7 @@ impl Text {
         true
     }
     /// The text of a file, how it is written, and whether its lines end as Windows wants them.
-    fn bytes(&self, f: &mut Face<Act>, path: &str, code: Option<Code>) -> Option<(String, Code, bool)> {
+    fn bytes(&self, f: &mut Face, path: &str, code: Option<Code>) -> Option<(String, Code, bool)> {
         let big = std::fs::metadata(path).map_or(0, |m| m.len()) > 300_000_000;
         let b = if big { None } else { std::fs::read(path).ok() };
         let Some(b) = b else {
@@ -464,7 +464,7 @@ impl Text {
         let crlf = if n == 0 { true } else { s.as_bytes().windows(2).take(200_000).filter(|w| *w == b"\r\n").count() * 2 > n };
         Some((s, code, crlf))
     }
-    fn write(&mut self, e: &mut Env, f: &mut Face<Act>, i: usize, to: Option<String>) -> bool {
+    fn write(&mut self, e: &mut Env, f: &mut Face, i: usize, to: Option<String>) -> bool {
         let p = &mut self.pages[i];
         let Some(path) = to.clone().or(p.path.clone()) else { return false };
         let s = p.doc.text(if p.crlf { "\r\n" } else { "\n" });
@@ -494,7 +494,7 @@ impl Text {
         true
     }
     /// Ask where it goes, and close it afterwards if that was the reason.
-    fn save_as(&mut self, e: &Env, f: &Face<Act>, i: usize, shut: bool) {
+    fn save_as(&mut self, e: &Env, f: &Face, i: usize, shut: bool) {
         let p = &self.pages[i];
         let (id, h, link) = (p.id, f.h(), e.link.clone());
         let mut name: String = p.name().chars().filter(|c| !"\\/:*?\"<>|".contains(*c)).collect();
@@ -514,7 +514,7 @@ impl Text {
             });
         });
     }
-    fn drop_page(&mut self, e: &mut Env, f: &mut Face<Act>, i: usize) {
+    fn drop_page(&mut self, e: &mut Env, f: &mut Face, i: usize) {
         let p = self.pages.remove(i);
         let _ = self.keeper.send(Job::Gone(draft(p.id)));
         if i < self.here {
@@ -529,7 +529,7 @@ impl Text {
         self.go(f, self.here);
     }
     /// Has somebody else changed the files?
-    fn check(&mut self, f: &mut Face<Act>) {
+    fn check(&mut self, f: &mut Face) {
         for i in 0..self.pages.len() {
             let p = &self.pages[i];
             let Some(path) = p.path.clone() else { continue };
@@ -546,7 +546,7 @@ impl Text {
             self.pages[i].stamp = now;
         }
     }
-    fn reload(&mut self, f: &mut Face<Act>, i: usize, code: Option<Code>) {
+    fn reload(&mut self, f: &mut Face, i: usize, code: Option<Code>) {
         let Some(path) = self.pages[i].path.clone() else { return };
         let code = code.or(Some(self.pages[i].code).filter(|c| *c == Code::Old));
         let Some((s, code, crlf)) = self.bytes(f, &path, code) else { return };
@@ -563,7 +563,7 @@ impl Text {
     // Where everything is.
 
     /// The part of the window with the text, the width of the numbers beside it, and how many columns fit.
-    fn room(&self, f: &Face<Act>) -> (Rect, f32, usize) {
+    fn room(&self, f: &Face) -> (Rect, f32, usize) {
         let r = f.room();
         let mut r = rect(r.x, r.y, r.w, r.h - FOOT);
         if self.leaf().read {
@@ -588,7 +588,7 @@ impl Text {
         let col = d.line(s.at.0)[..s.at.1].chars().count() + 1;
         tr("Line {}, column {}").replacen("{}", &(s.at.0 + 1).to_string(), 1).replacen("{}", &col.to_string(), 1)
     }
-    fn grid(&self, f: &Face<Act>) -> Grid {
+    fn grid(&self, f: &Face) -> Grid {
         self.leaf().grid(if self.k.wrap { self.room(f).2 } else { 0 })
     }
     fn parts(&self, g: Grid, y: usize) -> usize {
@@ -622,13 +622,13 @@ impl Text {
         (at, n)
     }
     /// The lowest place the page can begin at: some rows can still be seen.
-    fn floor(&self, f: &Face<Act>, g: Grid) -> (usize, usize) {
+    fn floor(&self, f: &Face, g: Grid) -> (usize, usize) {
         let rows = (self.room(f).0.h / self.cells.h) as i64;
         let y = self.leaf().doc.len() - 1;
         let last = (y, self.parts(g, y) - 1);
         self.walk(g, last, -(rows - 4).max(0)).0
     }
-    fn scroll(&mut self, f: &Face<Act>, px: f32) {
+    fn scroll(&mut self, f: &Face, px: f32) {
         let g = self.grid(f);
         let h = self.cells.h;
         let floor = self.floor(f, g);
@@ -642,7 +642,7 @@ impl Text {
         }
         self.dirty = true;
     }
-    fn glide(&mut self, f: &Face<Act>, px: f32) {
+    fn glide(&mut self, f: &Face, px: f32) {
         self.roll += px;
         self.glided = Instant::now();
         f.timer(GLIDE, Some(8));
@@ -655,7 +655,7 @@ impl Text {
         ((at.0, p), g.col(&l[parts[p]..], at.1 - parts[p]))
     }
     /// The page moves so that the last place can be seen.
-    fn show(&mut self, f: &Face<Act>) {
+    fn show(&mut self, f: &Face) {
         let g = self.grid(f);
         let (r, side, _) = self.room(f);
         let rows = (r.h / self.cells.h) as i64;
@@ -690,7 +690,7 @@ impl Text {
         }
         self.dirty = true;
     }
-    fn at(&self, f: &Face<Act>, (x, y): (f32, f32)) -> At {
+    fn at(&self, f: &Face, (x, y): (f32, f32)) -> At {
         let (r, side, _) = self.room(f);
         let g = self.grid(f);
         let p = self.leaf();
@@ -706,7 +706,7 @@ impl Text {
         }
         (s.line, b)
     }
-    fn changed(&mut self, f: &mut Face<Act>) {
+    fn changed(&mut self, f: &mut Face) {
         self.show(f);
         f.timer(KEEP, Some(700));
         self.status(f);
@@ -715,20 +715,20 @@ impl Text {
         }
     }
     /// The words below and in the bar are painted again if they are others now.
-    fn status(&mut self, f: &mut Face<Act>) {
+    fn status(&mut self, f: &mut Face) {
         let s = format!("{} {} {}", self.leaf().doc.dirty(), self.leaf().name(), self.pages.len());
         if s != self.said {
             self.said = s;
             f.fresh = true;
         }
     }
-    fn letters(&mut self, e: &Env, f: &Face<Act>) {
+    fn letters(&mut self, e: &Env, f: &Face) {
         if let Ok(c) = Cells::new(&e.gfx.shared, &self.k.font, self.k.size, 400, 1.12, f.s.scale) {
             self.cells = c;
         }
         self.dirty = true;
     }
-    fn zoom(&mut self, e: &Env, f: &mut Face<Act>, by: i32) {
+    fn zoom(&mut self, e: &Env, f: &mut Face, by: i32) {
         self.k.size = if by == 0 { Kept::default().size } else { (self.k.size + by as f32).clamp(8.0, 40.0) };
         self.letters(e, f);
         f.fresh = true;
@@ -736,7 +736,7 @@ impl Text {
 
     // Finding.
 
-    fn look(&mut self, f: &mut Face<Act>, fresh: bool) {
+    fn look(&mut self, f: &mut Face, fresh: bool) {
         let what = f.text(FIND).to_string();
         let Some(v) = &mut self.found else { return };
         let p = &self.pages[self.here];
@@ -749,13 +749,13 @@ impl Text {
             self.show_found(f);
         }
     }
-    fn show_found(&mut self, f: &mut Face<Act>) {
+    fn show_found(&mut self, f: &mut Face) {
         let Some(&(a, b)) = self.found.as_ref().and_then(|v| v.all.get(v.now)) else { return };
         self.leaf_mut().doc.set(a, b);
         self.show(f);
         f.fresh = true;
     }
-    fn copy(&mut self, f: &Face<Act>, cut: bool) {
+    fn copy(&mut self, f: &Face, cut: bool) {
         let p = &mut self.pages[self.here];
         let s = p.doc.chosen();
         if s.is_empty() {
@@ -772,7 +772,7 @@ impl Text {
             p.doc.insert("");
         }
     }
-    fn craft(&mut self, f: &mut Face<Act>, c: Craft) {
+    fn craft(&mut self, f: &mut Face, c: Craft) {
         let p = &mut self.pages[self.here];
         if p.doc.main().empty() {
             p.doc.all();
@@ -816,7 +816,7 @@ impl Text {
 
     // Painting.
 
-    fn draw(&mut self, p: &mut Painter, e: &Env, f: &Face<Act>, off: f32) -> Option<Rect> {
+    fn draw(&mut self, p: &mut Painter, e: &Env, f: &Face, off: f32) -> Option<Rect> {
         let c = e.pal;
         let spot = self.draw_text(p, e, f, off);
         let all = f.room();
@@ -826,7 +826,7 @@ impl Text {
         p.text(&self.place(), rect(all.x + 16.0, y + 1.0, 260.0, FOOT - 1.0), style(12.0, 450, c.dim, Align::Left));
         spot
     }
-    fn draw_text(&mut self, p: &mut Painter, e: &Env, f: &Face<Act>, off: f32) -> Option<Rect> {
+    fn draw_text(&mut self, p: &mut Painter, e: &Env, f: &Face, off: f32) -> Option<Rect> {
         let c = e.pal;
         let (r, side, _) = self.room(f);
         let r = r.offset(0.0, off);
@@ -951,7 +951,7 @@ impl Text {
         }
         spot
     }
-    fn bar(&self, f: &Face<Act>, r: Rect) -> Option<Rect> {
+    fn bar(&self, f: &Face, r: Rect) -> Option<Rect> {
         let n = self.leaf().doc.len() as f32;
         let rows = r.h / self.cells.h;
         if n < rows - 3.0 && self.leaf().top == (0, 0) && !self.k.wrap
@@ -965,7 +965,7 @@ impl Text {
         Some(rect(r.right() - 9.0, r.y + 4.0 + (r.h - 8.0 - h) * (self.leaf().top.0 as f32 / most).min(1.0), 5.0, h))
     }
     /// The page as it is read, beside the text or in its place.
-    fn draw_read(&self, p: &mut Painter, e: &Env, f: &Face<Act>, off: f32) {
+    fn draw_read(&self, p: &mut Painter, e: &Env, f: &Face, off: f32) {
         let l = self.leaf();
         if !l.read {
             return;
@@ -1028,7 +1028,7 @@ impl Text {
         }
         v
     }
-    fn key_down(&mut self, e: &mut Env, f: &mut Face<Act>, k: VIRTUAL_KEY) -> Result<bool> {
+    fn key_down(&mut self, e: &mut Env, f: &mut Face, k: VIRTUAL_KEY) -> Result<bool> {
         let (ctrl, shift, alt) = (held(VK_CONTROL) && !held(VK_RMENU), held(VK_SHIFT), held(VK_MENU) && !held(VK_CONTROL));
         let g = self.grid(f);
         let rows = (self.room(f).0.h / self.cells.h) as usize;
@@ -1145,7 +1145,7 @@ impl Text {
         }
         Ok(true)
     }
-    fn mouse(&mut self, e: &mut Env, f: &mut Face<Act>, ev: &Ev) -> Result<bool> {
+    fn mouse(&mut self, e: &mut Env, f: &mut Face, ev: &Ev) -> Result<bool> {
         let foot = f.s.hgt - FOOT;
         match *ev {
             Ev::Move(x, y) => {
@@ -1329,7 +1329,7 @@ impl Text {
         self.dirty = true;
     }
     /// The address under a point.
-    fn link(&self, f: &Face<Act>, p: (f32, f32)) -> Option<String> {
+    fn link(&self, f: &Face, p: (f32, f32)) -> Option<String> {
         let at = self.at(f, p);
         let l = self.leaf().doc.line(at.0);
         let from = ["https://", "http://"].iter().filter_map(|k| l.match_indices(k).map(|m| m.0).take_while(|i| *i <= at.1).last()).max()?;
@@ -1339,6 +1339,7 @@ impl Text {
     }
 }
 
+impl super::sheet::Acts for Act {}
 impl Body for Text {
     type Act = Act;
     const WHICH: Which = Which::Text;
@@ -1346,7 +1347,7 @@ impl Body for Text {
     const LEAST: (f32, f32) = (420.0, 260.0);
     const HAS_SIDE: bool = false;
     const BARE: bool = true;
-    fn new(e: &mut Env, f: &mut Face<Act>, what: &str) -> Result<Self> {
+    fn new(e: &mut Env, f: &mut Face, what: &str) -> Result<Self> {
         win::with_alt(f.h());
         let k: Kept = store::load(&file());
         let (keeper, jobs) = channel::<Job>();
@@ -1408,7 +1409,7 @@ impl Body for Text {
         me.check(f);
         Ok(me)
     }
-    fn open(&mut self, _: &mut Env, f: &mut Face<Act>, what: &str) {
+    fn open(&mut self, _: &mut Env, f: &mut Face, what: &str) {
         if let Some((p, line)) = what.strip_prefix("at ").and_then(|s| s.split_once(' ')).and_then(|(n, p)| Some((p, n.parse::<usize>().ok()?))) {
             if self.load(f, p) {
                 let at = (line.max(1) - 1, 0);
@@ -1426,7 +1427,7 @@ impl Body for Text {
             String::new()
         }
     }
-    fn bar(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn bar(&self, _: &Env, t: &mut Sheet) {
         let a = t.area;
         let p = self.leaf();
         let mut items =
@@ -1446,7 +1447,7 @@ impl Body for Text {
             t.fill(rect(x, a.cy() - 2.5, 6.0, 6.0), 3.0, c);
         }
     }
-    fn page(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn page(&self, _: &Env, t: &mut Sheet) {
         let c = t.c;
         let a = t.area;
         let p = self.leaf();
@@ -1523,12 +1524,12 @@ impl Body for Text {
             _ => 420.0,
         })
     }
-    fn in_panel(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn in_panel(&self, _: &Env, t: &mut Sheet) {
         let c = t.c;
         let a = t.area;
         let (x, w) = (a.x + 24.0, a.w - 48.0);
         let Some(p) = &self.panel else { return };
-        let head = |t: &mut Sheet<Act>, s: &str| t.text(s, rect(x, a.y + 20.0, w, 26.0), 17.0, 650, c.text);
+        let head = |t: &mut Sheet, s: &str| t.text(s, rect(x, a.y + 20.0, w, 26.0), 17.0, 650, c.text);
         let mut y = a.y + 54.0;
         match p {
             Panel::Shut(id) => {
@@ -1552,7 +1553,7 @@ impl Body for Text {
             }
             Panel::Tune => {
                 head(t, tr("Text"));
-                let mut row = |t: &mut Sheet<Act>, name: &str, wide: f32| {
+                let mut row = |t: &mut Sheet, name: &str, wide: f32| {
                     let r = rect(x, y, w, 32.0);
                     t.text(name, rect(r.x, r.y, r.w - wide - 10.0, r.h), 13.0, 450, c.text);
                     y += 42.0;
@@ -1578,11 +1579,11 @@ impl Body for Text {
         }
         t.reach(y + 30.0 + 22.0);
     }
-    fn shut_panel(&mut self, _: &mut Env, f: &mut Face<Act>) {
+    fn shut_panel(&mut self, _: &mut Env, f: &mut Face) {
         self.panel = None;
         f.no_focus();
     }
-    fn act(&mut self, e: &mut Env, f: &mut Face<Act>, a: Act) -> Result<()> {
+    fn act(&mut self, e: &mut Env, f: &mut Face, a: Act) -> Result<()> {
         f.fresh = true;
         self.dirty = true;
         let i = self.here;
@@ -1827,12 +1828,12 @@ impl Body for Text {
         self.status(f);
         Ok(())
     }
-    fn typed(&mut self, _: &mut Env, f: &mut Face<Act>, id: u16) {
+    fn typed(&mut self, _: &mut Env, f: &mut Face, id: u16) {
         if id == FIND {
             self.look(f, true);
         }
     }
-    fn entered(&mut self, e: &mut Env, f: &mut Face<Act>, id: u16) {
+    fn entered(&mut self, e: &mut Env, f: &mut Face, id: u16) {
         match id {
             FIND => _ = self.act(e, f, Next(!held(VK_SHIFT))),
             SWAP => _ = self.act(e, f, One),
@@ -1849,12 +1850,12 @@ impl Body for Text {
             }
         }
     }
-    fn dropped(&mut self, _: &mut Env, f: &mut Face<Act>, files: Vec<String>) {
+    fn dropped(&mut self, _: &mut Env, f: &mut Face, files: Vec<String>) {
         for p in files.iter().filter(|p| !Path::new(p).is_dir()) {
             self.load(f, p);
         }
     }
-    fn event(&mut self, e: &mut Env, f: &mut Face<Act>, ev: &Ev) -> Result<bool> {
+    fn event(&mut self, e: &mut Env, f: &mut Face, ev: &Ev) -> Result<bool> {
         if let Ev::Active(on) = ev {
             self.dirty = true;
             if *on {
@@ -1899,7 +1900,7 @@ impl Body for Text {
             _ => self.mouse(e, f, ev),
         }
     }
-    fn tick(&mut self, _: &mut Env, f: &mut Face<Act>, id: usize) -> Result<()> {
+    fn tick(&mut self, _: &mut Env, f: &mut Face, id: usize) -> Result<()> {
         match id {
             KEEP => {
                 f.timer(KEEP, None);
@@ -1929,7 +1930,7 @@ impl Body for Text {
         }
         Ok(())
     }
-    fn context(&mut self, _: &mut Env, f: &mut Face<Act>, on: Option<Act>) -> Vec<Entry<Act>> {
+    fn context(&mut self, _: &mut Env, f: &mut Face, on: Option<Act>) -> Vec<Entry<Act>> {
         let Some(Tab(id)) = on else { return vec![] };
         if let Some(i) = self.pages.iter().position(|p| p.id == id) {
             self.go(f, i);
@@ -1942,7 +1943,7 @@ impl Body for Text {
         v.push(entry(g::CLOSE, tr("Close"), "Ctrl+W", Shut(id)));
         v
     }
-    fn dress(&mut self, e: &Env, f: &mut Face<Act>) -> Result<()> {
+    fn dress(&mut self, e: &Env, f: &mut Face) -> Result<()> {
         self.layer = e.gfx.layer()?;
         self.caret = Caret::new(&e.gfx, e.pal.accent)?;
         self.caret_at = None;
@@ -1956,7 +1957,7 @@ impl Body for Text {
         self.dirty = true;
         Ok(())
     }
-    fn paint(&mut self, e: &mut Env, f: &mut Face<Act>) -> Result<()> {
+    fn paint(&mut self, e: &mut Env, f: &mut Face) -> Result<()> {
         if self.wide != f.s.w {
             // The same lines stay in sight when they are broken in other places.
             self.wide = f.s.w;
@@ -1993,12 +1994,12 @@ impl Body for Text {
         }
         Ok(())
     }
-    fn portrait(&mut self, e: &Env, f: &Face<Act>, p: &mut Painter) {
+    fn portrait(&mut self, e: &Env, f: &Face, p: &mut Painter) {
         if let Some(a) = self.draw(p, e, f, 0.0) {
             p.fill(a, 0.0, e.pal.accent);
         }
     }
-    fn shut(&mut self, _: &mut Env, _: &mut Face<Act>) -> bool {
+    fn shut(&mut self, _: &mut Env, _: &mut Face) -> bool {
         self.keep();
         // Everything is on the disk before the window goes.
         let (tx, rx) = channel();

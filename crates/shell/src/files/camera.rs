@@ -99,7 +99,7 @@ impl Camera {
         v.sort_by_key(|i| std::cmp::Reverse(i.modified));
         (self.taken, self.looked) = (v, 0);
     }
-    fn on(&mut self, e: &Env, f: &mut Face<Act>) {
+    fn on(&mut self, e: &Env, f: &mut Face) {
         self.off(f);
         (self.opening, self.why) = (true, None);
         let (link, h, turn) = (e.link.clone(), f.h(), self.turn);
@@ -133,7 +133,7 @@ impl Camera {
         }
         Ok(())
     }
-    fn off(&mut self, f: &mut Face<Act>) {
+    fn off(&mut self, f: &mut Face) {
         self.turn += 1;
         (self.lens, self.opening, self.count) = (None, false, 0);
         if let Some(s) = &self.stage {
@@ -144,13 +144,13 @@ impl Camera {
         f.fresh = true;
     }
     /// The live picture, as large as it can be between the bars.
-    fn place(&self, f: &Face<Act>) -> Rect {
+    fn place(&self, f: &Face) -> Rect {
         let a = if f.full() { rect(0.0, 0.0, f.s.w, f.s.hgt) } else { f.room() };
         let (w, h) = self.lens.as_ref().map_or((16.0, 9.0), |l| l.size);
         let k = (a.w / w.max(1.0)).min(a.h / h.max(1.0));
         a.center(w * k, h * k)
     }
-    fn shoot(&mut self, e: &Env, f: &mut Face<Act>) {
+    fn shoot(&mut self, e: &Env, f: &mut Face) {
         let Some(l) = self.lens.as_ref().filter(|_| !self.busy) else { return };
         let (link, h) = (e.link.clone(), f.h());
         let stamp = date::stamp(util::local_now());
@@ -201,6 +201,7 @@ impl Camera {
         });
     }
 }
+impl super::sheet::Acts for Act {}
 impl Body for Camera {
     type Act = Act;
     const WHICH: Which = Which::Camera;
@@ -208,7 +209,7 @@ impl Body for Camera {
     const LEAST: (f32, f32) = (560.0, 440.0);
     const HAS_SIDE: bool = false;
     const BARE: bool = true;
-    fn new(e: &mut Env, f: &mut Face<Act>, what: &str) -> Result<Self> {
+    fn new(e: &mut Env, f: &mut Face, what: &str) -> Result<Self> {
         f.night = true;
         let mut me = Camera {
             k: store::load(&util::data_dir().join("camera.json")),
@@ -236,7 +237,7 @@ impl Body for Camera {
         });
         Ok(me)
     }
-    fn open(&mut self, e: &mut Env, f: &mut Face<Act>, what: &str) {
+    fn open(&mut self, e: &mut Env, f: &mut Face, what: &str) {
         if let Some(film) = [("photo", false), ("film", true)].iter().find(|x| x.0 == what).map(|x| x.1) {
             let _ = self.act(e, f, Film(film));
         }
@@ -244,10 +245,10 @@ impl Body for Camera {
     fn title(&self) -> String {
         String::new()
     }
-    fn bar(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn bar(&self, _: &Env, t: &mut Sheet) {
         t.tools(t.area.right() - 4.0, 28.0, vec![(g::MORE, tr("More"), true, false, More)]);
     }
-    fn page(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn page(&self, _: &Env, t: &mut Sheet) {
         let a = t.area;
         if let Some(w) = &self.why {
             let (title, sub) = match w {
@@ -305,7 +306,7 @@ impl Body for Camera {
     fn foot(&self, _: &Env, _: f32) -> f32 {
         96.0
     }
-    fn in_foot(&self, _: &Env, t: &mut Sheet<Act>) {
+    fn in_foot(&self, _: &Env, t: &mut Sheet) {
         let (a, c) = (t.area, t.c);
         let (m, y) = (a.cx(), a.cy());
         let on = self.filming.is_some();
@@ -378,7 +379,7 @@ impl Body for Camera {
             x = r.x - 8.0;
         }
     }
-    fn act(&mut self, e: &mut Env, f: &mut Face<Act>, a: Act) -> Result<()> {
+    fn act(&mut self, e: &mut Env, f: &mut Face, a: Act) -> Result<()> {
         f.fresh = true;
         match a {
             Film(film) => {
@@ -434,17 +435,17 @@ impl Body for Camera {
         }
         Ok(())
     }
-    fn context(&mut self, _: &mut Env, _: &mut Face<Act>, _: Option<Act>) -> Vec<Entry<Act>> {
+    fn context(&mut self, _: &mut Env, _: &mut Face, _: Option<Act>) -> Vec<Entry<Act>> {
         self.menu()
     }
-    fn step(&mut self, _: &mut Face<Act>, s: Step) -> Option<Item> {
+    fn step(&mut self, _: &mut Face, s: Step) -> Option<Item> {
         self.looked = match s {
             Step::Right | Step::Down => (self.looked + 1).min(self.taken.len().saturating_sub(1)),
             _ => self.looked.saturating_sub(1),
         };
         self.taken.get(self.looked).cloned()
     }
-    fn event(&mut self, e: &mut Env, f: &mut Face<Act>, ev: &Ev) -> Result<bool> {
+    fn event(&mut self, e: &mut Env, f: &mut Face, ev: &Ev) -> Result<bool> {
         if matches!(ev, Ev::Active(true)) {
             self.look();
             f.fresh = true;
@@ -455,7 +456,7 @@ impl Body for Camera {
         }
         Ok(false)
     }
-    fn key(&mut self, e: &mut Env, f: &mut Face<Act>, k: VIRTUAL_KEY, _: bool, _: bool) -> Result<bool> {
+    fn key(&mut self, e: &mut Env, f: &mut Face, k: VIRTUAL_KEY, _: bool, _: bool) -> Result<bool> {
         if f.busy() {
             return Ok(false);
         }
@@ -469,7 +470,7 @@ impl Body for Camera {
         }
         Ok(true)
     }
-    fn tick(&mut self, e: &mut Env, f: &mut Face<Act>, id: usize) -> Result<()> {
+    fn tick(&mut self, e: &mut Env, f: &mut Face, id: usize) -> Result<()> {
         if id == COUNT {
             self.count = self.count.saturating_sub(1);
             f.fresh = true;
@@ -485,7 +486,7 @@ impl Body for Camera {
         }
         Ok(())
     }
-    fn dress(&mut self, e: &Env, f: &mut Face<Act>) -> Result<()> {
+    fn dress(&mut self, e: &Env, f: &mut Face) -> Result<()> {
         let c = &e.gfx.compositor;
         let (black, live, white) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
         black.SetBrush(&c.CreateColorBrushWithColor(windows::UI::Color { A: 255, R: 0, G: 0, B: 0 })?)?;
@@ -497,7 +498,7 @@ impl Body for Camera {
         self.stage = Some(Stage { black, live, white });
         self.wear(e)
     }
-    fn paint(&mut self, _: &mut Env, f: &mut Face<Act>) -> Result<()> {
+    fn paint(&mut self, _: &mut Env, f: &mut Face) -> Result<()> {
         let r = self.place(f);
         let Some(s) = &self.stage else { return Ok(()) };
         let k = f.s.scale;
@@ -517,13 +518,13 @@ impl Body for Camera {
         }
         Ok(())
     }
-    fn portrait(&mut self, _: &Env, f: &Face<Act>, p: &mut Painter) {
+    fn portrait(&mut self, _: &Env, f: &Face, p: &mut Painter) {
         p.fill(rect(0.0, 0.0, f.s.w, f.s.hgt), 0.0, Color::BLACK);
         if self.lens.is_some() {
             p.fill_gradient(self.place(f), 0.0, &[(0.0, rgb(0x31465e)), (1.0, rgb(0x8a5a44))], false);
         }
     }
-    fn shut(&mut self, _: &mut Env, f: &mut Face<Act>) -> bool {
+    fn shut(&mut self, _: &mut Env, f: &mut Face) -> bool {
         if self.filming.is_some() || self.busy {
             f.say(tr("Stop the recording first"));
             return false;

@@ -76,7 +76,7 @@ const HELP: &str = "rancor [option]
   --draw file        draw on a picture
   --board [file]     a page without edges to draw and plan on
   --app name [file]  one of the apps: store, photos, calendar, clock, calculator,
-                     text, terminal, player, voice, camera
+                     text, terminal, player, voice, camera, assistant
   --install     copy to your programs, with a shortcut
   --uninstall   remove that copy
   --version";
