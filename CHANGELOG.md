@@ -17,6 +17,8 @@ What is under a version here becomes the text of its release. Everything up to 0
   list in the settings shows everything they did. It stays on your computer.
 - **A room of their own.** On request Rancor sets up a separate Ubuntu in WSL. There every agent has a screen, a browser and a shell of its own and cannot see your disk, only
   the folders you open for it. Inside, it works without asking. Other Linux systems you have stay as they are.
+- **Go back.** Rancor keeps a copy of the room before agents start to work in it. If they made a mess, choose a moment and it is as it was then.
+- **T3 Code in the room.** One button starts it there with Claude Code and Codex, a second one pairs the T3 Code you have on Windows with it.
 - **Watch and take over.** The island shows a live picture of where the agent works. Open its screen in a window, take over, do your part, and give it back.
 
 ## 0.9.0

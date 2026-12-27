@@ -78,7 +78,7 @@ pub fn size(ctx: Ctx) -> (f32, f32) {
     (860.0_f32.min(ctx.w - 24.0), 640.0_f32.min(ctx.h - 90.0))
 }
 /// When it was: the time today, the day this week, the date before that.
-fn when(st: &State, at: i64) -> String {
+pub fn when(st: &State, at: i64) -> String {
     let (d, today) = (Date::of(at), st.today());
     if d == today {
         st.clock(minutes(at))

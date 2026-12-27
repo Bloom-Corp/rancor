@@ -3,7 +3,7 @@ use super::bar::Flow;
 use super::home::ago;
 use super::live::{at_the_end, two, wide, GAP, RED};
 use super::settings::List;
-use crate::hands::{question, Ask, Den, Do, Guest, Say, Tool, Wanted};
+use crate::hands::{question, Ask, Den, Do, Guest, Say, Second, Tool, Wanted};
 use crate::state::*;
 use crate::ui::*;
 use rancor_core::color::{rgb, Color};
@@ -84,6 +84,16 @@ fn answers(w: &Wanted) -> Vec<(&'static str, Say, Option<Color>)> {
     match &w.what {
         Ask::Thing(r) => vec![(tr("No"), Say::No, None), (tr("Yes, this once"), Say::Once, Some(if *r == Risk::Delete { RED } else { BLUE }))],
         _ => vec![(tr("No"), Say::No, None), (tr("Always"), Say::Always, None), (tr("This time"), Say::Once, Some(BLUE))],
+    }
+}
+/// A day, unless it is this one, and the time.
+fn moment(st: &State, utc: i64) -> String {
+    let at = utc + st.now - super::bar::utc(st);
+    let (day, time) = (super::messages::when(st, at), st.clock(at.rem_euclid(86_400) / 60));
+    if day == time {
+        time
+    } else {
+        format!("{day} {time}")
     }
 }
 /// A question, with everything that is needed to answer it.
@@ -273,10 +283,11 @@ pub(super) fn page(l: &mut List) {
     match &st.crew.den {
         Den::None => l.button(
             tr("Not there yet"),
-            tr("A Linux of their own in WSL, with a browser and a screen for every agent. They work there without touching your files or your mouse. It takes about 4 GB and some ten minutes"),
+            tr("A Linux of their own in WSL, with a browser and a screen for every agent. They work there without touching your files or your mouse. It takes about 5 GB and some ten minutes"),
             tr("Set up"),
             Act::Hands(Do::MakeRoom),
         ),
+        Den::Making(0, what) if !what.is_empty() => _ = l.row(what, "", 0.0),
         Den::Making(n, what) => _ = l.row(&format!("{}… {}", tr("Setting it up"), if *n > 0 { format!("{n}%") } else { String::new() }), what, 0.0),
         Den::Failed(e) => {
             let why = match e.as_str() {
@@ -288,7 +299,9 @@ pub(super) fn page(l: &mut List) {
         }
         Den::There(size) => {
             l.toggle(tr("Agents may work in it"), &format!("{} {}", bytes(*size), tr("on your disk. It sleeps while nobody is in it")), h.room, |c| c.hands.room ^= true);
-            for g in st.crew.guests.iter() {
+            // T3 Code has a line of its own below.
+            let own = |g: &Guest| st.crew.second != Second::Off && g.name == "T3 Code";
+            for g in st.crew.guests.iter().filter(|g| !own(g)) {
                 if let Some(n) = g.screen {
                     l.button(&g.name, tr("Has a screen in the room"), tr("Look"), Act::Hands(Do::Watch(n)));
                 }
@@ -298,6 +311,29 @@ pub(super) fn page(l: &mut List) {
                 l.button(name, f, tr("Remove"), Act::Hands(Do::Unshare(f.clone())));
             }
             l.button(tr("Open a folder in it"), tr("Nothing else of your disk can be seen from there"), tr("Choose"), Act::Hands(Do::Share));
+            let t3 = tr("T3 Code in the room");
+            match &st.crew.second {
+                Second::On => {
+                    let mut all = vec![(tr("Pair"), Act::Hands(Do::Pair))];
+                    if let Some(n) = st.crew.guests.iter().find(|g| own(g)).and_then(|g| g.screen) {
+                        all.push((tr("Look"), Act::Hands(Do::Watch(n))));
+                    }
+                    all.push((tr("Stop"), Act::Hands(Do::Second(false))));
+                    l.buttons(t3, tr("It runs, with your folders as its projects. Sign in to Claude or Codex there once"), &all);
+                }
+                Second::Starting => _ = l.row(t3, tr("It is starting. The first time that takes a few minutes"), 0.0),
+                s => {
+                    let sub = match s {
+                        Second::Failed(e) => rancor_core::hands::trim(e, 160),
+                        _ => tr("A second computer for the T3 Code on Windows. Its first start fetches about 2 GB").to_string(),
+                    };
+                    l.button(t3, &sub, tr("Start"), Act::Hands(Do::Second(true)));
+                }
+            }
+            let mut back: Vec<(String, bool, Act)> = vec![(tr("As it is now").into(), true, Act::None)];
+            back.extend(st.crew.copies.iter().map(|c| (format!("{} · {}", moment(st, c.0), bytes(c.1)), false, Act::Hands(Do::BackTo(c.0)))));
+            back.push((tr("Keep a copy now").into(), false, Act::Hands(Do::KeepRoom)));
+            l.menu(tr("Go back to a copy"), tr("Rancor keeps one before agents start to work there. Your own folders are not in it"), &back);
             l.button(tr("Bring it up to date"), tr("Its browser, its tools and its Ubuntu. Whoever works in it has to start again"), tr("Update"), Act::Hands(Do::MakeRoom));
             let sure: Vec<(String, bool, Act)> = vec![(tr("Keep it").into(), true, Act::None), (tr("Remove it and everything in it").into(), false, Act::Hands(Do::DropRoom))];
             l.menu(tr("Remove the room"), "", &sure);

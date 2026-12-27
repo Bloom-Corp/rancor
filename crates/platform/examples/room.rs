@@ -13,7 +13,7 @@ fn main() {
         println!("set up in {:.0} s", t.elapsed().as_secs_f32());
     }
     let t = Instant::now();
-    let mut p = room::Place::open("example").expect("a place");
+    let mut p = room::Place::open("example", 2).expect("a place");
     println!("a place on screen {} in {} ms", p.screen, t.elapsed().as_millis());
     let mut sh = |c: &str| {
         let t = Instant::now();

@@ -413,6 +413,11 @@ The room (`platform/room.rs`) is a distribution of its own, `rancor-room`. No dr
 Agents in the room run as the same user, so they are kept from Windows but not from each other. A folder opened for this time only is shut when the agent leaves.
 `cargo run -p rancor-platform --example room` sets it up and tries the known ways out.
 
+- **Copies.** Nobody in the room can change anything but the home of `agent` and `/work`, so a copy of the room is an archive of these two and takes a moment. One is kept when an agent comes into
+  an empty room where something has changed since the last one. Going back empties both, and refuses as long as anything of Windows is still mounted there (`--example copies` tries that).
+- **T3 Code** is one more agent with a place in the room: `rancor --t3`, started by the running Rancor and ended with it, so the stop key and the live picture work for it as well. It listens on
+  the loopback only. Of what it says Rancor takes nothing but the pairing code, and writes the link itself.
+
 ## What programs leave behind
 
 Nothing in Windows says to whom a folder belongs, only its name does. `core/leftover.rs` compares it with the name, the maker and the file of the program that is

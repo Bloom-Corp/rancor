@@ -86,8 +86,12 @@ Switch them on in the settings under Agents and press Connect next to Claude Cod
 
 What an agent reads through Rancor goes to that agent, and so to whoever runs its model. Rancor itself sends nothing anywhere. Its questions and limits hold for what is done through Rancor.
 An agent that runs on Windows and has a shell of its own can do there whatever you let that shell do. If you want a fence around it, give it the room: a separate Ubuntu in WSL,
-about 4 GB, without administrator rights and without your drives. It has the internet, and inside nothing is asked: what an agent sends from there is sent. The folders you
+about 5 GB, without administrator rights and without your drives. It has the internet, and inside nothing is asked: what an agent sends from there is sent. The folders you
 open in it are really yours, so what is changed there is changed.
+
+Before agents start to work in the room, Rancor keeps a copy of what they can change in it, and you can go back to one of the last five. Folders of Windows are not in it; use git for those.
+[T3 Code](https://github.com/pingdotgg/t3code) can run in the room too, with Claude Code and Codex: press Start, then Pair, and the T3 Code on Windows has it as a second computer.
+Its first start fetches about 2 GB, and you sign in to your agents there once.
 
 ## Known limits
 

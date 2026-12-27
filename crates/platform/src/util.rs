@@ -259,6 +259,11 @@ pub fn monitor_at(x: i32, y: i32) -> isize {
     unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST).0 as isize }
 }
 
+/// Does a program here open links that start like this?
+pub fn has_scheme(name: &str) -> bool {
+    use windows::Win32::System::Registry::HKEY_CLASSES_ROOT;
+    reg_text(HKEY_CLASSES_ROOT, name, "URL Protocol").is_some()
+}
 /// Open anything the shell can open: a path, a link, `ms-settings:` pages.
 pub fn open(target: &str) -> bool {
     run(target, "", false)

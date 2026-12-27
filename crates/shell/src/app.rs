@@ -1609,16 +1609,21 @@ impl App {
                 self.st.crew.sight = Some((n, rancor_compose::Bitmap::new(p.w, p.h, p.bgra)));
                 self.dirty |= topic::VIEW;
             }
+            Msg::Second(pid, l) => self.seconded(pid, l),
             Msg::Den(d) => {
                 self.st.crew.den = d;
+                self.st.crew.copies = rancor_platform::room::copies();
                 self.dirty |= topic::VIEW;
             }
             Msg::Shared(f) => match rancor_core::gate::shared(&util::real(&f, true)) {
-                Ok(()) => self.set(move |c| {
-                    if !c.hands.folders.contains(&f) {
-                        c.hands.folders.push(f);
-                    }
-                }),
+                Ok(()) => {
+                    self.opened_folder(&f);
+                    self.set(move |c| {
+                        if !c.hands.folders.contains(&f) {
+                            c.hands.folders.push(f);
+                        }
+                    })
+                }
                 Err(_) => self.say(tr("This folder stays closed"), tr("Choose the folder of the project itself")),
             },
             Msg::Step(v) => self.working(Some(v)),

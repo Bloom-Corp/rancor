@@ -86,6 +86,8 @@ pub enum Msg {
     /// Whether a program for agents knows about us, or what went wrong.
     Linked(crate::hands::Tool, Result<Option<bool>, String>),
     Den(crate::hands::Den),
+    /// T3 Code in the room says something, or has gone.
+    Second(u32, Option<String>),
     /// How the screen of an agent looks in the room.
     Sight(u32, Pixels),
     /// A folder for the room was chosen.

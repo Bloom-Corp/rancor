@@ -964,6 +964,79 @@ impl Agent {
 
     // The room.
 
+    fn enter(&mut self, most: u8) -> Result<(), String> {
+        // As it is before this one changes anything, to go back to.
+        room::keep_if_due();
+        let r = Place::open(&std::process::id().to_string(), most)?;
+        let _ = self.ask(&Asked::Room { screen: r.screen });
+        self.room = Some(r);
+        Ok(())
+    }
+    /// A command for T3 Code itself.
+    fn sh(&mut self, command: String, seconds: u64) -> Result<String, String> {
+        let ways = "export NPM_CONFIG_PREFIX=$HOME/.cache/tools NPM_CONFIG_UPDATE_NOTIFIER=false PATH=$HOME/.cache/tools/bin:$HOME/.local/bin:$PATH";
+        let r = self.in_room("sh", json!({ "command": format!("{ways}\n{command}"), "seconds": seconds }), seconds + 15)?;
+        let t = r["text"].as_str().unwrap_or("").to_string();
+        if r["code"] == 0 {
+            Ok(t)
+        } else {
+            Err(hands::trim(t.lines().last().unwrap_or("T3 Code"), 200))
+        }
+    }
+    /// A folder of Windows becomes a project there.
+    fn project(&mut self, folder: &str) {
+        let f = os::util::real(folder, true);
+        if rancor_core::gate::shared(&f).is_err() || !std::path::Path::new(&f).is_dir() {
+            return;
+        }
+        if let Ok(at) = room::share(&f) {
+            let name: String = f.rsplit('\\').next().unwrap_or("").chars().filter(|c| c.is_alphanumeric() || " -_.".contains(*c)).collect();
+            let _ = self.sh(format!("t3 project add --title \"{name}\" {at}"), 30);
+        }
+    }
+    /// T3 Code runs in the room. Rancor starts this and says on its input what it wants: a `folder` more, or a code to `pair` with.
+    fn t3(&mut self) -> Result<(), String> {
+        let tell = |s: &str| {
+            let mut o = std::io::stdout().lock();
+            let _ = writeln!(o, "{s}").and_then(|_| o.flush());
+        };
+        let config = rancor_core::config::Config::load(&crate::app::file("config.toml"));
+        self.plain(&Asked::May { app: ROOM.into(), exe: String::new(), name: String::new(), window: 0, touch: true, risk: None, say: "T3 Code".into(), whole: String::new() })?;
+        self.enter(4)?;
+        // One nobody listens on yet. The next start takes the same one if it can, so what was paired finds it again.
+        let port = (3797..3830).find(|p| std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok()).ok_or("no free port")?;
+        self.sh(include_str!("t3.sh").replace('\r', "").replace("@port@", &port.to_string()), 600)?;
+        for f in &config.hands.folders {
+            self.project(f);
+        }
+        tell("ready");
+        let (tx, rx) = channel();
+        os::util::thread("input", move || {
+            for l in std::io::stdin().lock().lines().map_while(Result::ok) {
+                let _ = tx.send(l);
+            }
+        });
+        loop {
+            match rx.recv_timeout(Duration::from_secs(3)) {
+                Ok(l) if l == "pair" => match self.sh("t3 pair --label Windows".into(), 20) {
+                    // Only the code is taken from in there. Where it leads is written here.
+                    Ok(t) => match t.lines().find_map(|l| l.trim().strip_prefix("Token:")).map(str::trim).filter(|t| code(t)) {
+                        Some(t) => tell(&format!("pair {port} {t}")),
+                        None => tell("no"),
+                    },
+                    Err(_) => tell("no"),
+                },
+                Ok(l) => {
+                    if let Some(f) = l.strip_prefix("folder ") {
+                        self.project(f);
+                    }
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) if self.room.as_mut().is_some_and(|r| r.alive()) => {}
+                Err(_) => return Ok(()),
+            }
+        }
+    }
+
     fn room(&mut self, a: &Map<String, Value>) -> Result<String, String> {
         if !with_room() {
             return Err("there is no room on this computer. The user can make one in Rancor's settings under Agents".into());
@@ -1009,9 +1082,7 @@ impl Agent {
         }
         if self.room.as_mut().is_none_or(|r| !r.alive()) {
             self.there.clear();
-            let r = Place::open(&std::process::id().to_string())?;
-            let _ = self.ask(&Asked::Room { screen: r.screen });
-            self.room = Some(r);
+            self.enter(2)?;
         }
         if command.is_empty() {
             out.push("The room is ready.".into());
@@ -1052,6 +1123,20 @@ impl Agent {
     }
 }
 
+/// A code to pair with, and nothing that could be anything else.
+fn code(t: &str) -> bool {
+    (6..=128).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+pub fn t3() {
+    let mut a = Agent::new(Arc::new(Mutex::new("t3".into())), Default::default());
+    if let Err(e) = a.t3() {
+        println!("failed {}", e.replace(['\r', '\n'], " "));
+    }
+    // What runs in the room ends with its line.
+    a.room = None;
+    std::process::exit(0);
+}
+
 /// One page of a long text, cut between lines where that is possible.
 fn pages(t: &str, page: usize, most: usize) -> String {
     let t = t.replace("\r\n", "\n").replace('\r', "\n");
@@ -1079,6 +1164,11 @@ mod tests {
     use super::*;
     fn node(n: u32, name: &str) -> Node {
         Node { n, name: name.into(), role: Role::Button, ..Default::default() }
+    }
+    #[test]
+    fn a_code_is_only_a_code() {
+        assert!(code("DP7S37HR94XB") && code("a_b-c1"));
+        assert!(["", "abc", "abcdef&x=1", "abc def", "abcdef#x", "abcdef/..", "ąbcdefg"].iter().all(|t| !code(t)) && !code(&"a".repeat(200)));
     }
     #[test]
     fn long_texts_come_in_pages() {

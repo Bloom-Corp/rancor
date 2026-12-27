@@ -79,6 +79,15 @@ pub enum Den {
     There(u64),
     Failed(String),
 }
+/// T3 Code in the room.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Second {
+    #[default]
+    Off,
+    Starting,
+    On,
+    Failed(String),
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Say {
     No,
@@ -100,6 +109,12 @@ pub enum Do {
     Link(Tool, bool),
     MakeRoom,
     DropRoom,
+    /// Keep a copy of what is in it, or go back to one.
+    KeepRoom,
+    BackTo(i64),
+    /// T3 Code in it: start and stop, and pair the one on Windows with it.
+    Second(bool),
+    Pair,
     /// Choose a folder that is open in the room.
     Share,
     Unshare(String),
@@ -116,6 +131,9 @@ pub struct Crew {
     pub stopped: bool,
     pub deeds: VecDeque<Deed>,
     pub den: Den,
+    pub second: Second,
+    /// Copies of the room: when, and how large.
+    pub copies: Vec<(i64, u64)>,
     /// How the screen of one of them looks in the room, while somebody looks at it in the island.
     pub sight: Option<(u32, std::rc::Rc<rancor_compose::Bitmap>)>,
     /// Which programs know about us, once it has been looked at.
@@ -137,6 +155,8 @@ pub struct Gate {
     open: bool,
     ear: Option<Ear>,
     asked: u64,
+    /// The line to T3 Code in the room. It ends with it.
+    second: Option<(std::process::Child, std::process::ChildStdin)>,
     halt: Halt,
     /// The programs an agent was allowed until it leaves, and what it was refused lately.
     given: HashMap<u64, HashSet<String>>,
@@ -195,6 +215,7 @@ impl App {
         self.gate.open = on;
         self.st.crew.stopped = false;
         if !on {
+            self.gate.second = None;
             // Those who are here stay on the list, or nothing could stop them; but whatever they were allowed is gone.
             self.gate.halt.set(true);
             self.gate.undo.clear();
@@ -666,6 +687,26 @@ impl App {
                     link.send(Msg::Den(if ok { Den::None } else { Den::Failed(String::new()) }));
                 });
             }
+            Do::KeepRoom | Do::BackTo(_) => {
+                self.gate.second = None;
+                self.st.crew.den = Den::Making(0, if d == Do::KeepRoom { tr("Keeping a copy…") } else { tr("Going back…") }.into());
+                let link = self.link.clone();
+                os::util::thread("copy room", move || {
+                    let ok = if let Do::BackTo(t) = d { os::room::back(t) } else { os::room::keep() };
+                    link.send(Msg::Den(if ok { Den::There(os::room::size()) } else { Den::Failed(tr("The copy could not be used. The room is as it was").into()) }));
+                });
+            }
+            Do::Second(true) => self.second(),
+            Do::Second(false) => {
+                self.gate.second = None;
+                self.st.crew.second = Second::Off;
+            }
+            Do::Pair => {
+                use std::io::Write;
+                if self.gate.second.as_mut().is_none_or(|s| writeln!(s.1, "pair").and_then(|_| s.1.flush()).is_err()) {
+                    self.say(tr("That did not work"), "");
+                }
+            }
             Do::Share => {
                 let link = self.link.clone();
                 os::util::thread("choose", move || {
@@ -695,9 +736,76 @@ impl App {
         }
         self.dirty |= topic::VIEW;
     }
+    /// T3 Code runs in the room for as long as this Rancor does, or until the user stops it.
+    fn second(&mut self) {
+        use std::io::BufRead;
+        use std::os::windows::process::CommandExt;
+        use std::process::{Command, Stdio};
+        if matches!(self.st.crew.second, Second::Starting | Second::On) || self.run.hands_off {
+            return;
+        }
+        let dir = os::util::data_dir().join("room");
+        let c = std::env::current_exe().and_then(|e| Command::new(e).arg("--t3").current_dir(dir).creation_flags(0x0800_0000).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn());
+        let Ok(mut c) = c else { return };
+        let (Some(to), Some(from)) = (c.stdin.take(), c.stdout.take()) else { return };
+        let pid = c.id();
+        self.gate.second = Some((c, to));
+        self.st.crew.second = Second::Starting;
+        let link = self.link.clone();
+        os::util::thread("second", move || {
+            let mut failed = false;
+            for l in std::io::BufReader::new(from).lines().map_while(Result::ok) {
+                failed = l.starts_with("failed");
+                link.send(Msg::Second(pid, Some(l)));
+            }
+            if !failed {
+                link.send(Msg::Second(pid, None));
+            }
+        });
+    }
+    /// What it says. `None`: it has gone.
+    pub fn seconded(&mut self, pid: u32, l: Option<String>) {
+        if self.gate.second.as_ref().is_none_or(|s| s.0.id() != pid) {
+            return;
+        }
+        let l = l.unwrap_or_default();
+        let (what, rest) = l.split_once(' ').unwrap_or((&l, ""));
+        match what {
+            "ready" => {
+                self.st.crew.second = Second::On;
+                self.say(tr("T3 Code runs in the room"), tr("Pair it with the one on Windows in the settings"));
+            }
+            "pair" => {
+                let mut v = rest.split(' ');
+                if let (Some(port), Some(code)) = (v.next().and_then(|p| p.parse::<u16>().ok()), v.next()) {
+                    // With the program if there is one here, otherwise in the browser.
+                    let to = if os::util::has_scheme("t3code") {
+                        format!("t3code://pair?pairingUrl=http%3A%2F%2F127.0.0.1%3A{port}%2Fpair%23token%3D{code}")
+                    } else {
+                        format!("http://127.0.0.1:{port}/pair#token={code}")
+                    };
+                    os::util::open(&to);
+                }
+            }
+            "no" => self.say(tr("That did not work"), tr("T3 Code gave no code to pair with")),
+            _ => {
+                self.gate.second = None;
+                self.st.crew.second = if what == "failed" { Second::Failed(rest.into()) } else { Second::Off };
+            }
+        }
+        self.dirty |= topic::VIEW;
+    }
+    /// A folder has been opened in the room.
+    pub fn opened_folder(&mut self, f: &str) {
+        use std::io::Write;
+        if let Some(s) = &mut self.gate.second {
+            let _ = writeln!(s.1, "folder {f}").and_then(|_| s.1.flush());
+        }
+    }
     /// The settings about agents are opened: see how things are.
     pub fn look_at_hands(&mut self) {
         self.read_deeds();
+        self.st.crew.copies = os::room::copies();
         if !matches!(self.st.crew.den, Den::Making(..)) {
             self.st.crew.den = if os::room::ready().is_some() { Den::There(os::room::size()) } else { Den::None };
         }
@@ -975,6 +1083,8 @@ pub fn sample(st: &mut State, mode: &str) {
     ]);
     c.linked = HashMap::from([(Tool::Claude, Some(true)), (Tool::Codex, Some(false))]);
     c.den = Den::There(3_600_000_000);
+    c.copies = vec![(os::util::now() - 5400, 42_000_000), (os::util::now() - 90_000, 40_000_000)];
+    c.second = Second::On;
     st.cfg.hands.on = true;
     st.cfg.hands.folders = vec![r"C:\code\shop".into()];
     st.cfg.hands.learn("Notes", "Notes", Way::Use);

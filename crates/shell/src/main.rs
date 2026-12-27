@@ -111,6 +111,7 @@ fn main() {
         taskbar::PLACE => taskbar::place(&args[1..]),
         "--handover" => update::hand_over(arg(1).parse().unwrap_or(0), arg(2), &args[3.min(args.len())..]),
         "--mcp" => mcp::serve(),
+        "--t3" => mcp::t3(),
         "--screen" => end(screen::run(arg(1).parse().unwrap_or(0))),
         "--helper" => rancor_platform::helper::serve(arg(1), arg(2).parse().unwrap_or(0), arg(3)),
         rancor_platform::film::OPTION => std::process::exit(!rancor_platform::film::serve(&args[1..]) as i32),
