@@ -30,6 +30,7 @@ mod sums;
 mod text;
 mod voice;
 
+#[cfg(feature = "pictures")]
 pub use art::app as icon;
 use board::Paper;
 use browser::Browser;

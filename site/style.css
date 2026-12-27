@@ -222,6 +222,8 @@ input[type=range]::-moz-range-thumb { width: 40px; height: 26px; border: 0; bord
 .boards .words { position: relative; z-index: 1; }
 .boards .paper { rotate: -3deg; }
 .boards .paper img { width: max(100% + 12vw, 108svh); max-width: none; height: auto; }
+.talk h2 { font-size: clamp(1.9rem, min(3.9vw, 9vh), 4.4rem); }
+.talk .paper img { width: 100%; }
 
 /* Two screens and a phone, and a pointer that goes from one to the other. */
 .both { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
@@ -316,11 +318,14 @@ footer p + p { display: flex; flex-wrap: wrap; gap: 8px 28px; }
   .craft h2 { font-size: min(8.2vw, 6.4vh); }
   .boards, .apps, .both { grid-template-columns: minmax(0, 1fr); align-content: center; }
   .apps .words, .both .words { order: -1; }
-  .both .words p + p:not(.small) { display: none; }
+  .both .words p + p.small { display: none; }
   .apps h2 { font-size: min(9.4vw, 6.4vh); }
   .apps .words p + p { display: none; }
   .shots img:first-child, .shots.one img:first-child { width: 132vw; }
   .boards .paper img { width: 172vw; }
+  .talk h2 { font-size: min(9vw, 6vh); }
+  .talk .paper img { width: 100%; }
+  .two { aspect-ratio: 1.35; }
   .low { grid-template-columns: minmax(0, 1fr); }
   .live .low { left: 18px; right: 18px; bottom: 88px; }
   .shout { font-size: min(7.4vw, 5vh); }

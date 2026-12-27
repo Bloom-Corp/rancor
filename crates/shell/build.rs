@@ -1,6 +1,10 @@
 //! Gives the program its icon, its manifest and what Explorer says about it.
 fn main() {
     println!("cargo:rerun-if-changed=res");
+    // Pieces of code that came out the same are kept once, in every round and not only the first.
+    if std::env::var("PROFILE").is_ok_and(|p| p == "release") && std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| e == "msvc") {
+        println!("cargo:rustc-link-arg-bins=/OPT:ICF=4");
+    }
     let mut r = winresource::WindowsResource::new();
     r.set_icon("res/rancor.ico")
         .set_icon_with_id("res/files.ico", "2")
