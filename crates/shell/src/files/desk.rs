@@ -17,7 +17,7 @@ use rancor_core::i18n::{plural, tr};
 use rancor_core::listing::{allowed, free_name, sort, typed, By, Item, Kind, Order, Step};
 use rancor_core::tags::TAGS;
 use rancor_core::{color::rgb, rect, store, Rect};
-use rancor_platform::folder::{self, Done, Job, Known, Make, Watch};
+use rancor_platform::folder::{self, Done, Job, Known, Watch};
 use rancor_platform::offers::{self, Offer, Offers};
 use rancor_platform::{apps, clipboard, util};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -44,8 +44,8 @@ enum Do {
     Paste,
     CopyPath,
     Rename,
-    Make(Make),
-    Turn(bool),
+    /// Something new out of them.
+    Craft(crate::craft::Craft),
     Pack,
     Unpack,
     Tag(usize),
@@ -553,13 +553,11 @@ impl Desk {
                 clipboard::write(h, &clipboard::Clip::Text(v.join("\r\n")));
             }
             Do::Rename => self.rename(),
-            Do::Make(m) => {
+            Do::Craft(c) => {
                 let v = self.paths();
-                self.work(e, Job::Make(m, v), false);
-            }
-            Do::Turn(right) => {
-                let v = self.paths();
-                self.work(e, Job::Turn(v, right), false);
+                if let Some(j) = kit::craft(e, c, v) {
+                    self.work(e, j, false);
+                }
             }
             Do::NewFolder => {
                 self.aim = Some(self.room.at(self.from.0, self.from.1));
@@ -722,9 +720,8 @@ impl Desk {
             }
             m.push(entry(g::LINK, tr("Copy as path"), "", Do::CopyPath));
             m.push(Entry::Line);
-            if v.iter().all(|i| i.kind == Kind::Image) {
-                m.push(kit::pictures(&v, Do::Make, Do::Turn));
-            }
+            let files: Vec<String> = v.iter().map(|i| i.path.clone()).collect();
+            m.extend(kit::crafts(&files, &Do::Craft));
             if v.iter().all(|i| i.kind == Kind::Archive) {
                 m.push(entry('\u{E7B8}', tr("Unpack"), "", Do::Unpack));
             } else {

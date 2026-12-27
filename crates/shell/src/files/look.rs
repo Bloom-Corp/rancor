@@ -3,9 +3,12 @@
 use super::ink::{Do, Ink};
 use super::kit::size as bytes;
 use super::kit::{self, capsule, glyph, spot, style, Lights, Pane};
+use super::leaf::{self, Leaf};
+use super::reel::{self, Reel};
 use super::scroll::Scroll;
 use super::win::{self, Button, Ev, Stage};
 use super::{art, Env, Wish};
+use crate::craft::{self, Craft};
 use crate::ui::g;
 use crate::win::{capture, held};
 use rancor_compose::glass::{fade, go, scale};
@@ -13,19 +16,22 @@ use rancor_compose::parts::{behind, Frame, Frost};
 use rancor_compose::{Align, Bitmap, Layer, Painter, Run, TextStyle};
 use rancor_core::color::{rgb, Color, Palette};
 use rancor_core::colouring::{self, Inside, Tint, Tongue};
+use rancor_core::edit::TextBox;
 use rancor_core::i18n::{plural, tr};
 use rancor_core::listing::{self, extension, when, By, Item, Kind, Order, Step};
 use rancor_core::markdown::{self, Block, Line};
+use rancor_core::media;
 use rancor_core::words::Words;
 use rancor_core::{date, rect, Rect};
 use rancor_motion::Spring;
 use rancor_platform::image::{self, Pixels};
-use rancor_platform::pdf::{Pdf, Said};
-use rancor_platform::{apps, clipboard, folder, util};
-use std::collections::HashMap;
+use rancor_platform::pdf::Said;
+use rancor_platform::{apps, clipboard, folder, paper, util};
 use std::ops::Range;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Foundation::{Size, TimeSpan, TypedEventHandler};
@@ -50,6 +56,8 @@ enum Found {
     Text(Vec<String>, Vec<Vec<(Range<usize>, Tint)>>, bool),
     Rich(Vec<Block>),
     Pdf,
+    /// The password that was tried is wrong.
+    Locked(bool),
     Media(MediaSource, bool, Option<Pixels>),
     Facts(Option<Pixels>),
 }
@@ -89,15 +97,21 @@ enum Body {
         laid: Vec<Laid>,
     },
     Pdf {
-        file: Pdf,
-        sizes: Vec<(f32, f32)>,
-        pages: HashMap<usize, Rc<Bitmap>>,
-        asked: Vec<usize>,
-        width: u32,
+        leaf: Box<Leaf>,
+        bar: Pane<Act>,
+        float: Pane<Act>,
+    },
+    /// It has a password, and that is asked for.
+    Locked {
+        text: TextBox,
+        wrong: bool,
     },
     Media {
         player: MediaPlayer,
         _surface: Option<MediaPlayerSurface>,
+        /// The film in what brings it closer, in what cuts it off.
+        frame: ContainerVisual,
+        near: ContainerVisual,
         film: SpriteVisual,
         video: bool,
         size: (f32, f32),
@@ -126,9 +140,14 @@ pub enum Act {
     Mute,
     /// Copy the text that was found in the picture.
     Text,
-    /// Cut something off a film, and an end of what stays of it.
-    Cut,
+    /// Change a film, a sound or the pages of a document.
+    Edit,
+    Reel(reel::Do),
+    Leaf(leaf::Do),
+    /// An end of what stays of a film.
     End(bool),
+    /// Save it as pictures that move.
+    Gif,
     /// Draw on the picture, and what becomes of that.
     Draw,
     Ink(Do),
@@ -147,6 +166,15 @@ enum Press {
     Words,
     /// The beginning of what stays of a film, or its end, along this line.
     End(bool, Rect),
+}
+/// What a file is opened for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Soon {
+    Look,
+    Draw,
+    /// To cover what is private in it.
+    Safe,
+    Edit,
 }
 
 pub struct Look {
@@ -177,13 +205,18 @@ pub struct Look {
     /// The text in the picture, once it was read, and the light on what is chosen of it.
     words: Words,
     marks: Option<ContainerVisual>,
-    /// What stays of a film, in seconds.
-    cut: Option<(f32, f32)>,
-    /// Begin to draw as soon as the picture is there.
-    soon: bool,
+    /// How a film or a sound is being changed.
+    reel: Option<Reel>,
+    /// The password of a document, once it was right.
+    key: String,
+    /// Begin with that as soon as it is there.
+    soon: Soon,
     /// What was drawn would be lost: ask first. True when the window is to close afterwards.
     asking: Option<bool>,
     saving: bool,
+    /// How much of it is saved, and how to stop that.
+    done: f32,
+    stop: Arc<AtomicBool>,
     /// Something to say instead of the size of the picture.
     word: Option<&'static str>,
 }
@@ -218,10 +251,13 @@ impl Look {
             ink: None,
             words: Words::default(),
             marks: None,
-            cut: None,
-            soon: false,
+            reel: None,
+            key: String::new(),
+            soon: Soon::Look,
             asking: None,
             saving: false,
+            done: 0.0,
+            stop: Default::default(),
             word: None,
             item: item.clone(),
             owner,
@@ -237,6 +273,9 @@ impl Look {
     }
     pub fn h(&self) -> isize {
         self.s.h
+    }
+    pub fn is(&self, h: isize, turn: u64) -> bool {
+        self.s.h == h && self.turn == turn
     }
     fn dress(&mut self, e: &Env) -> Result<()> {
         let c = &e.pal;
@@ -270,7 +309,9 @@ impl Look {
         }
         self.item = item.clone();
         (self.ink, self.asking, self.saving, self.word) = (None, None, false, None);
-        (self.words, self.marks, self.cut) = (Words::default(), None, None);
+        (self.words, self.marks, self.reel) = (Words::default(), None, None);
+        self.stop.store(true, Relaxed);
+        self.key.clear();
         self.s.timer(5, None);
         win::cross_cursor(false);
         win::text_cursor(false);
@@ -339,7 +380,7 @@ impl Look {
                 let holder = c.CreateContainerVisual()?;
                 kit::above(&self.page, &holder)?;
                 kit::above(&holder, &layer.visual)?;
-                if e.words && !self.soon {
+                if e.words && self.soon == Soon::Look {
                     // Not for everything one only walks past.
                     self.s.timer(5, Some(350));
                 }
@@ -360,31 +401,12 @@ impl Look {
             Found::Text(lines, tints, numbers) => Body::Text { lines, tints, rows: vec![], numbers },
             Found::Rich(blocks) => Body::Rich { blocks, laid: vec![] },
             Found::Pdf => {
-                let (h, t, link) = (self.h(), self.turn, e.link.clone());
-                let file = Pdf::open(&self.item.path, "", move |s| {
-                    link.send(move |a| {
-                        let Some(l) = a.look.as_mut().filter(|l| l.h() == h && l.turn == t) else { return };
-                        match s {
-                            Said::Closed | Said::Locked => {
-                                let _ = l.found(&mut a.env, Found::Facts(None));
-                            }
-                            Said::Pages(v) => {
-                                if let Body::Pdf { sizes, .. } = &mut l.body {
-                                    *sizes = v;
-                                }
-                                l.dirty = true;
-                            }
-                            Said::Page(i, p) => {
-                                if let Body::Pdf { pages, asked, .. } = &mut l.body {
-                                    asked.retain(|x| *x != i);
-                                    pages.insert(i, Bitmap::new(p.w, p.h, p.bgra));
-                                    l.scroll.spoil();
-                                }
-                            }
-                        }
-                    });
-                });
-                Body::Pdf { file, sizes: vec![], pages: HashMap::new(), asked: vec![], width: 0 }
+                let leaf = Leaf::new(e, &self.item.path, &self.key, self.h(), self.turn)?;
+                Body::Pdf { leaf: Box::new(leaf), bar: Pane::new(e)?, float: Pane::new(e)? }
+            }
+            Found::Locked(wrong) => {
+                kit::above(&self.page, &self.still.visual)?;
+                Body::Locked { text: TextBox::new(""), wrong }
             }
             Found::Media(source, video, cover) => {
                 let player = MediaPlayer::new()?;
@@ -393,7 +415,9 @@ impl Look {
                 player.SetAutoPlay(false)?;
                 let quiet = std::env::var_os("RANCOR_TEST").is_some();
                 player.SetIsMuted(quiet)?;
-                let film = c.CreateSpriteVisual()?;
+                let (frame, near, film) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?, c.CreateSpriteVisual()?);
+                kit::above(&frame, &near)?;
+                kit::above(&near, &film)?;
                 let surface = if video {
                     let f = player.GetSurface(c)?;
                     let b = c.CreateSurfaceBrushWithSurface(&f.CompositionSurface()?)?;
@@ -416,6 +440,9 @@ impl Look {
                             l.dirty = true;
                             l.fit(d);
                             l.bars = true;
+                            if std::mem::replace(&mut l.soon, Soon::Look) == Soon::Edit {
+                                let _ = l.edit(&mut a.env);
+                            }
                         }
                     });
                     Ok(())
@@ -433,10 +460,24 @@ impl Look {
                 player.Play()?;
                 self.s.timer(2, Some(250));
                 kit::above(&self.page, &self.still.visual)?;
-                kit::above(&self.page, &film)?;
+                kit::above(&self.page, &frame)?;
                 let bar = Pane::new(e)?;
                 kit::above(&self.page, &bar.layer.visual)?;
-                Body::Media { player, _surface: surface, film, video, size: (0.0, 0.0), cover: cover.map(|p| Bitmap::new(p.w, p.h, p.bgra)), bar, length: 0.0, at: 0.0, on: true, muted: quiet }
+                Body::Media {
+                    player,
+                    _surface: surface,
+                    frame,
+                    near,
+                    film,
+                    video,
+                    size: (0.0, 0.0),
+                    cover: cover.map(|p| Bitmap::new(p.w, p.h, p.bgra)),
+                    bar,
+                    length: 0.0,
+                    at: 0.0,
+                    on: true,
+                    muted: quiet,
+                }
             }
             Found::Facts(p) => {
                 kit::above(&self.page, &self.still.visual)?;
@@ -447,13 +488,24 @@ impl Look {
             kit::above(&self.page, &self.scroll.root)?;
             kit::above(&self.page, self.scroll.bar())?;
         }
+        if let Body::Pdf { bar, float, .. } = &self.body {
+            kit::above(&self.page, &bar.layer.visual)?;
+            kit::above(&self.page, &float.layer.visual)?;
+        }
         self.dirty = true;
         self.bars = true;
         if !matches!(self.body, Body::Media { video: true, .. }) {
             self.fit(0.0);
         }
-        if std::mem::take(&mut self.soon) {
-            self.draw(e)?;
+        if matches!(self.body, Body::Picture { .. }) {
+            match std::mem::replace(&mut self.soon, Soon::Look) {
+                Soon::Look => {}
+                Soon::Safe => {
+                    self.draw(e)?;
+                    self.look_for_private(e);
+                }
+                _ => self.draw(e)?,
+            }
         }
         if self.leaving.len() > 1 {
             // Right behind another one: no time to be gentle.
@@ -470,14 +522,18 @@ impl Look {
         }
         let (w, h) = match &self.body {
             // To be drawn on it needs room for the tools as well.
-            Body::Picture { real, .. } if self.soon => {
+            Body::Picture { real, .. } if self.soon != Soon::Look => {
                 let (w, h) = within((real.0 as f32 / self.s.scale + 48.0, real.1 as f32 / self.s.scale + 48.0), (1200.0, 700.0), (820.0, 420.0));
                 (w, h + Ink::high(w))
             }
             Body::Picture { real, .. } => within((real.0 as f32 / self.s.scale, real.1 as f32 / self.s.scale), (1200.0, 760.0), (480.0, 320.0)),
+            Body::Media { video: true, size, .. } if size.0 > 0.0 && self.soon == Soon::Edit => {
+                let (w, h) = within(*size, (1120.0, 620.0), (720.0, 360.0));
+                (w, h + 124.0)
+            }
             Body::Media { video: true, size, .. } if size.0 > 0.0 => within(*size, (1120.0, 700.0), (560.0, 320.0)),
             Body::Media { .. } => (460.0, 440.0),
-            Body::Facts { .. } | Body::Wait => (560.0, 330.0),
+            Body::Facts { .. } | Body::Wait | Body::Locked { .. } => (560.0, 330.0),
             Body::Text { .. } | Body::Rich { .. } | Body::Pdf { .. } => (840.0, 820.0),
         };
         self.s.resize((w, h + TOP), self.owner);
@@ -511,13 +567,17 @@ impl Look {
                     if *on {
                         player.Pause()?;
                     } else {
-                        if *length > 0.0 && *at >= *length - 0.1 {
-                            player.PlaybackSession()?.SetPosition(TimeSpan::default())?;
+                        // From the beginning again, or from the beginning of what stays.
+                        let (from, until) = self.reel.as_ref().map_or((0.0, *length), |r| (r.from, r.until));
+                        if *length > 0.0 && (*at >= until - 0.1 || *at < from - 0.05) {
+                            *at = from;
+                            player.PlaybackSession()?.SetPosition(TimeSpan { Duration: (from as f64 * 1e7) as i64 })?;
                         }
                         player.Play()?;
                     }
                     *on = !*on;
-                    self.s.timer(2, on.then_some(250));
+                    let on = *on;
+                    self.s.timer(2, on.then_some(self.pace()));
                     self.dirty = true;
                 }
             }
@@ -529,12 +589,10 @@ impl Look {
                 }
             }
             Act::Seek | Act::End(_) => {}
-            Act::Cut => {
-                if let Body::Media { video: true, length, .. } = &self.body {
-                    self.cut = Some((0.0, *length));
-                    (self.word, self.dirty, self.bars) = (None, true, true);
-                }
-            }
+            Act::Edit => self.edit(e)?,
+            Act::Reel(d) => self.reel_act(d)?,
+            Act::Leaf(d) => self.leaf_act(e, d)?,
+            Act::Gif => self.save_reel(e, media::Kind::Gif),
             Act::Text => self.copy_words(),
             Act::Draw => self.draw(e)?,
             Act::Ink(d) => {
@@ -549,6 +607,9 @@ impl Look {
                 let shut = self.asking.take() == Some(true);
                 if let Some(i) = &mut self.ink {
                     i.sheet.keep();
+                }
+                if self.ink.is_none() {
+                    self.stop_editing()?;
                 }
                 self.leave(e, shut)?;
             }
@@ -570,37 +631,265 @@ impl Look {
                 }
                 (self.word, self.bars) = (Some(tr("Copied")), true);
             }
-            Act::Save if self.cut.is_some() => self.save_cut(e),
+            Act::Save if self.reel.is_some() => {
+                let kind = craft::own(&self.item.path);
+                self.save_reel(e, kind);
+            }
+            Act::Save if self.leafing().is_some() => self.save_pages(e, false),
             Act::Save => self.save(e)?,
         }
         Ok(())
     }
 
-    /// The part between the two ends goes into a new film beside this one.
-    fn save_cut(&mut self, e: &Env) {
-        let Some((from, until)) = self.cut.filter(|_| !self.saving) else { return };
+    // Films, sounds and documents that are changed.
+
+    fn edit(&mut self, e: &mut Env) -> Result<()> {
+        (self.word, self.dirty, self.bars) = (None, true, true);
+        match &mut self.body {
+            Body::Picture { .. } => self.draw(e)?,
+            Body::Media { video, length, .. } if *length > 0.3 && self.reel.is_none() => {
+                // The clicks of a recording become places to come closer to.
+                let clicks = if *video { rancor_platform::film::clicks(&self.item.path) } else { vec![] };
+                let r = Reel::new(e, *video, *length, media::zooms(&clicks, *length as f64))?;
+                if let Body::Media { bar, .. } = &self.body {
+                    self.page.Children()?.InsertBelow(&r.guide.visual, &bar.layer.visual)?;
+                }
+                self.reel = Some(r);
+                self.s.timer(2, Some(self.pace()));
+            }
+            Body::Pdf { leaf, .. } if !leaf.edit && leaf.count() > 0 => {
+                leaf.begin();
+                super::drag::accept(self.s.h);
+                self.scroll.to(0.0, None)?;
+                let (h, t, link, path, key) = (self.h(), self.turn, e.link.clone(), self.item.path.clone(), self.key.clone());
+                util::thread("fields", move || {
+                    let f = paper::fields(&path, &key);
+                    link.send(move |a| {
+                        if let Some(Body::Pdf { leaf, .. }) = a.look.as_mut().filter(|l| l.is(h, t)).map(|l| &mut l.body) {
+                            leaf.know(f);
+                        }
+                    });
+                });
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    /// How often to look where the film is, in milliseconds.
+    fn pace(&self) -> u32 {
+        if self.reel.as_ref().is_some_and(|r| r.lively()) {
+            33
+        } else if self.reel.is_some() {
+            60
+        } else {
+            250
+        }
+    }
+    fn leafing(&mut self) -> Option<&mut Leaf> {
+        match &mut self.body {
+            Body::Pdf { leaf, .. } if leaf.edit => Some(leaf),
+            _ => None,
+        }
+    }
+    fn stop_editing(&mut self) -> Result<()> {
+        if let (Some(r), Body::Media { player, muted, on, .. }) = (self.reel.take(), &self.body) {
+            self.page.Children()?.Remove(&r.guide.visual)?;
+            player.SetIsMuted(*muted)?;
+            player.PlaybackSession()?.SetPlaybackRate(1.0)?;
+            self.s.timer(2, on.then_some(250));
+        }
+        let h = self.s.h;
+        if let Some(l) = self.leafing() {
+            l.end();
+            super::drag::refuse(h);
+        }
+        win::cross_cursor(false);
+        win::text_cursor(false);
+        (self.dirty, self.bars) = (true, true);
+        Ok(())
+    }
+    fn reel_act(&mut self, d: reel::Do) -> Result<()> {
+        let (Some(r), Body::Media { player, at, on, muted, .. }) = (&mut self.reel, &mut self.body) else { return Ok(()) };
+        r.act(d, *at);
+        match d {
+            reel::Do::Speed(s) => player.PlaybackSession()?.SetPlaybackRate(s as f64)?,
+            reel::Do::Mute => player.SetIsMuted(r.mute || *muted)?,
+            reel::Do::Zoom if *on => {
+                player.Pause()?;
+                *on = false;
+            }
+            _ => {}
+        }
+        let on = *on;
+        self.s.timer(2, on.then_some(self.pace()));
+        (self.word, self.dirty, self.bars) = (None, true, true);
+        Ok(())
+    }
+    fn save_reel(&mut self, e: &mut Env, kind: media::Kind) {
+        let (Some(r), false) = (&self.reel, self.saving) else { return };
+        let path = self.item.path.clone();
+        let (order, only) = (r.order(&path, kind), r.only_cut() && kind == media::Kind::Mp4);
+        let (from, until) = (r.from, r.until);
         if let Body::Media { player, on, .. } = &mut self.body {
             let _ = player.Pause();
             *on = false;
         }
-        (self.saving, self.dirty, self.bars) = (true, true, true);
-        let (h, t, link, path) = (self.h(), self.turn, e.link.clone(), self.item.path.clone());
-        util::thread("cut", move || {
-            let old = Path::new(&path);
-            let dir = old.parent().unwrap_or(old);
-            let to = dir.join(listing::free_name(&util::file_stem(&path), &extension(&path), |n| dir.join(n).exists()));
-            let done = rancor_platform::film::cut(&path, &to, from, until).ok().and_then(|_| folder::one(&to.to_string_lossy()));
+        if !only && craft::hand(&Craft::Order(order.clone()), std::slice::from_ref(&path)) {
+            let _ = self.stop_editing();
+            self.word = Some(tr("It is being made. The bar shows how far it is"));
+            return;
+        }
+        let (h, step) = self.begin_saving(e);
+        let (t, link) = (self.turn, e.link.clone());
+        let done = move |made: Option<String>, stopped: bool| {
             link.send(move |a| {
-                if let Some(l) = a.look.as_mut().filter(|l| l.h() == h && l.turn == t) {
-                    (l.saving, l.dirty, l.bars) = (false, true, true);
-                    match done {
-                        Some(i) => {
-                            let _ = l.show(&mut a.env, i);
-                            l.word = Some(tr("Saved as a new film"));
-                        }
-                        None => l.word = Some(tr("This film cannot be cut")),
+                let Some(l) = a.look.as_mut().filter(|l| l.is(h, t)) else { return };
+                (l.saving, l.dirty, l.bars) = (false, true, true);
+                let shut = l.asking.take() == Some(true);
+                match made.and_then(|p| folder::one(&p)) {
+                    Some(_) if shut => a.env.wishes.push(Wish::Unlook),
+                    Some(i) => {
+                        let _ = l.show(&mut a.env, i);
+                        l.word = Some(tr("Saved beside the original"));
                     }
+                    None if stopped => {}
+                    None => l.word = Some(tr("It could not be made")),
                 }
+            });
+        };
+        if only {
+            // Where nothing but the ends changes, the pictures need not be made again.
+            util::thread("cut", move || {
+                let old = Path::new(&path);
+                let dir = old.parent().unwrap_or(old);
+                let to = dir.join(listing::free_name(&util::file_stem(&path), &extension(&path), |n| dir.join(n).exists()));
+                let ok = rancor_platform::film::cut(&path, &to, from, until).is_ok();
+                done(ok.then(|| to.to_string_lossy().into_owned()), false);
+            });
+        } else {
+            folder::work_on(h, folder::Job::Remake(vec![order]), step, move |d| done(d.made.into_iter().next(), d.stopped));
+        }
+    }
+    /// Something is being saved: it can be seen how far it is, and stopped.
+    fn begin_saving(&mut self, e: &Env) -> (isize, impl Fn(f32) -> bool + Send + 'static) {
+        (self.saving, self.done, self.word, self.dirty, self.bars) = (true, 0.0, None, true, true);
+        self.stop = Default::default();
+        let (h, t, link, stop) = (self.h(), self.turn, e.link.clone(), self.stop.clone());
+        let said = std::sync::Mutex::new(Instant::now());
+        let step = move |v: f32| {
+            let mut s = said.lock().unwrap();
+            if s.elapsed() > Duration::from_millis(120) {
+                *s = Instant::now();
+                link.send(move |a| {
+                    if let Some(l) = a.look.as_mut().filter(|l| l.is(h, t)) {
+                        (l.done, l.bars) = (v, true);
+                    }
+                });
+            }
+            !stop.load(Relaxed)
+        };
+        (h, step)
+    }
+    fn leaf_act(&mut self, e: &mut Env, d: leaf::Do) -> Result<()> {
+        (self.word, self.dirty, self.bars) = (None, true, true);
+        match d {
+            leaf::Do::Out => self.save_pages(e, true),
+            leaf::Do::Add => {
+                let (h, t, link) = (self.h(), self.turn, e.link.clone());
+                util::thread("pick", move || {
+                    let Some(f) = crate::pick::file(crate::pick::Kind::Paper) else { return };
+                    link.send(move |a| {
+                        if let Some(Body::Pdf { leaf, .. }) = a.look.as_mut().filter(|l| l.is(h, t)).map(|l| &mut l.body) {
+                            leaf.add_files(&a.env.link, &[f], h, t);
+                        }
+                    });
+                });
+            }
+            leaf::Do::Grid(_) => {
+                if let Some(l) = self.leafing() {
+                    l.act(d);
+                }
+                self.scroll.to(0.0, None)?;
+            }
+            _ => {
+                if let Some(l) = self.leafing() {
+                    l.act(d);
+                }
+            }
+        }
+        Ok(())
+    }
+    /// `only`: the chosen pages. Everything else goes on then.
+    fn save_pages(&mut self, e: &mut Env, only: bool) {
+        if self.saving {
+            return;
+        }
+        let Some(l) = self.leafing() else { return };
+        let book = l.book(only);
+        let (h, step) = self.begin_saving(e);
+        let (t, link, path) = (self.turn, e.link.clone(), self.item.path.clone());
+        folder::work_on(h, folder::Job::Paper(vec![(book, path)]), step, move |d| {
+            link.send(move |a| {
+                let Some(l) = a.look.as_mut().filter(|l| l.is(h, t)) else { return };
+                (l.saving, l.dirty, l.bars) = (false, true, true);
+                let shut = l.asking.take() == Some(true);
+                match d.made.first().and_then(|p| folder::one(p)) {
+                    Some(_) if only => l.word = Some(tr("Saved beside the original")),
+                    Some(_) if shut => a.env.wishes.push(Wish::Unlook),
+                    Some(i) => {
+                        let key = l.key.clone();
+                        let _ = l.stop_editing();
+                        let _ = l.show(&mut a.env, i);
+                        (l.key, l.word) = (key, Some(tr("Saved beside the original")));
+                    }
+                    None if d.stopped => {}
+                    None => l.word = Some(tr("It could not be made")),
+                }
+            });
+        });
+    }
+    /// What a document of the page view has to say.
+    pub fn page_said(&mut self, e: &mut Env, n: usize, s: Said) {
+        let locked = matches!(s, Said::Locked);
+        let sized = matches!(s, Said::Pages(_));
+        let page = matches!(s, Said::Page(..));
+        let Body::Pdf { leaf, .. } = &mut self.body else { return };
+        if !leaf.said(n, s) {
+            if n > 0 {
+                self.word = Some(tr("This file cannot be opened"));
+                self.bars = true;
+            } else {
+                let wrong = !self.key.is_empty();
+                let _ = self.found(e, if locked { Found::Locked(wrong) } else { Found::Facts(None) });
+            }
+            return;
+        }
+        if page {
+            self.scroll.spoil();
+        } else {
+            self.dirty = true;
+        }
+        if sized && n == 0 && std::mem::replace(&mut self.soon, Soon::Look) == Soon::Edit {
+            let _ = self.edit(e);
+        }
+        self.bars |= sized;
+    }
+    /// Faces, numbers and the like get covered, for whoever looks at it to agree or not.
+    fn look_for_private(&mut self, e: &Env) {
+        let (h, t, link, path) = (self.h(), self.turn, e.link.clone(), self.item.path.clone());
+        (self.word, self.bars) = (Some(tr("Looking for faces and numbers…")), true);
+        util::thread("private", move || {
+            let v = image::load(&path, MOST).map(|p| rancor_platform::pictures::private(&p)).unwrap_or_default();
+            link.send(move |a| {
+                let Some(l) = a.look.as_mut().filter(|l| l.is(h, t)) else { return };
+                let Some(i) = l.ink.as_mut() else { return };
+                i.propose(&v.iter().map(|x| x.1).collect::<Vec<_>>());
+                l.word = Some(if v.is_empty() {
+                    tr("Nothing found. Look yourself as well: cover what should not be seen")
+                } else {
+                    tr("Covered what was found. It may have missed something, so look yourself as well")
+                });
+                (l.dirty, l.bars) = (true, true);
             });
         });
     }
@@ -673,11 +962,13 @@ impl Look {
 
     /// Something is drawn that would be lost if another picture came.
     pub fn busy(&self) -> bool {
-        self.ink.is_some()
+        self.ink.is_some() || self.saving || self.reel.as_ref().is_some_and(|r| r.changed()) || matches!(&self.body, Body::Pdf { leaf, .. } if leaf.edit && leaf.changed())
     }
-    pub fn draw_soon(&mut self) {
-        self.soon = true;
-        self.s.timer(1, Some(400));
+    pub fn begin_with(&mut self, s: Soon) {
+        self.soon = s;
+        if s != Soon::Look {
+            self.s.timer(1, Some(400));
+        }
     }
     fn draw(&mut self, e: &mut Env) -> Result<()> {
         let (Body::Picture { holder, flat: true, size, real, .. }, None) = (&self.body, &self.ink) else { return Ok(()) };
@@ -710,11 +1001,26 @@ impl Look {
     /// Stop drawing, or close the window; first ask what is to become of it.
     fn leave(&mut self, e: &mut Env, shut: bool) -> Result<()> {
         if self.saving {
+            // Whatever can be stopped is stopped; the rest is quick.
+            self.stop.store(true, Relaxed);
             return Ok(());
         }
-        if self.cut.take().is_some() && !shut {
-            (self.dirty, self.bars) = (true, true);
-            return Ok(());
+        let editing = self.reel.is_some() || matches!(&self.body, Body::Pdf { leaf, .. } if leaf.edit);
+        if editing {
+            // A few pulls at a film are made again soon, a filled in paper is not.
+            let much = match &self.body {
+                Body::Pdf { leaf, .. } => leaf.changed(),
+                _ => shut && self.reel.as_ref().is_some_and(|r| r.changed()),
+            };
+            if much && self.asking.is_none() {
+                (self.asking, self.word) = (Some(shut), None);
+                (self.dirty, self.bars) = (true, true);
+                return Ok(());
+            }
+            if !shut {
+                self.asking = None;
+                return self.stop_editing();
+            }
         }
         if let Some(i) = &mut self.ink {
             i.whole();
@@ -824,7 +1130,7 @@ impl Look {
                         *at = seconds(s.Position()?);
                     }
                     // Only what stays of it is played.
-                    if let Some((a, b)) = self.cut.filter(|c| *on && *at >= c.1 - 0.05 && c.1 < *length) {
+                    if let Some((a, b)) = self.reel.as_ref().map(|r| (r.from, r.until)).filter(|c| *on && *at >= c.1 - 0.05 && c.1 < *length) {
                         player.Pause()?;
                         player.PlaybackSession()?.SetPosition(TimeSpan { Duration: (a as f64 * 1e7) as i64 })?;
                         (*on, *at) = (false, b);
@@ -859,6 +1165,21 @@ impl Look {
             }
             Ev::Move(x, y) => {
                 let (x, y) = self.s.point(x, y);
+                if let Some(r) = self.reel.as_mut().filter(|r| r.drags()) {
+                    r.moved(x, y);
+                    self.dirty = true;
+                    self.bars = true;
+                    return Ok(());
+                }
+                let (view, at) = (self.leaf_view(), self.scroll.at(x, y));
+                if let Some(l) = self.leafing().filter(|l| l.drags()) {
+                    let d = l.moved(&e.gfx.shared, at, (x, y), view);
+                    if d != 0.0 {
+                        self.scroll.by(d, None)?;
+                    }
+                    self.dirty = true;
+                    return Ok(());
+                }
                 match self.press {
                     Some(Press::Pan(from, was)) => {
                         if let Body::Picture { pan, .. } = &mut self.body {
@@ -895,6 +1216,14 @@ impl Look {
                     let (cross, text) = i.pointer();
                     win::cross_cursor(cross && on);
                     win::text_cursor(text && on);
+                } else if matches!(&self.body, Body::Pdf { leaf, .. } if leaf.edit) {
+                    let free = self.asking.is_none() && !self.saving && !self.spots().any(|s| s.r.contains(x, y));
+                    let at = self.scroll.inside(x, y).filter(|_| free);
+                    if let Some(l) = self.leafing() {
+                        let (cross, text) = l.pointer(&e.gfx.shared, at);
+                        win::cross_cursor(cross && free && y > TOP);
+                        win::text_cursor(text);
+                    }
                 } else {
                     let on = self.word_at(x, y).is_some();
                     win::text_cursor(on);
@@ -919,6 +1248,13 @@ impl Look {
                 let on = self.spots().find(|s| s.r.contains(x, y)).map(|s| (s.act, s.r));
                 if let Some((a, r)) = on {
                     capture(Some(self.h()));
+                    if let Act::Reel(reel::Do::Take(i, side)) = a {
+                        if let Some(r) = &mut self.reel {
+                            r.take(i, side, x);
+                        }
+                        (self.dirty, self.bars) = (true, true);
+                        return Ok(());
+                    }
                     if let Act::End(last) = a {
                         let line = self.spots().find(|s| s.act == Act::Seek).map(|s| s.r.inset(4.0, 0.0));
                         self.press = line.map(|l| Press::End(last, l));
@@ -946,6 +1282,27 @@ impl Look {
                         self.bars = true;
                     }
                     return Ok(());
+                }
+                if y > TOP && self.asking.is_none() && !self.saving {
+                    if let Some(r) = self.reel.as_mut().filter(|r| y < self.s.hgt - r.high()) {
+                        if r.press(x, y) {
+                            capture(Some(self.s.h));
+                            (self.dirty, self.bars) = (true, true);
+                            return Ok(());
+                        }
+                    }
+                    let at = self.scroll.inside(x, y);
+                    if let Some(l) = self.leafing() {
+                        let grid = l.grid();
+                        l.press(&e.gfx.shared, at, (x, y), twice);
+                        let left = grid && !l.grid();
+                        capture(Some(self.s.h));
+                        (self.word, self.dirty, self.bars) = (None, true, true);
+                        if left {
+                            self.scroll.to(0.0, None)?;
+                        }
+                        return Ok(());
+                    }
                 }
                 if let Some(i) = self.word_at(x, y) {
                     self.word = None;
@@ -983,6 +1340,16 @@ impl Look {
                     self.bars = true;
                     return Ok(());
                 }
+                if let Some(r) = self.reel.as_mut().filter(|r| r.drags()) {
+                    r.release();
+                    (self.dirty, self.bars) = (true, true);
+                    return Ok(());
+                }
+                if let Some(l) = self.leafing().filter(|l| l.drags()) {
+                    l.release();
+                    (self.dirty, self.bars) = (true, true);
+                    return Ok(());
+                }
                 match self.press.take() {
                     Some(Press::Spot(a, r)) if r.contains(x, y) => return self.act(e, a),
                     Some(Press::Pan(..)) => return self.settle(e.motion.follow()),
@@ -991,6 +1358,12 @@ impl Look {
             }
             Ev::Lost => {
                 self.press = None;
+                if let Some(r) = self.reel.as_mut() {
+                    r.release();
+                }
+                if let Some(l) = self.leafing().filter(|l| l.drags()) {
+                    l.release();
+                }
                 if let Some(i) = self.ink.as_mut().filter(|i| i.drags()) {
                     i.release();
                     self.bars = true;
@@ -1000,9 +1373,34 @@ impl Look {
                 if let Some(i) = self.ink.as_mut().filter(|i| i.writes() && !held(VK_CONTROL)) {
                     i.letter(&e.gfx.shared, c);
                 }
+                if held(VK_CONTROL) && !held(VK_MENU) {
+                    return Ok(());
+                }
+                if let Some(l) = self.leafing().filter(|l| l.writes()) {
+                    l.letter(c);
+                    self.dirty = true;
+                }
+                if let Body::Locked { text, wrong } = &mut self.body {
+                    if c >= ' ' && c != '\u{7f}' {
+                        text.insert(c.encode_utf8(&mut [0; 4]));
+                        (*wrong, self.dirty) = (false, true);
+                    }
+                }
             }
+            Ev::Drop(v, _, _, _) => {
+                let (h, t) = (self.h(), self.turn);
+                let v: Vec<String> = v.into_iter().filter(|f| matches!(Kind::of(f, false), Kind::Pdf | Kind::Image)).collect();
+                if let Some(l) = self.leafing() {
+                    l.add_files(&e.link, &v, h, t);
+                }
+            }
+            Ev::Drag(at) => super::drag::answer(at.is_some() && self.leafing().is_some(), false),
             Ev::Wheel(d, x, y) => {
                 let at = self.s.point(x, y);
+                if self.reel.as_mut().is_some_and(|r| r.wheel(d)) {
+                    self.dirty = true;
+                    return Ok(());
+                }
                 if let Body::Picture { zoom, .. } = &self.body {
                     let to = *zoom * 1.0015f32.powi(d);
                     return self.zoom(to, at, Some(Spring::new(30.0, 1.0)));
@@ -1018,6 +1416,11 @@ impl Look {
                 if self.ink.is_some() {
                     return self.ink_key(e, VIRTUAL_KEY(key), ctrl);
                 }
+                if self.reel.is_some() || self.leafing().is_some() || matches!(self.body, Body::Locked { .. }) {
+                    if let Some(r) = self.edit_key(e, VIRTUAL_KEY(key), ctrl) {
+                        return r;
+                    }
+                }
                 match VIRTUAL_KEY(key) {
                     VK_A if ctrl && !self.words.list.is_empty() => {
                         self.words.all();
@@ -1031,8 +1434,7 @@ impl Look {
                     }
                     VK_ESCAPE if self.words.chosen.take().is_some() => self.mark(e)?,
                     VK_E if matches!(self.body, Body::Picture { flat: true, .. }) => self.act(e, Act::Draw)?,
-                    VK_SPACE if self.cut.is_some() => self.act(e, Act::Play)?,
-                    VK_ESCAPE if self.cut.is_some() => self.act(e, Act::Cancel)?,
+                    VK_E => self.edit(e)?,
                     VK_ESCAPE | VK_SPACE => self.act(e, Act::Shut)?,
                     VK_W if ctrl => self.act(e, Act::Shut)?,
                     VK_RETURN => self.act(e, Act::Open)?,
@@ -1057,6 +1459,77 @@ impl Look {
             _ => {}
         }
         Ok(())
+    }
+    /// Keys while a film or pages are changed, or a password is typed. Nothing: it means what it always does.
+    fn edit_key(&mut self, e: &mut Env, k: VIRTUAL_KEY, ctrl: bool) -> Option<Result<()>> {
+        let (h, shift) = (self.s.h, held(VK_SHIFT));
+        if let Body::Locked { text, wrong } = &mut self.body {
+            match k {
+                VK_ESCAPE => return None,
+                VK_RETURN if text.is_empty() => {}
+                VK_RETURN => {
+                    self.key = text.text.clone();
+                    return Some(self.found(e, Found::Pdf));
+                }
+                VK_C | VK_X if ctrl => {}
+                VK_W if ctrl => return None,
+                _ => {
+                    if kit::edit_key(text, k.0, h).is_some() {
+                        *wrong = false;
+                    }
+                }
+            }
+            self.dirty = true;
+            return Some(Ok(()));
+        }
+        if self.asking.is_some() || self.saving {
+            return Some(match k {
+                VK_ESCAPE if self.saving => self.leave(e, false),
+                VK_ESCAPE => {
+                    (self.asking, self.bars) = (None, true);
+                    Ok(())
+                }
+                VK_RETURN if !self.saving => self.act(e, Act::Save),
+                _ => Ok(()),
+            });
+        }
+        if let Some(l) = self.leafing() {
+            if l.key(k, ctrl, shift, h) {
+                (self.word, self.dirty, self.bars) = (None, true, true);
+                return Some(Ok(()));
+            }
+            return match k {
+                VK_ESCAPE => Some(self.act(e, Act::Cancel)),
+                VK_S if ctrl => Some(self.act(e, Act::Save)),
+                VK_W if ctrl => None,
+                VK_PRIOR | VK_NEXT | VK_UP | VK_DOWN | VK_HOME | VK_END => None,
+                _ => Some(Ok(())),
+            };
+        }
+        let at = match &self.body {
+            Body::Media { at, length, .. } => (*at, *length),
+            _ => return None,
+        };
+        let r = self.reel.as_mut()?;
+        (self.dirty, self.bars) = (true, true);
+        let go = |d: f32| (at.0 + d) / at.1.max(0.001);
+        Some(match k {
+            VK_SPACE | VK_K => self.act(e, Act::Play),
+            VK_ESCAPE if r.chosen.take().is_some() || std::mem::take(&mut r.cropping) => Ok(()),
+            VK_RETURN if std::mem::take(&mut r.cropping) => Ok(()),
+            VK_ESCAPE => self.act(e, Act::Cancel),
+            VK_DELETE | VK_BACK => {
+                r.remove();
+                Ok(())
+            }
+            VK_S if ctrl => self.act(e, Act::Save),
+            VK_W if ctrl => self.act(e, Act::Shut),
+            VK_I => self.end(false, go(0.0)),
+            VK_O => self.end(true, go(0.0)),
+            VK_LEFT => self.seek(go(if shift { -0.04 } else { -1.0 })),
+            VK_RIGHT => self.seek(go(if shift { 0.04 } else { 1.0 })),
+            _ => Ok(()),
+        })
     }
     fn ink_key(&mut self, e: &mut Env, k: VIRTUAL_KEY, ctrl: bool) -> Result<()> {
         if self.asking.is_some() {
@@ -1091,14 +1564,20 @@ impl Look {
             _ if self.asking.is_some() || self.saving => &[],
             Body::Picture { .. } => self.ink.as_ref().map_or(&[][..], |i| &i.bar.spots[..]),
             Body::Media { bar, .. } => &bar.spots[..],
+            Body::Pdf { leaf, float, .. } if leaf.pad() => &float.spots[..],
+            Body::Pdf { bar, .. } => &bar.spots[..],
             _ => &[],
         };
         self.top.spots.iter().chain(bar)
     }
+    /// Where the pages are to be seen.
+    fn leaf_view(&self) -> Rect {
+        rect(0.0, TOP, self.s.w, self.s.hgt - TOP - 70.0)
+    }
     /// One end of what stays goes there, and that moment is shown.
     fn end(&mut self, last: bool, v: f32) -> Result<()> {
         let Body::Media { player, length, on, .. } = &mut self.body else { return Ok(()) };
-        let Some((a, b)) = &mut self.cut else { return Ok(()) };
+        let Some((a, b)) = self.reel.as_mut().map(|r| (&mut r.from, &mut r.until)) else { return Ok(()) };
         // Something has to stay.
         let least = (*length * 0.02).clamp(0.3, 1.0).min(*length);
         let at = v.clamp(0.0, 1.0) * *length;
@@ -1224,8 +1703,8 @@ impl Look {
             self.hover.visual.SetSize(all)?;
             self.lay_out(e)?;
         }
-        if let Body::Pdf { .. } = &self.body {
-            self.ask_pages();
+        if let Body::Pdf { leaf, .. } = &mut self.body {
+            leaf.ask(&self.scroll, k);
         }
         if let Some(i) = &mut self.ink {
             i.paint(&self.s, &c)?;
@@ -1249,18 +1728,7 @@ impl Look {
                 })?;
             }
             Body::Rich { laid, .. } => self.scroll.paint(|p| laid.iter().filter(|l| p.sees(l.r)).for_each(|l| draw_block(p, &c, l)))?,
-            Body::Pdf { sizes, pages, .. } => {
-                let v = page_rects(sizes, w);
-                self.scroll.paint(|p| {
-                    for (i, r) in v.iter().enumerate().filter(|(_, r)| p.sees(**r)) {
-                        p.fill(r.offset(0.0, 1.5).inset(-0.5, -0.5), 2.0, Color::BLACK.alpha(0.22));
-                        p.fill(*r, 1.0, Color::WHITE);
-                        if let Some(b) = pages.get(&i) {
-                            p.image(b, *r, 1.0, 1.0);
-                        }
-                    }
-                })?;
-            }
+            Body::Pdf { leaf, .. } => self.scroll.paint(|p| leaf.paint(p, &c))?,
             _ => {}
         }
         if self.play && !matches!(self.body, Body::Wait) {
@@ -1273,7 +1741,7 @@ impl Look {
         let (k, c, w, h) = (self.s.scale, e.pal, self.s.w, self.s.hgt);
         let sh = &e.gfx.shared;
         self.frost.place(rect(0.0, 0.0, (w * k).round(), (TOP * k).round()))?;
-        let mut total = None;
+        let (mut total, mut low) = (None, 0.0);
         match &mut self.body {
             Body::Wait => {}
             Body::Picture { .. } => {
@@ -1293,14 +1761,66 @@ impl Look {
                 *laid = lay(sh, blocks, w);
                 total = Some(laid.last().map_or(0.0, |l| l.r.bottom()) + 48.0);
             }
-            Body::Pdf { sizes, .. } => total = Some(page_rects(sizes, w).last().map_or(0.0, |r| r.bottom()) + 18.0),
-            Body::Media { player, film, video, size, cover, bar, length, at, on, muted, .. } => {
-                let r = rect(0.0, TOP, w, h - TOP);
+            Body::Pdf { leaf, bar, float } => {
+                total = Some(leaf.lay_out(w));
+                low = leaf.low();
+                leaf.paint_bar(bar, sh, &self.s, &c)?;
+                leaf.paint_float(float, &self.s, &c)?;
+            }
+            Body::Locked { text, wrong } => {
+                let (wrong, name) = (*wrong, self.item.shown());
+                self.still.paint(w, h, k, |p| {
+                    let y = TOP + (h - TOP) / 2.0 - 84.0;
+                    p.icon(g::LOCK, rect(0.0, y, w, 46.0), 34.0, c.dim);
+                    p.text(name, rect(40.0, y + 54.0, w - 80.0, 22.0), style(15.0, 650, c.text, Align::Center));
+                    let b = rect(w / 2.0 - 140.0, y + 88.0, 280.0, 34.0);
+                    p.fill(b, 17.0, c.well);
+                    p.stroke(b.inset(0.5, 0.5), 16.5, 1.0, if wrong { rgb(0xff453a) } else { c.accent.alpha(0.8) });
+                    let room = b.inset(16.0, 0.0);
+                    let dots = TextBox { text: "•".repeat(text.len()), ..text.clone() };
+                    if dots.is_empty() {
+                        p.text(tr("Its password"), room, style(13.5, 400, c.faint, Align::Left));
+                    }
+                    let caret = kit::edit(p, &c, &dots, room, 13.5);
+                    p.fill(caret, 0.75, c.accent);
+                    let under = if wrong { tr("That was not it") } else { tr("Enter to open it") };
+                    p.text(under, rect(0.0, b.bottom() + 8.0, w, 18.0), style(12.0, 400, if wrong { rgb(0xff453a) } else { c.dim }, Align::Center));
+                })?;
+            }
+            Body::Media { player, frame, near, film, video, size, cover, bar, length, at, on, muted, .. } => {
+                let mut r = rect(0.0, TOP, w, h - TOP);
+                if let Some(e) = &self.reel {
+                    r = rect(r.x + 16.0, r.y + 14.0, r.w - 32.0, (r.h - e.high() - 22.0).max(40.0));
+                }
                 if *video && size.0 > 0.0 {
-                    let z = (r.w / size.0).min(r.h / size.1);
-                    let a = r.center(size.0 * z, size.1 * z);
-                    film.SetOffset(Vector3 { X: (a.x * k).round(), Y: (a.y * k).round(), Z: 0.0 })?;
-                    let (fw, fh) = ((a.w * k).round(), (a.h * k).round());
+                    let turn = self.reel.as_ref().map_or(0, |r| r.turn);
+                    let part = self.reel.as_ref().map_or(rect(0.0, 0.0, 1.0, 1.0), |r| r.seen(*at, *on));
+                    // What stays of the picture, as it is held, fills the room; a part of that comes closer.
+                    let held = if turn % 2 == 1 { (size.1, size.0) } else { *size };
+                    let stays = self.reel.as_ref().map_or(part, |r| if r.cropping { part } else { r.crop });
+                    let (sw, sh2) = (held.0 * stays.w, held.1 * stays.h);
+                    let z = (r.w / sw).min(r.h / sh2);
+                    let a = r.center(sw * z, sh2 * z);
+                    let a = rect((a.x * k).round(), (a.y * k).round(), (a.w * k).round(), (a.h * k).round());
+                    frame.SetOffset(Vector3 { X: a.x, Y: a.y, Z: 0.0 })?;
+                    frame.SetSize(Vector2 { X: a.w, Y: a.h })?;
+                    if self.reel.is_some() {
+                        frame.SetClip(&frame.Compositor()?.CreateInsetClip()?)?;
+                    } else {
+                        frame.SetClip(None)?;
+                    }
+                    // The whole picture, in pixels, without coming closer.
+                    let whole = (a.w / stays.w, a.h / stays.h);
+                    let by = stays.w / part.w;
+                    near.SetScale(Vector3 { X: by, Y: by, Z: 1.0 })?;
+                    near.SetOffset(Vector3 { X: -part.x * whole.0 * by, Y: -part.y * whole.1 * by, Z: 0.0 })?;
+                    if let Some(e) = &mut self.reel {
+                        e.place = if e.cropping { rect(a.x / k, a.y / k, a.w / k, a.h / k) } else { rect(a.x / k, a.y / k, a.w / k, a.h / k) };
+                    }
+                    let (fw, fh) = if turn % 2 == 1 { (whole.1.round(), whole.0.round()) } else { (whole.0.round(), whole.1.round()) };
+                    film.SetCenterPoint(Vector3 { X: fw / 2.0, Y: fh / 2.0, Z: 0.0 })?;
+                    film.SetRotationAngleInDegrees(turn as f32 * 90.0)?;
+                    film.SetOffset(Vector3 { X: (whole.0 - fw) / 2.0, Y: (whole.1 - fh) / 2.0, Z: 0.0 })?;
                     if film.Size()? != (Vector2 { X: fw, Y: fh }) {
                         film.SetSize(Vector2 { X: fw, Y: fh })?;
                         // Left to itself the player paints it smaller, with black around it.
@@ -1308,9 +1828,9 @@ impl Look {
                     }
                 }
                 if !*video {
-                    let (cover, item) = (cover.clone(), &self.item);
+                    let (cover, item, editing) = (cover.clone(), &self.item, self.reel.is_some());
                     self.still.paint(w, h, k, |p| {
-                        let s = (h - TOP - 170.0).clamp(80.0, 320.0);
+                        let s = (h - TOP - 170.0 - if editing { 60.0 } else { 0.0 }).clamp(60.0, 320.0);
                         let a = rect(w / 2.0 - s / 2.0, TOP + 24.0, s, s);
                         match &cover {
                             Some(b) => {
@@ -1322,9 +1842,13 @@ impl Look {
                         p.text(&util::file_stem(&item.name), rect(24.0, a.bottom() + 14.0, w - 48.0, 24.0), style(15.0, 650, c.text, Align::Center));
                     })?;
                 }
+                if let Some(r) = &mut self.reel {
+                    r.paint_bar(bar, &self.s, &c, *at, *on)?;
+                    return r.paint_guide(&self.s, &c, *on);
+                }
                 let bw = (w - 40.0).min(560.0);
                 let b = rect(w / 2.0 - bw / 2.0, h - 62.0, bw, 44.0);
-                let (on, muted, at, length, video, cut) = (*on, *muted, *at, *length, *video, self.cut);
+                let (on, muted, at, length, video) = (*on, *muted, *at, *length, *video);
                 bar.paint(&self.s, b, |p, s| {
                     p.fill(b, 22.0, if video { rgb(0x1c1c1f).alpha(0.82) } else { c.well });
                     if !video {
@@ -1346,18 +1870,6 @@ impl Look {
                     let x = t.x + t.w * if length > 0.0 { (at / length).clamp(0.0, 1.0) } else { 0.0 };
                     p.fill(rect(t.x, t.y, (x - t.x).max(5.0), t.h), 2.5, c.text.alpha(0.9));
                     p.circle(x.max(t.x + 5.0), b.cy(), 6.5, Color::WHITE);
-                    if let Some((from, until)) = cut.filter(|_| length > 0.0) {
-                        let yellow = rgb(0xffd60a);
-                        let (l, r) = (t.x + t.w * from / length, t.x + t.w * until / length);
-                        let q = rect(l - 7.0, b.y + 8.0, r - l + 14.0, b.h - 16.0);
-                        p.stroke(q.inset(1.0, 1.0), 6.0, 2.0, yellow);
-                        for (x, last) in [(q.x, false), (q.right() - 9.0, true)] {
-                            let e = rect(x, q.y, 9.0, q.h);
-                            p.fill(e, 4.0, yellow);
-                            p.fill(e.center(1.5, 10.0), 0.75, Color::BLACK.alpha(0.55));
-                            spot(s, e.inset(-5.0, -4.0), -1.0, Act::End(last));
-                        }
-                    }
                     spot(s, rect(t.x - 4.0, b.y + 6.0, t.w + 8.0, b.h - 12.0), -1.0, Act::Seek);
                 })?;
             }
@@ -1390,39 +1902,10 @@ impl Look {
             }
         }
         if let Some(t) = total {
-            self.scroll.place(rect(0.0, 0.0, w, h), (TOP, 0.0), t, k)?;
+            self.scroll.place(rect(0.0, 0.0, w, h), (TOP, low), t, k)?;
             self.scroll.spoil();
         }
         Ok(())
-    }
-    /// Draw the pages that can be seen, and the one after them.
-    fn ask_pages(&mut self) {
-        let (y0, y1) = self.scroll.alive();
-        let (w, k) = (self.s.w, self.s.scale);
-        if let Body::Pdf { file, sizes, pages, asked, width } = &mut self.body {
-            let v = page_rects(sizes, w);
-            let Some(px) = v.first().map(|r| (r.w * k).round() as u32) else { return };
-            if *width != px {
-                // Another size: the old pages do until the new ones are there.
-                *width = px;
-                file.forget();
-                asked.clear();
-                for p in pages.values() {
-                    p.rest();
-                }
-            }
-            let near: Vec<usize> = v.iter().enumerate().filter(|(_, r)| r.y < y1 + r.h * 0.6 && r.bottom() > y0 - r.h * 0.6).map(|x| x.0).collect();
-            for i in near.iter().rev() {
-                let want = (v[*i].w * k).round() as u32;
-                if !asked.contains(i) && pages.get(i).is_none_or(|b| b.w != want) {
-                    asked.push(*i);
-                    file.page(*i, want);
-                }
-            }
-            if pages.len() > 10 {
-                pages.retain(|i, _| near.contains(i));
-            }
-        }
     }
     fn paint_top(&mut self, e: &Env) -> Result<()> {
         let c = e.pal;
@@ -1432,17 +1915,25 @@ impl Look {
         let real = match &self.body {
             _ if self.word.is_some() && self.ink.is_none() => self.word.unwrap_or_default().into(),
             Body::Picture { real, .. } => format!("{} × {}", real.0, real.1),
-            Body::Wait | Body::Facts { .. } => String::new(),
+            Body::Wait | Body::Facts { .. } | Body::Locked { .. } => String::new(),
             _ => format!("{}  ·  {}", self.item.kind.label(), bytes(self.item.size)),
         };
         let active = self.active;
         // While something is drawn: how to get out of it, and how to keep it.
         let flat = matches!(self.body, Body::Picture { flat: true, .. });
         let reads = !self.words.list.is_empty();
-        let cut = self.cut;
-        let film = matches!(self.body, Body::Media { video: true, length, .. } if length > 0.5);
-        let ink = self.ink.as_ref().map(|i| (i.says(), i.full.is_some(), i.sheet.changed()));
-        let (asking, saving, word) = (self.asking.is_some(), self.saving, self.word);
+        let film = matches!(self.body, Body::Media { length, .. } if length > 0.5) || matches!(&self.body, Body::Pdf { leaf, .. } if leaf.count() > 0);
+        let video = matches!(self.body, Body::Media { video: true, .. });
+        let pages = matches!(self.body, Body::Pdf { .. });
+        // What is said while something is changed, whether it can be saved, whether there is anything to save.
+        let ink = match (&self.ink, &self.reel, &self.body) {
+            (Some(i), ..) => Some((i.says().to_string(), i.full.is_some(), i.sheet.changed())),
+            (_, Some(r), _) => Some((r.says(), true, r.changed())),
+            (_, _, Body::Pdf { leaf, .. }) if leaf.edit => Some((leaf.says(), true, leaf.changed())),
+            _ => None,
+        };
+        let (drawing, reel) = (self.ink.is_some(), self.reel.is_some());
+        let (asking, saving, word, done) = (self.asking.is_some(), self.saving, self.word, self.done);
         self.top.paint(&self.s, rect(0.0, 0.0, w, TOP), |p, s| {
             let ink_color = if active { c.text } else { c.dim };
             let button = |p: &mut Painter, s: &mut Vec<kit::Spot<Act>>, right: bool, x: f32, label: &str, act: Act, on: bool, main: bool| {
@@ -1476,34 +1967,36 @@ impl Look {
             };
             if let Some((says, ready, changed)) = ink {
                 let ready = ready && !saving;
-                let left = if asking { button(p, s, false, 86.0, tr("Don't save"), Act::Discard, !saving, false) } else { button(p, s, false, 86.0, tr("Cancel"), Act::Cancel, !saving, false) };
+                let left = if asking && !saving {
+                    button(p, s, false, 86.0, tr("Don't save"), Act::Discard, true, false)
+                } else {
+                    button(p, s, false, 86.0, tr("Cancel"), Act::Cancel, !saving || !drawing, false)
+                };
                 let save = button(p, s, true, w - 12.0, tr("Save"), Act::Save, ready && changed, true);
                 let mut x = save.x;
-                if !asking {
+                if !asking && drawing {
                     x = button(p, s, true, x - 8.0, tr("Copy"), Act::Copy, ready, false).x;
+                }
+                if !asking && reel && video {
+                    x = button(p, s, true, x - 8.0, "GIF", Act::Gif, ready, false).x;
                 }
                 let side = (w - x).max(left.right()) + 12.0;
                 let r = rect(side, 0.0, w - 2.0 * side, TOP);
-                let head = if asking { tr("Save what you drew?") } else { &name };
-                p.text(head, rect(r.x, 7.0, r.w, 19.0), style(13.0, 650, ink_color, Align::Center));
-                let under = if saving {
-                    tr("Saving…")
-                } else if asking {
-                    &name
-                } else {
-                    word.unwrap_or(says)
+                let head = match (asking && !saving, drawing) {
+                    (true, true) => tr("Save what you drew?"),
+                    (true, _) => tr("Save what you changed?"),
+                    _ => &name,
                 };
-                p.text(under, rect(r.x, 25.0, r.w, 15.0), style(11.0, 400, c.dim, Align::Center));
-                p.fill(rect(0.0, TOP - 1.0, w, 1.0), 0.0, c.line);
-                return;
-            }
-            if let Some((from, until)) = cut {
-                let left = button(p, s, false, 86.0, tr("Cancel"), Act::Cancel, !saving, false);
-                let save = button(p, s, true, w - 12.0, tr("Save"), Act::Save, !saving, true);
-                let side = (w - save.x).max(left.right()) + 12.0;
-                let r = rect(side, 0.0, w - 2.0 * side, TOP);
-                p.text(&name, rect(r.x, 7.0, r.w, 19.0), style(13.0, 650, ink_color, Align::Center));
-                let under = if saving { tr("Saving…").into() } else { word.map_or_else(|| format!("{} – {}", date::countdown(from as i64), date::countdown(until as i64)), String::from) };
+                p.text(head, rect(r.x, 7.0, r.w, 19.0), style(13.0, 650, ink_color, Align::Center));
+                let under = if saving && done > 0.0 {
+                    format!("{} {} %", tr("Saving…"), (done * 100.0).round())
+                } else if saving {
+                    tr("Saving…").into()
+                } else if asking {
+                    name.clone()
+                } else {
+                    word.map_or(says, String::from)
+                };
                 p.text(&under, rect(r.x, 25.0, r.w, 15.0), style(11.0, 400, c.dim, Align::Center));
                 p.fill(rect(0.0, TOP - 1.0, w, 1.0), 0.0, c.line);
                 return;
@@ -1527,7 +2020,7 @@ impl Look {
             if film {
                 b = rect(b.x - 38.0, 9.0, 30.0, 30.0);
                 capsule(p, &c, b);
-                glyph(p, &c, s, b, g::CUT, true, Act::Cut);
+                glyph(p, &c, s, b, if pages { g::SIGN } else { g::CUT }, true, Act::Edit);
             }
             if reads {
                 b = rect(b.x - 38.0, 9.0, 30.0, 30.0);
@@ -1727,7 +2220,7 @@ fn broken(lines: &[String], n: usize) -> Vec<(usize, Range<usize>)> {
 }
 
 /// Pages one below the other, all as wide as the widest allows.
-fn page_rects(sizes: &[(f32, f32)], w: f32) -> Vec<Rect> {
+pub fn page_rects(sizes: &[(f32, f32)], w: f32) -> Vec<Rect> {
     let most = sizes.iter().map(|s| s.0).fold(1.0, f32::max);
     let k = (w - 44.0).min(980.0) / most;
     let mut y = 18.0;

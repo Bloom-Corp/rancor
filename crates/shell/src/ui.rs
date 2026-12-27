@@ -124,6 +124,15 @@ pub mod g {
     pub const PRINT: char = '\u{E749}';
     pub const LARGER: char = '\u{E8A3}';
     pub const SMALLER: char = '\u{E71F}';
+    pub const CROP: char = '\u{E7A8}';
+    pub const ZOOM: char = '\u{E8A3}';
+    pub const TURN: char = '\u{E7AD}';
+    pub const SIGN: char = '\u{E76D}';
+    pub const QR: char = '\u{ED14}';
+    pub const GRID: char = '\u{F0E2}';
+    pub const FORWARD: char = '\u{EB9D}';
+    /// Somebody, without what is behind them.
+    pub const CUTOUT: char = '\u{EE57}';
     pub const FULL: char = '\u{E740}';
     pub const SMILE: char = '\u{E76E}';
     pub const MINIMIZE: char = '\u{E921}';

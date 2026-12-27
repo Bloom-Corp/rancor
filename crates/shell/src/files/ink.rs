@@ -145,6 +145,18 @@ impl Ink {
             light: true,
         })
     }
+    /// Blur these places, as one step. Whoever looks at it can add some and take some away.
+    pub fn propose(&mut self, v: &[Rect]) {
+        if !v.is_empty() {
+            self.sheet.note();
+            for r in v {
+                let m = Mark { shape: Shape::Hide((r.x, r.y), (r.right(), r.bottom())), color: 0, width: 1.0 };
+                self.sheet.put(m);
+            }
+        }
+        self.tool = Tool::Hide;
+        (self.dirty, self.light, self.shown) = (true, true, None);
+    }
     /// `holder` moves with the picture, `page` with the window.
     pub fn enter(&self, holder: &ContainerVisual, page: &ContainerVisual) -> Result<()> {
         for l in [&self.done, &self.live] {
@@ -548,11 +560,6 @@ impl Ink {
             return Ok(());
         }
         self.guide.paint(s.w, s.hgt, s.scale, |p| {
-            let dot = |p: &Painter, (x, y): At| {
-                p.circle(x, y, 5.5, Color::BLACK.alpha(0.28));
-                p.circle(x, y, 4.75, Color::WHITE);
-                p.circle(x, y, 3.25, c.accent);
-            };
             if crop {
                 let (all, r) = (self.seen(self.sheet.all()), self.seen(self.crop));
                 let dark = Color::BLACK.alpha(0.52);
@@ -566,12 +573,7 @@ impl Ink {
                     p.fill(rect(r.x, r.y + r.h * i / 3.0, r.w, 1.0), 0.0, thin);
                 }
                 p.stroke(r.inset(-1.0, -1.0), 0.0, 1.0, Color::WHITE.alpha(0.9));
-                let (long, thick) = (20f32.min(r.w / 2.0).min(r.h / 2.0), 3.5);
-                for (x, y, dx, dy) in [(r.x, r.y, 1.0, 1.0), (r.right(), r.y, -1.0, 1.0), (r.x, r.bottom(), 1.0, -1.0), (r.right(), r.bottom(), -1.0, -1.0)] {
-                    let (x, y) = (x - dx * thick / 2.0, y - dy * thick / 2.0);
-                    p.line((x, y), (x + dx * long, y), thick, Color::WHITE);
-                    p.line((x, y), (x, y + dy * long), thick, Color::WHITE);
-                }
+                kit::corners(p, r);
                 return;
             }
             let Some(m) = chosen else { return };
@@ -593,7 +595,7 @@ impl Ink {
             }
             for (x, y) in v {
                 let q = self.seen(rect(x, y, 0.0, 0.0));
-                dot(p, (q.x, q.y));
+                kit::dot(p, c, (q.x, q.y));
             }
         })
     }
@@ -709,6 +711,6 @@ pub fn icon(p: &Painter, t: Tool, r: Rect, c: Color) {
                 p.fill(rect(x - 7.5 + a * 5.3, y - 7.5 + b * 5.3, 4.4, 4.4), 1.0, c.alpha([1.0, 0.45, 0.8, 0.35, 0.9, 0.5, 0.7, 0.4, 1.0][i]));
             }
         }
-        Tool::Crop => p.icon('\u{E7A8}', r, 15.0, c),
+        Tool::Crop => p.icon(g::CROP, r, 15.0, c),
     }
 }

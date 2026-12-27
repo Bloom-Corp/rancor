@@ -31,6 +31,9 @@ pub enum Said {
 /// What Windows answers when the password is wrong or missing.
 const LOCKED: HRESULT = HRESULT::from_win32(1323);
 fn open(path: &str, key: &str) -> Result<PdfDocument> {
+    if rancor_core::listing::Kind::of(path, false) == rancor_core::listing::Kind::Image {
+        return held(&crate::paper::plain(path, key).map_err(|_| Error::from(E_FAIL))?, "");
+    }
     // A copy in memory, or nobody could save or delete the file while it is looked at.
     let small = std::fs::metadata(path).is_ok_and(|m| m.len() < 256 << 20);
     if !small {

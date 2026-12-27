@@ -2,9 +2,12 @@
 //! Copying, moving and deleting is left to the shell, which knows about the bin, about rights,
 //! about names that are taken, and shows its own progress when something takes long.
 use crate::image;
+use crate::paper::{self, Book};
 use crate::util::{hwnd, thread, to_local};
 use rancor_core::listing::{Item, Kind};
-use std::cell::RefCell;
+use rancor_core::media::Order;
+use serde::{Deserialize, Serialize};
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -292,7 +295,7 @@ pub fn watch(dir: &str, changed: impl Fn() + Send + 'static) -> Option<Watch> {
 }
 
 /// Something to do with files.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Job {
     /// Into a folder. Things that are there already get another name when they are copied beside themselves.
     Copy(Vec<String>, String),
@@ -318,9 +321,36 @@ pub enum Job {
     Turn(Vec<String>, bool),
     /// Something new out of pictures; they stay as they are.
     Make(Make, Vec<String>),
+    /// Something new out of films and sounds. Without a name for it, it lies beside the first of its parts.
+    Remake(Vec<Order>),
+    /// New documents, and what they are to be called.
+    Paper(Vec<(Book, String)>),
+    /// Every page of a document as one of its own, or as a picture. In a new folder. The second is its password.
+    Split(String, String, bool),
+}
+impl Job {
+    /// Worth telling how far it is, and that it can be stopped.
+    pub fn long(&self) -> bool {
+        matches!(self, Job::Make(..) | Job::Remake(_) | Job::Paper(_) | Job::Split(..))
+    }
+}
+/// Why something did not work, if that is known.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// Nobody here can read this kind of file.
+    Unknown,
+    /// It cannot be made that small.
+    Small,
+    /// It has a password.
+    Locked,
+    Damaged,
+    /// Nothing can be written there.
+    Disk,
+    /// The model for it is not here.
+    Model,
 }
 /// What can be made of pictures.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Make {
     Jpeg,
     Png,
@@ -334,6 +364,12 @@ pub enum Make {
     Below(u64),
     /// The longer side is so many pixels at most. It stays the kind of file it is.
     Within(u32),
+    /// As the web likes them.
+    Webp,
+    /// All of them on one sheet.
+    Sheet,
+    /// Only what they are about.
+    Cutout,
 }
 /// What came of it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -343,6 +379,9 @@ pub struct Done {
     /// What would put everything back.
     pub undo: Option<Job>,
     pub failed: bool,
+    pub why: Option<Why>,
+    /// Somebody has stopped it.
+    pub stopped: bool,
 }
 
 #[derive(Default)]
@@ -428,10 +467,10 @@ fn split(p: &str) -> (String, String) {
 
 /// Do it on a thread of its own and tell what came of it. Questions of the shell belong to `win`.
 pub fn work(win: isize, job: Job, done: impl FnOnce(Done) + Send + 'static) {
-    work_on(win, job, |_| (), done)
+    work_on(win, job, |_| true, done)
 }
-/// The same, and `step` hears how much of it is done, 0–1, where that is known.
-pub fn work_on(win: isize, job: Job, step: impl Fn(f32) + Send + 'static, done: impl FnOnce(Done) + Send + 'static) {
+/// The same, and `step` hears how much of it is done, 0–1, where that is known. It says whether to go on.
+pub fn work_on(win: isize, job: Job, step: impl Fn(f32) -> bool + Send + 'static, done: impl FnOnce(Done) + Send + 'static) {
     let run = move || unsafe {
         let ole = OleInitialize(None);
         let d = perform_on(win, &job, &step).unwrap_or(Done { failed: true, ..Default::default() });
@@ -444,9 +483,9 @@ pub fn work_on(win: isize, job: Job, step: impl Fn(f32) + Send + 'static, done: 
 }
 /// The calling thread needs to be a single-threaded apartment.
 pub fn perform(win: isize, job: &Job) -> Result<Done> {
-    perform_on(win, job, &|_| ())
+    perform_on(win, job, &|_| true)
 }
-fn perform_on(win: isize, job: &Job, step: &dyn Fn(f32)) -> Result<Done> {
+fn perform_on(win: isize, job: &Job, step: &dyn Fn(f32) -> bool) -> Result<Done> {
     unsafe {
         match job {
             Job::Pack(from, to) => return Ok(pack(from, to)),
@@ -475,9 +514,12 @@ fn perform_on(win: isize, job: &Job, step: &dyn Fn(f32)) -> Result<Done> {
             }
             Job::Turn(p, right) => {
                 let done: Vec<String> = p.iter().filter(|f| turn(f, *right).is_some()).cloned().collect();
-                return Ok(Done { made: vec![], failed: done.len() < p.len(), undo: (!done.is_empty()).then_some(Job::Turn(done, !right)) });
+                return Ok(Done { made: vec![], failed: done.len() < p.len(), undo: (!done.is_empty()).then_some(Job::Turn(done, !right)), ..Default::default() });
             }
             Job::Make(m, p) => return Ok(make(*m, p, step)),
+            Job::Remake(v) => return Ok(remake(v, step)),
+            Job::Paper(v) => return Ok(papers(v, step)),
+            Job::Split(p, key, drawn) => return Ok(split_up(p, key, *drawn, step)),
             _ => {}
         }
         let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
@@ -522,7 +564,7 @@ fn perform_on(win: isize, job: &Job, step: &dyn Fn(f32)) -> Result<Done> {
                     op.DeleteItem(&item(f)?, None)?;
                 }
             }
-            Job::Pack(..) | Job::Unpack(..) | Job::Restore(_) | Job::Gather(..) | Job::Scatter(..) | Job::Turn(..) | Job::Make(..) => unreachable!(),
+            Job::Pack(..) | Job::Unpack(..) | Job::Restore(_) | Job::Gather(..) | Job::Scatter(..) | Job::Turn(..) | Job::Make(..) | Job::Remake(_) | Job::Paper(_) | Job::Split(..) => unreachable!(),
         }
         op.SetOperationFlags(flags)?;
         let r = op.PerformOperations();
@@ -540,64 +582,179 @@ fn perform_on(win: isize, job: &Job, step: &dyn Fn(f32)) -> Result<Done> {
             _ => None,
         };
         // Whoever pressed "Cancel" knows that nothing came of it.
-        Ok(Done { made, undo, failed: (r.is_err() || l.failed) && !gone })
+        Ok(Done { made, undo, failed: (r.is_err() || l.failed) && !gone, ..Default::default() })
     }
 }
 /// The longer side of a picture that is to be sent, and of one on a page.
 const SENT: u32 = 1600;
 const PAGE: u32 = 2400;
-fn make(m: Make, from: &[String], step: &dyn Fn(f32)) -> Done {
-    let free = |f: &str, ext: &str| {
-        let (dir, _) = split(f);
-        let dir = Path::new(&dir).to_path_buf();
-        let name = rancor_core::listing::free_name(&crate::util::file_stem(f), ext, |n| dir.join(n).exists());
-        dir.join(name)
+/// A name beside a file that is not taken yet.
+fn vacant(f: &str, ext: &str) -> std::path::PathBuf {
+    let (dir, _) = split(f);
+    let dir = Path::new(&dir).to_path_buf();
+    let name = rancor_core::listing::free_name(&crate::util::file_stem(f), ext, |n| dir.join(n).exists());
+    dir.join(name)
+}
+/// What is made of all these, one after the other. Whatever is there when it is stopped goes again.
+fn each<T>(all: &[T], step: &dyn Fn(f32) -> bool, one: impl Fn(&T, &dyn Fn(f32) -> bool) -> std::result::Result<String, Option<Why>>) -> Done {
+    let (mut made, mut why, mut failed) = (vec![], None, false);
+    for (i, t) in all.iter().enumerate() {
+        let go = |v: f32| step((i as f32 + v) / all.len() as f32);
+        match if go(0.0) { one(t, &go) } else { Err(None) } {
+            Ok(p) => made.push(p),
+            Err(_) if !go(0.0) => {
+                made.iter().for_each(|p| _ = std::fs::remove_file(p));
+                return Done { stopped: true, ..Default::default() };
+            }
+            Err(w) => {
+                failed = true;
+                why = why.or(w);
+            }
+        }
+    }
+    Done { undo: (!made.is_empty()).then(|| Job::Bin(made.clone())), failed, made, why, stopped: false }
+}
+/// It is as old as what it was made of, so it stays next to it in a folder sorted by date.
+fn as_old(from: &str, to: &Path) {
+    if let (Ok(old), Ok(new)) = (std::fs::metadata(from).and_then(|m| m.modified()), std::fs::File::options().write(true).open(to)) {
+        let _ = new.set_modified(old);
+    }
+}
+fn remake(all: &[Order], step: &dyn Fn(f32) -> bool) -> Done {
+    use crate::remake as film;
+    each(all, step, |o, go| {
+        let Some(first) = o.parts.first().map(|p| p.path.clone()) else { return Err(None) };
+        let mut o = o.clone();
+        if o.to.is_empty() {
+            o.to = film::beside(&first, o.kind);
+        }
+        film::make(&o, go).map_err(|w| match w {
+            film::Why::Unknown => Some(Why::Unknown),
+            film::Why::Small => Some(Why::Small),
+            _ => None,
+        })?;
+        as_old(&first, Path::new(&o.to));
+        Ok(o.to)
+    })
+}
+fn told(w: paper::Why) -> Option<Why> {
+    match w {
+        paper::Why::Damaged => Some(Why::Damaged),
+        paper::Why::Locked => Some(Why::Locked),
+        paper::Why::Disk => Some(Why::Disk),
+        paper::Why::Stopped => None,
+    }
+}
+fn papers(all: &[(Book, String)], step: &dyn Fn(f32) -> bool) -> Done {
+    each(all, step, |(b, to), go| {
+        let to = vacant(to, "pdf");
+        paper::write(b, &to, go).map_err(told)?;
+        Ok(to.to_string_lossy().into_owned())
+    })
+}
+fn split_up(p: &str, key: &str, drawn: bool, step: &dyn Fn(f32) -> bool) -> Done {
+    let dir = vacant(p, "");
+    let fail = |w: Option<Why>| Done { failed: true, why: w, ..Default::default() };
+    let n = match paper::pages(p, key) {
+        Ok(n) => n,
+        Err(w) => return fail(told(w)),
     };
-    let mut made = vec![];
+    if std::fs::create_dir(&dir).is_err() {
+        return fail(Some(Why::Disk));
+    }
+    let wide = n.to_string().len().max(2);
+    let name = |i: usize, ext: &str| dir.join(format!("{} {:0wide$}.{ext}", crate::util::file_stem(p), i + 1));
+    let bad = Cell::new(None);
+    let mut ok = true;
+    if drawn {
+        let all: Vec<usize> = (0..n).collect();
+        let r = crate::pdf::draw(p, key, &all, 2000, &mut |i, px| {
+            ok &= image::save(&name(i, "png"), &px).is_ok();
+            step((i + 1) as f32 / n as f32) && ok
+        });
+        ok &= r.is_ok();
+    } else {
+        for page in 0..n {
+            let b = Book { files: vec![(p.into(), key.into())], sheets: vec![paper::Sheet { page, ..Default::default() }], ..Default::default() };
+            let r = paper::write(&b, &name(page, "pdf"), &|v| step((page as f32 + v) / n as f32));
+            if let Err(w) = r {
+                bad.set(told(w));
+                ok = false;
+                break;
+            }
+        }
+    }
+    if !ok {
+        // Only what was just made is in it.
+        let _ = std::fs::remove_dir_all(&dir);
+        return if step(1.0) { fail(bad.get()) } else { Done { stopped: true, ..Default::default() } };
+    }
+    let dir = dir.to_string_lossy().into_owned();
+    Done { made: vec![dir.clone()], undo: Some(Job::Bin(vec![dir])), ..Default::default() }
+}
+fn make(m: Make, from: &[String], step: &dyn Fn(f32) -> bool) -> Done {
     if m == Make::Pdf {
         let Some(first) = from.first() else { return Done::default() };
-        let to = free(first, "pdf");
+        let mut made = vec![];
+        let to = vacant(first, "pdf");
         let page = |(i, f): (usize, &String)| {
-            step(i as f32 / from.len() as f32);
+            if !step(i as f32 / from.len() as f32) {
+                return None;
+            }
             let p = image::load(f, PAGE).ok()?;
             Some(rancor_core::paper::Page { w: p.w, h: p.h, jpeg: image::jpeg(&p).ok()? })
         };
         let pages: Vec<_> = from.iter().enumerate().filter_map(page).collect();
+        if !step(1.0) {
+            return Done { stopped: true, ..Default::default() };
+        }
         if !pages.is_empty() && std::fs::write(&to, rancor_core::paper::pdf(&pages)).is_ok() {
             made.push(to.to_string_lossy().into_owned());
         }
-        return Done { undo: (!made.is_empty()).then(|| Job::Bin(made.clone())), failed: made.is_empty() || pages.len() < from.len(), made };
+        return Done { undo: (!made.is_empty()).then(|| Job::Bin(made.clone())), failed: made.is_empty() || pages.len() < from.len(), made, ..Default::default() };
     }
-    for (i, f) in from.iter().enumerate() {
-        step(i as f32 / from.len() as f32);
+    if m == Make::Sheet {
+        return each(&[from], step, |from, go| {
+            let first = from.first().ok_or(None)?;
+            let to = vacant(first, "jpg");
+            let p = crate::pictures::collage(from, go).map_err(|_| None)?;
+            image::save(&to, &p).map_err(|_| Some(Why::Disk))?;
+            Ok(to.to_string_lossy().into_owned())
+        });
+    }
+    each(from, step, |f, go| {
         let ext = rancor_core::listing::extension(f);
         let to = match m {
-            Make::Png => "png",
+            Make::Png | Make::Cutout => "png",
+            Make::Webp => "webp",
             Make::Heic => "heic",
             Make::Within(_) if ext == "png" || ext == "heic" && image::heic() => ext.as_str(),
             _ => "jpg",
         };
-        let to = free(f, to);
+        let to = vacant(f, to);
         let most = match m {
             Make::Small => SENT,
             Make::Within(n) => n,
             _ => 0,
         };
-        let made_it = image::load(f, most).and_then(|p| match m {
-            Make::Below(n) => std::fs::write(&to, below(&p, n)?).map_err(|_| E_FAIL.into()),
-            _ => image::save(&to, &p),
-        });
-        if made_it.is_err() {
-            let _ = std::fs::remove_file(&to);
-            continue;
+        if m == Make::Cutout {
+            if !crate::cutout::have() {
+                return Err(Some(Why::Model));
+            }
+            crate::cutout::make(f, &to, go).map_err(|_| None)?;
+        } else {
+            let made_it = image::load(f, most).map_err(|_| Some(Why::Unknown)).and_then(|p| match m {
+                Make::Below(n) => below(&p, n).map_err(|_| Some(Why::Small)).and_then(|b| std::fs::write(&to, b).map_err(|_| Some(Why::Disk))),
+                _ => image::save(&to, &p).map_err(|_| Some(Why::Disk)),
+            });
+            if let Err(w) = made_it {
+                let _ = std::fs::remove_file(&to);
+                return Err(w);
+            }
         }
-        // It is as old as what it was made of, so it stays next to it in a folder sorted by date.
-        if let (Ok(old), Ok(new)) = (std::fs::metadata(f).and_then(|m| m.modified()), std::fs::File::options().write(true).open(&to)) {
-            let _ = new.set_modified(old);
-        }
-        made.push(to.to_string_lossy().into_owned());
-    }
-    Done { undo: (!made.is_empty()).then(|| Job::Bin(made.clone())), failed: made.len() < from.len(), made }
+        as_old(f, &to);
+        Ok(to.to_string_lossy().into_owned())
+    })
 }
 /// The best JPEG of it that has no more bytes than this.
 fn below(p: &image::Pixels, most: u64) -> Result<Vec<u8>> {
@@ -648,7 +805,7 @@ fn restore(win: isize, want: &[String]) -> Result<Done> {
         ids.iter().for_each(|p| ILFree(Some(*p)));
         r?;
     }
-    Ok(Done { failed: back.is_empty(), undo: (!back.is_empty()).then(|| Job::Bin(back.clone())), made: back })
+    Ok(Done { failed: back.is_empty(), undo: (!back.is_empty()).then(|| Job::Bin(back.clone())), made: back, ..Default::default() })
 }
 /// Windows has had a program for archives for years; it knows more kinds than the shell.
 fn tar(args: &[&str], names: &[String]) -> bool {
@@ -665,7 +822,7 @@ fn pack(from: &[String], to: &str) -> Done {
         let _ = std::fs::remove_file(to);
         return Done { failed: true, ..Default::default() };
     }
-    Done { made: vec![to.into()], undo: Some(Job::Bin(vec![to.into()])), failed: false }
+    Done { made: vec![to.into()], undo: Some(Job::Bin(vec![to.into()])), ..Default::default() }
 }
 fn unpack(from: &str, to: &str) -> Done {
     // The folder is new, so nothing that is there can be written over, and nothing gets out of it:
@@ -676,7 +833,7 @@ fn unpack(from: &str, to: &str) -> Done {
         let _ = std::fs::remove_dir(to);
         return Done { failed: true, ..Default::default() };
     }
-    Done { made: vec![to.into()], undo: Some(Job::Bin(vec![to.into()])), failed: !ok }
+    Done { made: vec![to.into()], undo: Some(Job::Bin(vec![to.into()])), failed: !ok, ..Default::default() }
 }
 
 unsafe fn with_ids<T>(ids: &[*mut ITEMIDLIST], f: impl FnOnce(&IShellItemArray) -> Result<T>) -> Result<T> {
@@ -838,6 +995,36 @@ mod tests {
         assert!(!perform(0, &Job::Turn(vec![s("a.png")], false)).unwrap().failed);
         assert_eq!(image::size(&s("a.png")).unwrap(), (100, 2000));
         assert_eq!(image::size(&s("b.jpg")).unwrap(), (2000, 100));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+    #[test]
+    fn new_documents_and_pages() {
+        unsafe { OleInitialize(None).unwrap() };
+        let d = place();
+        let s = |n: &str| d.join(n).to_string_lossy().into_owned();
+        let page = |c: [u8; 4]| rancor_core::paper::Page { w: 200, h: 100, jpeg: image::jpeg(&image::Pixels { w: 200, h: 100, bgra: c.repeat(20_000) }).unwrap() };
+        std::fs::write(s("a.pdf"), rancor_core::paper::pdf(&[page([0, 0, 200, 255]), page([200, 0, 0, 255])])).unwrap();
+        let file = || (s("a.pdf"), String::new());
+        let two = Book { files: vec![file(), file()], ..Default::default() };
+        let r = perform(0, &Job::Paper(vec![(two, s("a.pdf"))])).unwrap();
+        assert_eq!((r.made.clone(), r.failed), (vec![s("a 2.pdf")], false));
+        assert_eq!(paper::pages(&r.made[0], ""), Ok(4));
+        let r = perform(0, &Job::Split(s("a.pdf"), String::new(), false)).unwrap();
+        assert_eq!((r.made, names(&d.join("a"))), (vec![s("a")], vec!["a 01.pdf".to_string(), "a 02.pdf".into()]));
+        let r = perform(0, &Job::Split(s("a.pdf"), String::new(), true)).unwrap();
+        assert_eq!((r.made, names(&d.join("a 2"))), (vec![s("a 2")], vec!["a 01.png".to_string(), "a 02.png".into()]));
+        let red = image::load(&s("a 2\\a 01.png"), 0).unwrap();
+        let mid = &red.bgra[((red.h / 2 * red.w + red.w / 2) * 4) as usize..][..4];
+        assert!(mid[2] > 180 && mid[0] < 30, "{mid:?}");
+        // Stopped: nothing is left of it.
+        let r = perform_on(0, &Job::Split(s("a.pdf"), String::new(), true), &|v| v < 0.4).unwrap();
+        assert!(r.stopped && !r.failed && !d.join("a 3").exists());
+        std::fs::write(s("bad.pdf"), "no").unwrap();
+        let r = perform(0, &Job::Split(s("bad.pdf"), String::new(), false)).unwrap();
+        assert_eq!((r.failed, r.why), (true, Some(Why::Damaged)));
+        // A job can be handed to another process.
+        let j = Job::Paper(vec![(Book { files: vec![file()], lock: Some("ż".into()), ..Default::default() }, s("a.pdf"))]);
+        assert_eq!(serde_json::from_str::<Job>(&serde_json::to_string(&j).unwrap()).unwrap(), j);
         std::fs::remove_dir_all(&d).unwrap();
     }
     #[test]

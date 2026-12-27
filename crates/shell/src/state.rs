@@ -524,6 +524,8 @@ pub enum Act {
     Todo(String),
     /// Take back what was done with files, or the profile.
     Undo,
+    /// What is being done with files is to end.
+    StopWork,
     /// About the agents that use this computer.
     Hands(crate::hands::Do),
     /// Do this with files.
@@ -690,6 +692,8 @@ pub enum Flash {
     Lang(String, String),
     /// Something is being done with files: its sign, what, and how much of it, 0–100. 0: nobody knows.
     Work(char, &'static str, u8),
+    /// What a code in a picture says: an address.
+    Code(String),
     /// This has come of it, and so many more; and whether it can be undone.
     Made(String, usize, bool),
     /// Something small has been done.

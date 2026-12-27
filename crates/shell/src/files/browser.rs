@@ -19,7 +19,7 @@ use rancor_core::i18n::{plural, tr};
 use rancor_core::listing::{self, allowed, crumbs, extension, free_name, numbered, typed, when, By, Grid, Item, Kind, Order, Picks, Step};
 use rancor_core::tags::TAGS;
 use rancor_core::{rect, Rect};
-use rancor_platform::folder::{self, Done, Job, Known, Make, Watch};
+use rancor_platform::folder::{self, Done, Job, Known, Watch};
 use rancor_platform::offers::{self, Offer, Offers};
 use rancor_platform::{apps, clipboard, drives, stats, util};
 use std::collections::HashMap;
@@ -91,9 +91,8 @@ pub enum Do {
     Unpack,
     /// Into a new folder with what is chosen.
     Gather,
-    Make(Make),
-    /// Pictures to the right, or to the left.
-    Turn(bool),
+    /// Something new out of them.
+    Craft(crate::craft::Craft),
     Bin,
     Erase,
     Restore,
@@ -1184,13 +1183,11 @@ impl Browser {
                     self.work(e, Job::Pack(v, to.to_string_lossy().into_owned()), false);
                 }
             }
-            Do::Make(m) => {
+            Do::Craft(c) => {
                 let v = self.paths();
-                self.work(e, Job::Make(m, v), false);
-            }
-            Do::Turn(right) => {
-                let v = self.paths();
-                self.work(e, Job::Turn(v, right), false);
+                if let Some(j) = kit::craft(e, c, v) {
+                    self.work(e, j, false);
+                }
             }
             Do::Gather => {
                 if let Some(d) = self.dir() {
@@ -1458,9 +1455,8 @@ impl Browser {
             }
             m.push(entry(g::LINK, tr("Copy as path"), "", Do::CopyPath));
             m.push(Entry::Line);
-            if v.iter().all(|i| i.kind == Kind::Image) {
-                m.push(kit::pictures(&v, Do::Make, Do::Turn));
-            }
+            let files: Vec<String> = v.iter().map(|i| i.path.clone()).collect();
+            m.extend(kit::crafts(&files, &Do::Craft));
             if v.len() > 1 && self.dir().is_some() {
                 m.push(entry('\u{E8F4}', tr("New folder with these"), "", Do::Gather));
             }

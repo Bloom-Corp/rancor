@@ -5,8 +5,10 @@ use crate::outline::{self, Step};
 use crate::pdf;
 use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
 use lopdf::{Dictionary, Document, EncryptionState, EncryptionVersion, LoadOptions, Object, ObjectId, Permissions, Stream, StringFormat};
+use rancor_core::listing::Kind;
 use rancor_core::words::Word;
 use rancor_core::{rect, Rect};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -22,22 +24,29 @@ pub enum Why {
 type Sure<T> = Result<T, Why>;
 
 /// A page of the new document: which one it was in which file, and quarters it is turned to the right.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sheet {
     pub file: usize,
     pub page: usize,
     pub turn: u8,
 }
 /// Something put on a page. Places are parts of the page as its own file shows it, from the upper left corner.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Mark {
     /// A signature: lines of points, and how thick they are, in points of the paper.
     Lines { lines: Vec<Vec<(f32, f32)>>, thick: f32, color: [f32; 3] },
-    /// `size` in points.
-    Text { at: (f32, f32), size: f32, text: String, color: [f32; 3] },
+    /// `size` in points. `turn`: quarters the page is turned to the right while this stands upright.
+    Text {
+        at: (f32, f32),
+        size: f32,
+        text: String,
+        color: [f32; 3],
+        #[serde(default)]
+        turn: u8,
+    },
 }
 /// What is asked for.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Book {
     /// Where they are, and what they are locked with.
     pub files: Vec<(String, String)>,
@@ -74,6 +83,7 @@ pub struct Field {
 
 fn load(path: &str, key: &str) -> Sure<Document> {
     let b = std::fs::read(path).map_err(|_| Why::Disk)?;
+    let b = if Kind::of(path, false) == Kind::Image { pictured(path)? } else { b };
     let with = |o: LoadOptions| std::panic::catch_unwind(|| Document::load_mem_with_options(&b, o)).unwrap_or(Err(lopdf::Error::MissingXrefEntry));
     let first = if key.is_empty() { LoadOptions::default() } else { LoadOptions::with_password(key) };
     let locked = |e: &lopdf::Error| matches!(e, lopdf::Error::InvalidPassword | lopdf::Error::Decryption(_));
@@ -92,6 +102,12 @@ fn load(path: &str, key: &str) -> Sure<Document> {
     }
     // The list is there, but it is off by some.
     with(LoadOptions { force_reconstruct: true, ..first }).ok().filter(whole).ok_or(Why::Damaged)
+}
+/// A picture as a page of its own.
+fn pictured(path: &str) -> Sure<Vec<u8>> {
+    let p = image::load(path, 3000).map_err(|_| Why::Damaged)?;
+    let jpeg = image::jpeg(&p).map_err(|_| Why::Damaged)?;
+    Ok(rancor_core::paper::pdf(&[rancor_core::paper::Page { w: p.w, h: p.h, jpeg }]))
 }
 /// How many pages it has.
 pub fn pages(path: &str, key: &str) -> Sure<usize> {
@@ -430,11 +446,21 @@ fn room(m: &Mark, (w, h): (f64, f64)) -> (f64, f64, f64, f64) {
             let high = |f: fn(&(f32, f32)) -> f32| all().map(f).fold(0.0f32, f32::max) as f64;
             (low(|p| p.0) * w - t, low(|p| p.1) * h - t, high(|p| p.0) * w + t, high(|p| p.1) * h + t)
         }
-        Mark::Text { at, size, text, .. } => {
+        Mark::Text { at, size, text, turn, .. } => {
             let (tw, th) = outline::text(text, FONT, *size, None).map(|t| t.1).unwrap_or_default();
             let (x, y, t) = (at.0 as f64 * w, at.1 as f64 * h, *size as f64 * 0.3);
-            (x - t, y - t, x + tw as f64 + t, y + th as f64 + t)
+            let (dx, dy) = upright(*turn, tw as f64, th as f64);
+            (x.min(x + dx) - t, y.min(y + dy) - t, x.max(x + dx) + t, y.max(y + dy) + t)
         }
+    }
+}
+/// Where a way of the viewer goes on a page that is turned so far to the right.
+fn upright(turn: u8, x: f64, y: f64) -> (f64, f64) {
+    match turn % 4 {
+        0 => (x, y),
+        1 => (y, -x),
+        2 => (-x, -y),
+        _ => (-y, x),
     }
 }
 fn shown(m: [f64; 6], what: &str) -> String {
@@ -472,13 +498,14 @@ fn put(h: &Held, m: &Mark) -> String {
             }
             shown(h.matrix(), &s)
         }
-        Mark::Text { at, size, text, color } => {
+        Mark::Text { at, size, text, color, turn } => {
             let (x, y) = (at.0 as f64 * w, at.1 as f64 * hi);
             let Ok((v, (_, _))) = outline::text(text, FONT, *size, None) else { return String::new() };
-            let mut s = format!("{}{}f\n", rgb(color, "rg"), drawn(&v, (x, y)));
+            let (a, c) = (upright(*turn, 1.0, 0.0), upright(*turn, 0.0, 1.0));
+            let mut s = format!("{} {} {} {} {x:.3} {y:.3} cm {}{}f\n", a.0, a.1, c.0, c.1, rgb(color, "rg"), drawn(&v, (0.0, 0.0)));
             for (i, l) in text.lines().enumerate() {
                 if let Ok((_, (lw, lh))) = outline::text(l, FONT, *size, None) {
-                    s += &hidden(rect(x as f32, y as f32 + i as f32 * lh, lw, lh), l);
+                    s += &hidden(rect(0.0, i as f32 * lh, lw, lh), l);
                 }
             }
             shown(h.matrix(), &s)
@@ -1240,11 +1267,36 @@ mod tests {
         assert!(dark(&v[0], 180, 70) && dark(&v[1], 180, 20) && !dark(&v[1], 180, 70));
     }
     #[test]
+    fn writing_stands_upright_on_a_turned_page() {
+        let r = Room::new("upright");
+        let a = r.doc("a.pdf", 1, false);
+        // The page lies on its side; the words begin a tenth from its right end and go down it, as its own file has it.
+        let text = Mark::Text { at: (0.5, 0.95), size: 12.0, text: "MMMMMM".into(), color: [0.0; 3], turn: 1 };
+        let b = Book { files: vec![a], sheets: vec![Sheet { turn: 1, ..Default::default() }], marks: vec![(0, text)], ..Default::default() };
+        let v = draw(&r.make(&b), "");
+        // Seen as it is held: 100 wide and 200 high.
+        let p = &v[0];
+        let at = |x: f32, y: f32| p.bgra[(((y * p.h as f32) as u32 * p.w + (x * p.w as f32) as u32) * 4) as usize] < 100;
+        let any = |x0: f32, x1: f32, y0: f32, y1: f32| (0..40).any(|i| (0..80).any(|j| at(x0 + (x1 - x0) * j as f32 / 80.0, y0 + (y1 - y0) * i as f32 / 40.0)));
+        assert!(any(0.06, 0.6, 0.5, 0.58), "to the right of where it begins");
+        assert!(!any(0.06, 0.6, 0.62, 0.8) && !any(0.1, 0.9, 0.3, 0.48));
+    }
+    #[test]
+    fn a_picture_is_a_page_too() {
+        let r = Room::new("picture");
+        let a = r.doc("a.pdf", 1, false);
+        let png = r.at("b.png");
+        image::save_png(&png, &Pixels { w: 300, h: 200, bgra: [10, 10, 10, 255].repeat(60_000) }).unwrap();
+        let p = r.make(&Book { files: vec![a, (png.to_string_lossy().into_owned(), String::new())], ..Default::default() });
+        let v = draw(&p, "");
+        assert!(v.len() == 2 && v[1].bgra[((v[1].h / 2 * v[1].w + v[1].w / 2) * 4) as usize] < 60);
+    }
+    #[test]
     fn a_scan_can_be_searched() {
         let r = Room::new("scan");
         let (a, _) = r.doc("a.pdf", 1, false);
         // Writing that is only a shape, as in a scan.
-        let mark = Mark::Text { at: (0.2, 0.05), size: 18.0, text: "Hello paper".into(), color: [0.0; 3] };
+        let mark = Mark::Text { at: (0.2, 0.05), size: 18.0, text: "Hello paper".into(), color: [0.0; 3], turn: 0 };
         let Ok(mut d) = load(&a, "") else { panic!() };
         let page = d.page_iter().next().unwrap();
         let shape = put(&Held::of(&d, page), &mark);

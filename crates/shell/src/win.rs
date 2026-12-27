@@ -6,6 +6,7 @@ use std::collections::{HashMap, VecDeque};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::*;
 use windows::Win32::System::RemoteDesktop::*;
@@ -23,6 +24,8 @@ pub enum Button {
 /// What happened, in the order it happened. The first number is the window, points are its pixels.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ev {
+    /// Something Files wants done, as JSON.
+    Handed(String),
     Move(isize, i32, i32),
     Leave(isize),
     Press(isize, Button, i32, i32),
@@ -277,6 +280,15 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 }
                 return DefWindowProcW(h, m, w, l);
             }
+            WM_COPYDATA => {
+                let d = &*(l.0 as *const COPYDATASTRUCT);
+                if d.dwData != HANDED || d.lpData.is_null() {
+                    return LRESULT(0);
+                }
+                let t = std::slice::from_raw_parts(d.lpData as *const u16, d.cbData as usize / 2);
+                push(Ev::Handed(String::from_utf16_lossy(t)));
+                return LRESULT(1);
+            }
             // ABN_FULLSCREENAPP and friends: look at the windows again.
             STRIP => push(Ev::Shell(4, 0)),
             // HSHELL_GETMINRECT
@@ -479,6 +491,18 @@ pub fn caret(h: isize, x: i32, y: i32, height: i32) {
 /// Whether an instance is running and has come far enough to be spoken to.
 pub fn there() -> bool {
     unsafe { FindWindowW(HOST, &home()).is_ok() }
+}
+const HANDED: usize = 0x52414e43;
+/// Leave something to the bar, as JSON. `false`: there is none that answers.
+pub fn tell(t: &str) -> bool {
+    unsafe {
+        let Ok(h) = FindWindowW(HOST, &home()) else { return false };
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        let t: Vec<u16> = t.encode_utf16().collect();
+        let d = COPYDATASTRUCT { dwData: HANDED, cbData: t.len() as u32 * 2, lpData: t.as_ptr() as _ };
+        let mut r = 0;
+        SendMessageTimeoutW(h, WM_COPYDATA, WPARAM(0), LPARAM(&d as *const _ as isize), SMTO_ABORTIFHUNG, 1500, Some(&mut r)).0 != 0 && r == 1
+    }
 }
 /// Send a request to the instance that is already running.
 pub fn call(c: Call) -> Option<u32> {

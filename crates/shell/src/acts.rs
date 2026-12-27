@@ -773,6 +773,7 @@ impl App {
                 self.flash(Flash::Copied(tr("Added to your to-dos").into()), 1800);
             }
             Act::Undo => self.take_back(),
+            Act::StopWork => self.stop_work(),
             Act::Hands(d) => self.hands_do(d, at),
             Act::With(d, files) => {
                 self.close(false);

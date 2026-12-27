@@ -180,6 +180,11 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                 Some((Flash::Made(p, _, undo), _)) => (format!("{} {}", tr("Done"), crate::ring::name(p)), if *undo { Act::Undo } else { Act::Reveal(p.clone()) }),
                 _ => (tr("Undo").into(), Act::Undo),
             },
+            Pill::Flash if matches!(&st.flash, Some((Flash::Work(..), _))) => (tr("Stop").into(), Act::StopWork),
+            Pill::Flash if matches!(&st.flash, Some((Flash::Code(_), _))) => {
+                let Some((Flash::Code(t), _)) = &st.flash else { return None };
+                (format!("{}: {t}", tr("Open")), Act::Url(t.clone()))
+            }
             Pill::Flash if matches!(&st.flash, Some((Flash::Drive(..), _))) => {
                 let Some((Flash::Drive(l, name), _)) = &st.flash else { return None };
                 (format!("{}: {name}", tr("Open")), Act::Url(format!("{l}:\\")))

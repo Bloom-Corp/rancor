@@ -241,6 +241,10 @@ impl Sheet {
         self.now.marks.push(m);
         self.now.marks.len() - 1
     }
+    /// The same without a note.
+    pub fn put(&mut self, m: Mark) {
+        self.now.marks.push(m);
+    }
     /// Change one without a note.
     pub fn mark(&mut self, i: usize) -> Option<&mut Mark> {
         self.now.marks.get_mut(i)

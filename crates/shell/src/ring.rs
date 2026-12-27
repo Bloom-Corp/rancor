@@ -1,6 +1,7 @@
 //! The ring: a few things to do around the pointer. Win+Q asks for tools, Alt with something on the pointer for what can
 //! be done with it, the Windows key and the right button for places a window can go to. `rancor_core::ring` has the numbers.
 use crate::app::{App, Tick};
+use crate::craft::{self, Ask, Craft, Node};
 use crate::files::kit::{edit, edit_key, style};
 use crate::jobs::Msg;
 use crate::notes::Jot;
@@ -17,8 +18,10 @@ use rancor_core::stash::StashKind;
 use rancor_core::tiling::{self, To, Zone};
 use rancor_core::{rect, Rect};
 use rancor_motion::Spring;
-use rancor_platform::folder::{known, Done, Job, Known, Make};
+use rancor_platform::folder::{known, Done, Job, Known, Why};
 use rancor_platform::{arrange, keys, util, wins};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::Arc;
 use std::time::Instant;
 use windows::core::Result;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -47,8 +50,7 @@ const FORM: (f32, f32) = (392.0, 96.0);
 /// What happens to the files.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Do {
-    Make(Make),
-    Turn(bool),
+    Craft(Craft),
     Zip,
     Unzip,
     Paths,
@@ -144,10 +146,39 @@ enum Mode {
     /// It is on its way out.
     Gone,
 }
+/// What is being asked for.
+#[derive(Clone, Debug, PartialEq)]
+enum Asking {
+    Rename,
+    For(Ask),
+    /// The password of a document, to go on with this.
+    Key(Craft),
+    /// Whether the model for cutting out may be fetched.
+    Model,
+}
+impl Asking {
+    /// Nobody may read over the shoulder.
+    fn secret(&self) -> bool {
+        matches!(self, Asking::Key(_) | Asking::For(Ask::Lock))
+    }
+    /// What it is about, what Enter does, and what may be typed.
+    fn words(&self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Asking::Rename => (tr("Rename"), tr("Enter to rename, Esc to leave it"), ""),
+            Asking::For(Ask::Size) => (tr("How large may it be?"), tr("Enter to make it"), tr("25 MB, 500 KB…")),
+            Asking::For(Ask::Pages) => (tr("Which pages?"), tr("Enter to take them out"), tr("1-3, 5, 8-")),
+            Asking::For(Ask::Lock) => (tr("The new password"), tr("Enter to lock it. Left empty, the lock comes off"), tr("Nobody can open it without")),
+            Asking::Key(_) => (tr("It is locked"), tr("Enter to go on"), tr("Its password")),
+            Asking::Model => (tr("Cutting out needs a free model"), "", ""),
+        }
+    }
+}
 struct Form {
-    path: String,
+    ask: Asking,
     text: TextBox,
     pulled: bool,
+    /// That was not it.
+    wrong: bool,
 }
 pub struct Ring {
     win: isize,
@@ -182,8 +213,14 @@ pub struct Ring {
     shelf: bool,
 }
 
-fn pictures(v: &[String]) -> bool {
-    !v.is_empty() && v.iter().all(|p| Kind::of(p, false) == Kind::Image && extension(p) != "svg")
+/// What can be made of files, as slices.
+fn slices(v: Vec<Node>) -> Vec<Slice> {
+    v.into_iter()
+        .map(|n| match n {
+            Node::One(i, l, c) => slice(i, &l, Go::Do(Do::Craft(c))),
+            Node::Many(i, l, k) => slice(i, &l, Go::Ring(slices(k))),
+        })
+        .collect()
 }
 /// In the middle of it, on as many lines as it needs.
 fn middle(p: &Painter, t: &str, r: Rect, size: f32, c: Color) {
@@ -508,12 +545,26 @@ impl Ring {
             let q = p.area();
             p.fill(q, 22.0, crate::snap::plate(c));
             p.stroke_gradient(q.inset(0.5, 0.5), 22.0, 1.0, &[(0.0, c.text.alpha(0.24)), (1.0, c.text.alpha(0.08))], false);
-            p.text(tr("Rename"), rect(20.0, 13.0, 200.0, 18.0), style(12.0, 600, c.dim, Align::Left));
-            p.text(tr("Enter to rename, Esc to leave it"), rect(120.0, 13.0, q.w - 140.0, 18.0), style(11.0, 400, c.faint, Align::Right));
+            let (title, does, sample) = f.ask.words();
+            p.text(title, rect(20.0, 13.0, 220.0, 18.0), style(12.0, 600, if f.wrong { rancor_core::color::rgb(0xff453a) } else { c.dim }, Align::Left));
+            if f.ask == Asking::Model {
+                let t = tr("30 MB, fetched once from GitHub and Hugging Face. Pictures stay on this computer. Enter to fetch it, Esc to leave it.");
+                p.text(t, rect(20.0, 36.0, q.w - 40.0, 48.0), TextStyle { wrap: true, ..style(12.5, 400, c.text, Align::Left) });
+                return;
+            }
+            p.text(does, rect(150.0, 13.0, q.w - 170.0, 18.0), style(11.0, 400, c.faint, Align::Right));
             let r = rect(14.0, 40.0, q.w - 28.0, 40.0);
             p.fill(r, 13.0, c.text.alpha(0.07));
             p.stroke(r.inset(0.5, 0.5), 13.0, 1.0, c.accent.alpha(0.85));
-            let caret = edit(p, c, &f.text, r.inset(13.0, 0.0), 15.0);
+            if f.text.text.is_empty() {
+                p.text(sample, r.inset(13.0, 0.0), style(15.0, 400, c.faint, Align::Left));
+            }
+            let caret = if f.ask.secret() {
+                let dots = TextBox { text: "•".repeat(f.text.text.chars().count()), ..f.text.clone() };
+                edit(p, c, &dots, r.inset(13.0, 0.0), 15.0)
+            } else {
+                edit(p, c, &f.text, r.inset(13.0, 0.0), 15.0)
+            };
             p.fill(caret, 0.7, c.accent);
         })?;
         self.stage.commit();
@@ -789,39 +840,16 @@ impl App {
         if one && !folder {
             general.push(job(g::LENS, tr("Preview"), Do::Look));
         }
-        if !pictures(files) {
+        let mut v = slices(craft::offers(files, true));
+        if v.is_empty() {
             return Room::new("", general);
         }
-        let ext = |e: &[&str]| files.iter().all(|f| e.contains(&extension(f).as_str()));
-        let make = |label: &str, m: Make| job(g::PICTURE, label, Do::Make(m));
-        let mut kinds = vec![];
-        if !ext(&["jpg", "jpeg"]) {
-            kinds.push(make("JPEG", Make::Jpeg));
-        }
-        if !ext(&["png"]) {
-            kinds.push(make("PNG", Make::Png));
-        }
-        if !ext(&["heic", "heif"]) && rancor_platform::image::heic() {
-            kinds.push(make("HEIC", Make::Heic));
-        }
-        kinds.push(job(g::FILE, "PDF", Do::Make(Make::Pdf)));
-        let small = vec![
-            make("500 KB", Make::Below(500_000)),
-            make("1 MB", Make::Below(1_000_000)),
-            make("2 MB", Make::Below(2_000_000)),
-            make("10 MB", Make::Below(10_000_000)),
-            make("2560 px", Make::Within(2560)),
-            make("1920 px", Make::Within(1920)),
-            make("1280 px", Make::Within(1280)),
-            make("640 px", Make::Within(640)),
-        ];
-        let mut v = vec![slice(g::PICTURE, tr("Convert"), Go::Ring(kinds)), slice(g::SMALLER, tr("Smaller"), Go::Ring(small))];
-        if ext(&["jpg", "jpeg", "png", "bmp"]) {
-            v.push(slice(g::REFRESH, tr("Turn"), Go::Ring(vec![job('\u{E7AD}', tr("To the right"), Do::Turn(true)), job('\u{E7A7}', tr("To the left"), Do::Turn(false))])));
-        }
-        if one {
-            v.push(job(g::EDIT, tr("Draw or crop"), Do::Draw));
+        if one && Kind::of(&files[0], false) == Kind::Image {
+            v.insert(3.min(v.len()), job(g::EDIT, tr("Draw or crop"), Do::Draw));
             v.push(job(g::TEXT, tr("Copy text"), Do::Words));
+        }
+        if one && v.len() < ring::MOST - 1 {
+            v.push(job(g::LENS, tr("Preview"), Do::Look));
         }
         v.push(job(g::SHELF, tr("Shelf"), Do::Shelf));
         v.push(slice(g::FILE, tr("File"), Go::Ring(general.into_iter().filter(|s| !matches!(s.go, Go::Do(Do::Shelf))).collect())));
@@ -854,7 +882,8 @@ impl App {
                 let at = self.keyboard();
                 self.act(a, at);
             }
-            Go::Do(Do::Rename) => self.ring_form(),
+            Go::Do(Do::Rename) => self.ring_form(Asking::Rename),
+            Go::Do(Do::Craft(Craft::Ask(a))) => self.ring_form(Asking::For(a)),
             Go::Do(d) => {
                 let files = std::mem::take(&mut r.files);
                 self.end_ring();
@@ -1010,9 +1039,10 @@ impl App {
                 true
             }
             Ev::Char(c) if win::in_front() == mine => {
-                if mode == Mode::Form && !c.is_control() && !"\\/:*?\"<>|".contains(c) {
-                    if let Some(f) = &mut r.form {
+                if mode == Mode::Form && !c.is_control() {
+                    if let Some(f) = r.form.as_mut().filter(|f| f.ask != Asking::Rename || !"\\/:*?\"<>|".contains(c)) {
                         f.text.insert(&c.to_string());
+                        f.wrong = false;
                     }
                     self.with_ring(|a, r| {
                         let _ = r.write(a);
@@ -1112,7 +1142,7 @@ impl App {
                     return self.end_ring();
                 }
                 let sh = &self.gfx.shared;
-                if let Some(f) = &mut r.form {
+                if let Some(f) = r.form.as_mut().filter(|f| !f.ask.secret()) {
                     let shift = crate::files::kit::shift(sh, &f.text, FORM.0 - 54.0, 15.0);
                     f.text.place(sh.char_at(&f.text.text, 15.0, 400, (x - at.x) / k - 27.0 + shift), win::held(VK_SHIFT));
                 }
@@ -1124,18 +1154,36 @@ impl App {
         }
     }
 
-    // Another name.
+    // Something has to be typed.
 
-    fn ring_form(&mut self) {
+    /// Ask for it although no ring is open.
+    fn ask_for(&mut self, ask: Asking, files: Vec<String>) {
+        if self.run.hands_off || self.snap.is_some() || self.mission.is_some() || self.sketch_on() {
+            return;
+        }
+        self.drop_ring();
+        self.close(false);
+        let Ok(mut r) = Ring::new(self, util::cursor(), Mode::Form) else { return };
+        r.files = files;
+        win::visible(r.win, true);
+        win::raise(r.win);
+        self.ring = Some(r);
+        self.ring_form(ask);
+    }
+    fn ring_form(&mut self, ask: Asking) {
         let Some(r) = &mut self.ring else { return };
         let Some(path) = r.files.first().cloned() else { return self.end_ring() };
-        let old = name(&path).to_string();
-        let mut text = TextBox::new(&old);
-        // The name without its ending, which most want to keep.
-        let stem = if std::path::Path::new(&path).is_dir() { old.chars().count() } else { util::file_stem(&path).chars().count() };
-        text.caret = stem;
-        text.anchor = 0;
-        r.form = Some(Form { path, text, pulled: false });
+        let mut text = TextBox::new("");
+        if ask == Asking::Rename {
+            let old = name(&path).to_string();
+            text = TextBox::new(&old);
+            // The name without its ending, which most want to keep.
+            let stem = if std::path::Path::new(&path).is_dir() { old.chars().count() } else { util::file_stem(&path).chars().count() };
+            text.caret = stem;
+            text.anchor = 0;
+        }
+        let said = ask.words().0;
+        r.form = Some(Form { ask, text, pulled: false, wrong: false });
         r.mode = Mode::Form;
         keys::take(0);
         let was = wins::foreground();
@@ -1143,21 +1191,42 @@ impl App {
             r.before = Some(r.before.filter(|h| *h != 0).unwrap_or(was));
             let _ = r.open_form(a);
             win::focus(r.win);
+            crate::uia::announce(a, said);
         });
     }
     fn form_key(&mut self, k: u16) {
         let host = self.link_host();
-        let Some(f) = self.ring.as_mut().and_then(|r| r.form.as_mut()) else { return };
+        let Some(r) = &mut self.ring else { return };
+        let Some(f) = &mut r.form else { return };
         match VIRTUAL_KEY(k) {
             VK_ESCAPE => return self.end_ring(),
             VK_RETURN => {
-                let (path, to) = (f.path.clone(), f.text.text.trim().trim_end_matches('.').to_string());
+                let (ask, typed) = (f.ask.clone(), f.text.text.clone());
+                let next = match &ask {
+                    Asking::For(a) => craft::typed(*a, &typed, &r.files),
+                    Asking::Key(c) => Some(c.clone()).filter(|_| !typed.is_empty()),
+                    Asking::Rename | Asking::Model => Some(Craft::Edit),
+                };
+                let Some(next) = next else {
+                    f.wrong = true;
+                    return self.with_ring(|a, r| _ = r.write(a));
+                };
+                let files = std::mem::take(&mut r.files);
                 self.end_ring();
-                if !to.is_empty() && to != name(&path) {
-                    self.work(g::EDIT, tr("Renaming"), Job::Rename(path, to));
-                }
-                return;
+                return match ask {
+                    Asking::Rename => {
+                        let (path, to) = (files[0].clone(), typed.trim().trim_end_matches('.').to_string());
+                        if !to.is_empty() && to != name(&path) {
+                            self.work(g::EDIT, tr("Renaming"), Job::Rename(path, to));
+                        }
+                    }
+                    Asking::Key(_) => self.craft(next, files, &typed),
+                    Asking::Model => self.fetch_model(files),
+                    Asking::For(_) => self.craft(next, files, ""),
+                };
             }
+            // What is hidden is not to be copied either.
+            VK_C | VK_X if f.ask.secret() && win::held(VK_CONTROL) => return,
             _ => _ = edit_key(&mut f.text, k, host),
         }
         self.with_ring(|a, r| {
@@ -1175,8 +1244,7 @@ impl App {
             dir.join(n).to_string_lossy().into_owned()
         };
         match d {
-            Do::Make(m) => self.work(g::PICTURE, tr("Converting"), Job::Make(m, files)),
-            Do::Turn(right) => self.work(g::REFRESH, tr("Turning"), Job::Turn(files, right)),
+            Do::Craft(c) => self.craft(c, files, ""),
             Do::Zip => {
                 let stem = if files.len() == 1 { util::file_stem(&first) } else { dir.file_name().map_or(tr("Files").into(), |n| n.to_string_lossy().into_owned()) };
                 self.work('\u{F012}', tr("Zipping"), Job::Pack(files, new(&stem, "zip")))
@@ -1226,40 +1294,138 @@ impl App {
             }
         }
     }
+    /// Something new out of these files.
+    pub fn craft(&mut self, c: Craft, files: Vec<String>, key: &str) {
+        match &c {
+            Craft::Ask(a) => self.ask_for(Asking::For(*a), files),
+            Craft::Codes => {
+                let link = self.link.clone();
+                util::thread("codes", move || {
+                    let found = files.first().and_then(|f| rancor_platform::image::load(f, 0).ok()).map(|p| rancor_platform::pictures::codes(&p)).unwrap_or_default();
+                    link.send(Msg::Codes(found.into_iter().map(|c| c.text).collect()));
+                });
+            }
+            Craft::Safe | Craft::Edit => {
+                let how = if c == Craft::Safe { craft::SAFE } else { craft::EDIT };
+                util::thread("open", move || _ = files.first().map(|f| crate::files::look_at(&format!("{how}{f}"))));
+            }
+            Craft::Make(rancor_platform::folder::Make::Cutout) if !rancor_platform::cutout::have() => self.ask_for(Asking::Model, files),
+            _ => {
+                if let Some((glyph, doing, job)) = craft::job(&c, &files, key) {
+                    self.do_next(Work { glyph, doing, job, of: Some((c, files)) });
+                } else {
+                    self.say(tr("That did not work"), "");
+                }
+            }
+        }
+    }
+    /// What Files or the desktop asks for.
+    pub fn from_files(&mut self, t: &str) {
+        if let Ok((c, files)) = serde_json::from_str::<(Craft, Vec<String>)>(t) {
+            self.craft(c, files, "");
+        }
+    }
+    fn fetch_model(&mut self, files: Vec<String>) {
+        let (link, end) = (self.link.clone(), self.link.clone());
+        self.working = Some(Working { glyph: g::DOWNLOAD, doing: tr("Fetching the model"), part: 0.0, stop: Default::default(), of: None });
+        self.working(None);
+        util::thread("model", move || {
+            let ok = rancor_platform::cutout::fetch(&|v| link.send(Msg::Step(v)));
+            end.send(Msg::Model(ok, files));
+        });
+    }
+    /// The model is here, or not.
+    pub fn modelled(&mut self, ok: bool, files: Vec<String>) {
+        self.worked(Done { made: vec![], ..Default::default() });
+        if ok {
+            self.craft(Craft::Make(rancor_platform::folder::Make::Cutout), files, "");
+        } else {
+            self.say(tr("The model could not be fetched"), tr("Is there a connection?"));
+        }
+    }
+    /// What the codes say: copied, and opened where that makes sense.
+    pub fn coded(&mut self, v: Vec<String>) {
+        let Some(t) = v.first().cloned() else { return self.say(tr("No code found in it"), "") };
+        let all = v.join("\r\n");
+        if self.copy(&all) {
+            let web = t.starts_with("https://") || t.starts_with("http://");
+            self.flash(if web && v.len() == 1 { Flash::Code(t) } else { Flash::Written(all) }, 9000);
+        }
+    }
     /// Let it be done, and tell how it goes in the island.
-    pub fn work(&mut self, glyph: char, doing: &'static str, j: Job) {
+    pub fn work(&mut self, glyph: char, doing: &'static str, job: Job) {
+        self.do_next(Work { glyph, doing, job, of: None });
+    }
+    /// One after the other: two films at once would only take longer.
+    fn do_next(&mut self, w: Work) {
         if self.run.hands_off {
             return;
         }
+        if self.working.is_some() {
+            return self.waiting.push_back(w);
+        }
         let (link, end) = (self.link.clone(), self.link.clone());
         // What takes no time at all is not worth a word before it is done.
-        self.working = Some((glyph, doing, 0.0));
+        let stop = Arc::new(AtomicBool::new(false));
+        self.working = Some(Working { glyph: w.glyph, doing: w.doing, part: 0.0, stop: stop.clone(), of: w.of });
         self.after(Tick::Working, 260);
-        rancor_platform::folder::work_on(0, j, move |v| link.send(Msg::Step(v)), move |d| end.send(Msg::Worked(d)));
+        let last = std::sync::atomic::AtomicU32::new(0);
+        let step = move |v: f32| {
+            // A hundred steps are enough for whoever looks at it.
+            let n = (v * 100.0) as u32;
+            if last.swap(n, Relaxed) != n {
+                link.send(Msg::Step(v));
+            }
+            !stop.load(Relaxed)
+        };
+        rancor_platform::folder::work_on(0, w.job, step, move |d| end.send(Msg::Worked(d)));
+    }
+    pub fn stop_work(&mut self) {
+        self.waiting.clear();
+        if let Some(w) = &self.working {
+            w.stop.store(true, Relaxed);
+        }
     }
     pub fn working(&mut self, step: Option<f32>) {
         let Some(w) = &mut self.working else { return };
         if let Some(v) = step {
-            w.2 = v;
+            w.part = v;
             if !matches!(self.st.flash, Some((Flash::Work(..), _))) {
                 return;
             }
         }
-        let f = Flash::Work(w.0, w.1, (w.2 * 100.0) as u8);
+        let f = Flash::Work(w.glyph, w.doing, (w.part * 100.0) as u8);
         self.flash(f, 600_000);
     }
     pub fn worked(&mut self, d: Done) {
-        self.working = None;
+        let of = self.working.take().and_then(|w| w.of);
         self.cancel(Tick::Working);
         if matches!(self.st.flash, Some((Flash::Work(..), _))) {
             self.st.flash = None;
             self.dirty |= crate::views::topic::PILL;
         }
+        if let Some(w) = self.waiting.pop_front() {
+            self.do_next(w);
+        }
+        if d.stopped {
+            return self.flash(Flash::Copied(tr("Stopped").into()), 1600);
+        }
+        if let (Some(Why::Locked), Some((c, files))) = (d.why, &of) {
+            let (c, files) = (c.clone(), files.clone());
+            return self.ask_for(Asking::Key(c), files);
+        }
+        let why = match d.why {
+            Some(Why::Unknown) => tr("Windows cannot read this kind of file"),
+            Some(Why::Small) => tr("It cannot be made that small"),
+            Some(Why::Damaged) => tr("The file is damaged"),
+            Some(Why::Disk) => tr("Nothing can be written there"),
+            _ => "",
+        };
         if d.failed && d.made.is_empty() && d.undo.is_none() {
-            return self.say(tr("That did not work"), "");
+            return self.say(tr("That did not work"), why);
         }
         if d.failed {
-            self.say(tr("Some of them did not work"), "");
+            self.say(tr("Some of them did not work"), why);
         }
         let first = d.made.first().cloned().unwrap_or_default();
         if d.undo.is_none() && first.is_empty() {
@@ -1277,7 +1443,7 @@ impl App {
             Some(Undo::Files(j)) => {
                 let link = self.link.clone();
                 rancor_platform::folder::work(0, j, move |d| {
-                    link.send(Msg::Worked(Done { undo: None, made: vec![], failed: d.failed }));
+                    link.send(Msg::Worked(Done { failed: d.failed, ..Default::default() }));
                 });
                 self.flash(Flash::Copied(tr("Undone").into()), 1600);
             }
@@ -1285,6 +1451,21 @@ impl App {
             None => {}
         }
     }
+}
+/// Something to do with files, and what it was asked for as.
+pub struct Work {
+    glyph: char,
+    doing: &'static str,
+    job: Job,
+    of: Option<(Craft, Vec<String>)>,
+}
+/// What is being done, and how much of it is done.
+pub struct Working {
+    glyph: char,
+    doing: &'static str,
+    part: f32,
+    stop: Arc<AtomicBool>,
+    of: Option<(Craft, Vec<String>)>,
 }
 /// What can be taken back.
 pub enum Undo {

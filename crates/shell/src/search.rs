@@ -199,7 +199,9 @@ fn these(st: &State) -> Vec<String> {
 }
 /// Something that was asked for in words. It says what was understood, so nothing happens that nobody meant.
 pub fn plain(st: &State, q: &str) -> Option<Hit> {
+    use crate::craft::{self, Craft};
     use crate::ring::{called, tr_name, Do};
+    use rancor_core::media;
     use rancor_core::plain::{understand, Kind, Place, Wish};
     use rancor_platform::folder::{known, Known, Make};
     let all = &st.cfg.profiles.all;
@@ -231,17 +233,36 @@ pub fn plain(st: &State, q: &str) -> Option<Hit> {
         Wish::Awake(None) => command(g::CUP, tr("Stay awake"), "", Act::Awake(Some(i64::MAX))),
         Wish::Sleepy => command(g::CUP, tr("Let the computer sleep"), "", Act::Awake(None)),
         Wish::Timer(s) => command(g::TIMER, &format!("{} {}", tr("Timer"), rancor_core::date::exact(s)), "", Act::Timer(s)),
-        Wish::Below(n) => with(g::SMALLER, tr("Make smaller than {}").replace("{}", &size_name(n)), Do::Make(Make::Below(n))),
-        Wish::Within(n) => with(g::SMALLER, tr("No side longer than {}").replace("{}", &format!("{n} px")), Do::Make(Make::Within(n))),
+        Wish::Below(n) => with(
+            g::SMALLER,
+            tr("Make smaller than {}").replace("{}", &size_name(n)),
+            Do::Craft(craft::typed(craft::Ask::Size, &format!("{}kb", n / 1000), &these(st)).unwrap_or(Craft::Make(Make::Below(n)))),
+        ),
+        Wish::Within(n) => with(g::SMALLER, tr("No side longer than {}").replace("{}", &format!("{n} px")), Do::Craft(Craft::Make(Make::Within(n)))),
         Wish::Into(k) => {
-            let (name, m) = match k {
-                Kind::Jpeg => ("JPEG", Make::Jpeg),
-                Kind::Png => ("PNG", Make::Png),
-                Kind::Heic => ("HEIC", Make::Heic),
-                Kind::Pdf => ("PDF", Make::Pdf),
+            let film = |k| Craft::Film(craft::Reel::To(k));
+            let (name, c) = match k {
+                Kind::Jpeg => ("JPEG", Craft::Make(Make::Jpeg)),
+                Kind::Png => ("PNG", Craft::Make(Make::Png)),
+                Kind::Heic => ("HEIC", Craft::Make(Make::Heic)),
+                Kind::Pdf => ("PDF", Craft::Make(Make::Pdf)),
+                Kind::Webp => ("WebP", Craft::Make(Make::Webp)),
+                Kind::Gif => ("GIF", film(media::Kind::Gif)),
+                Kind::Mp4 => ("MP4", film(media::Kind::Mp4)),
+                Kind::Mp3 => ("MP3", film(media::Kind::Mp3)),
+                Kind::Wav => ("WAV", film(media::Kind::Wav)),
+                Kind::Flac => ("FLAC", film(media::Kind::Flac)),
+                Kind::Sound => (tr("Only the sound"), film(media::Kind::M4a)),
             };
-            with(g::PICTURE, tr("Convert to {}").replace("{}", name), Do::Make(m))
+            with(g::PICTURE, tr("Convert to {}").replace("{}", name), Do::Craft(c))
         }
+        Wish::Join => {
+            let files = these(st);
+            let paper = files.iter().any(|f| f.to_lowercase().ends_with(".pdf"));
+            with(g::LINK, tr("Put together").into(), Do::Craft(if paper { Craft::Paper(craft::Page::Merge) } else { Craft::Join }))
+        }
+        Wish::Cutout => with(g::CUTOUT, tr("Cut out").into(), Do::Craft(Craft::Make(Make::Cutout))),
+        Wish::Safe => with(g::SHIELD, tr("Safe to share").into(), Do::Craft(Craft::Safe)),
         Wish::Zip => with('\u{F012}', tr("Zip").into(), Do::Zip),
         Wish::Unzip => with(g::OPEN, tr("Unpack").into(), Do::Unzip),
         Wish::Rename => with(g::EDIT, tr("Rename").into(), Do::Rename),

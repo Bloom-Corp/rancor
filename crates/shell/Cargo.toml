@@ -16,6 +16,7 @@ rancor-core.workspace = true
 rancor-motion.workspace = true
 rancor-compose.workspace = true
 rancor-platform.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 windows.workspace = true
 windows-core.workspace = true

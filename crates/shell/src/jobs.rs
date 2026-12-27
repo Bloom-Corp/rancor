@@ -123,6 +123,10 @@ pub enum Msg {
     Wallpapers(Vec<String>),
     /// So much of the work with files is done, 0–1; and all of it.
     Step(f32),
+    /// What the codes in a picture say.
+    Codes(Vec<String>),
+    /// The model for cutting out is here, or not, and what it was wanted for.
+    Model(bool, Vec<String>),
     Worked(os::folder::Done),
     /// These files go to this folder; `true`: they move there.
     ChosenPlace(bool, Vec<String>, String),
@@ -391,7 +395,9 @@ pub fn snap(link: &Link, t: Take, text: bool, in_pictures: bool) {
             }
         };
         if text {
-            return link.send(Msg::Read(os::snap::read(&p).unwrap_or_default()));
+            // A code says more than whatever is written around it.
+            let codes: Vec<String> = os::pictures::codes(&p).into_iter().map(|c| c.text).collect();
+            return link.send(if codes.is_empty() { Msg::Read(os::snap::read(&p).unwrap_or_default()) } else { Msg::Codes(codes) });
         }
         if q > 0.0 && p.w > 8 && p.h > 8 {
             // The line around a window lets shine through what is behind it.

@@ -504,6 +504,22 @@ unsafe fn make(o: &Order, stop: &AtomicBool, began: impl FnOnce()) -> Result<()>
     }
 }
 
+/// Where was clicked while it was filmed is kept with the file itself, in a place of its own. It goes where the file
+/// goes on this computer, and is not there any more once it was sent to somebody.
+fn beside(path: &str) -> String {
+    format!("{path}:rancor.clicks")
+}
+/// When, in seconds, and where, as parts of the picture.
+pub type Click = (f64, f32, f32);
+pub fn note_clicks(path: &str, v: &[Click]) {
+    if let (false, Ok(b)) = (v.is_empty(), serde_json::to_vec(v)) {
+        let _ = std::fs::write(beside(path), b);
+    }
+}
+pub fn clicks(path: &str) -> Vec<Click> {
+    std::fs::read(beside(path)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
 /// Write the part of a film between two moments, in seconds, as a film of its own.
 pub fn cut(path: &str, to: &std::path::Path, from: f32, until: f32) -> Result<()> {
     use windows::Foundation::TimeSpan;
@@ -535,6 +551,18 @@ pub fn cut(path: &str, to: &std::path::Path, from: f32, until: f32) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn clicks_stay_with_the_file() {
+        let p = std::env::temp_dir().join(format!("rancor-clicks-{}.mp4", std::process::id()));
+        std::fs::write(&p, b"film").unwrap();
+        let s = p.to_string_lossy().into_owned();
+        assert!(clicks(&s).is_empty());
+        note_clicks(&s, &[(1.5, 0.25, 0.75)]);
+        let q = p.with_extension("moved.mp4");
+        std::fs::rename(&p, &q).unwrap();
+        assert_eq!((clicks(&q.to_string_lossy()), std::fs::read(&q).unwrap()), (vec![(1.5, 0.25, 0.75)], b"film".to_vec()));
+        std::fs::remove_file(&q).unwrap();
+    }
     /// Films a corner of the screen for a second and plays the file back in its mind.
     #[test]
     fn a_short_film() {

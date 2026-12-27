@@ -25,7 +25,7 @@ use rancor_core::{rect, Rect};
 use rancor_motion::{Motion, Speed, Style};
 use rancor_platform as os;
 use rancor_platform::{arrange, audio, frames, keys, lights, media, net, notify, pad, power, taskbar, tray, util, wheel, wins};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::Ordering::Relaxed;
@@ -246,8 +246,9 @@ pub struct App {
     /// Drawing on the screen, and with what.
     pub board: Option<crate::sketch::Sketch>,
     pub pens: crate::sketch::Pens,
-    /// What is being done with files: its sign, what it is called, and how much of it is done.
-    pub working: Option<(char, &'static str, f32)>,
+    /// What is being done with files, and what comes after it.
+    pub working: Option<crate::ring::Working>,
+    pub waiting: VecDeque<crate::ring::Work>,
     /// The last thing that can be taken back.
     pub undo: Option<crate::ring::Undo>,
     /// The agents that use this computer.
@@ -438,6 +439,7 @@ impl App {
             board: None,
             pens: Default::default(),
             working: None,
+            waiting: VecDeque::new(),
             undo: None,
             worn: None,
             fitting: None,
@@ -1200,6 +1202,7 @@ impl App {
                 self.screen_time();
                 self.save();
             }
+            Ev::Handed(t) => self.from_files(&t),
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Call(Call::Desk) => self.open(What::Settings(Page::Desktop), None, None),
@@ -1627,6 +1630,8 @@ impl App {
                 Err(_) => self.say(tr("This folder stays closed"), tr("Choose the folder of the project itself")),
             },
             Msg::Step(v) => self.working(Some(v)),
+            Msg::Codes(v) => self.coded(v),
+            Msg::Model(ok, files) => self.modelled(ok, files),
             Msg::Worked(d) => self.worked(d),
             Msg::ChosenPlace(moves, files, to) => self.do_with(if moves { crate::ring::Do::Move(to) } else { crate::ring::Do::Copy(to) }, files),
             Msg::Outside(now, wish) => self.wear_profile(*now, wish),

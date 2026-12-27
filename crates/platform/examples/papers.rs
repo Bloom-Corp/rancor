@@ -89,7 +89,7 @@ fn main() {
                         Book {
                             files: vec![file(p)],
                             sheets: vec![Sheet { page: 0, ..Default::default() }; 2],
-                            marks: vec![(1, Mark::Text { at: (0.4, 0.4), size: 30.0, text: "Zażółć".into(), color: [1.0, 0.0, 0.0] })],
+                            marks: vec![(1, Mark::Text { at: (0.4, 0.4), size: 30.0, text: "Zażółć".into(), color: [1.0, 0.0, 0.0], turn: 0 })],
                             ..Default::default()
                         },
                         "",

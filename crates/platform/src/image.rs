@@ -161,6 +161,16 @@ fn copy_out(f: &IWICImagingFactory, src: &IWICBitmapSource, max: u32) -> Result<
 }
 /// Decode a picture file, scaled down so that its longer side is at most `max` (0: as it is).
 pub fn load(path: &str, max: u32) -> Result<Pixels> {
+    let r = load_here(path, max);
+    if r.is_err() && path.to_ascii_lowercase().ends_with(".webp") {
+        // Not every Windows knows these.
+        let p = std::fs::read(path).ok().and_then(|b| crate::pictures::from_webp(&b)).ok_or(Error::from(E_FAIL))?;
+        let k = max as f32 / p.w.max(p.h) as f32;
+        return if max > 0 && k < 1.0 { scaled(&p, ((p.w as f32 * k) as u32, (p.h as f32 * k) as u32)) } else { Ok(p) };
+    }
+    r
+}
+fn load_here(path: &str, max: u32) -> Result<Pixels> {
     unsafe {
         let f = wic()?;
         let d = f.CreateDecoderFromFilename(&HSTRING::from(path), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?;
@@ -239,7 +249,7 @@ pub fn save_png(path: &std::path::Path, p: &Pixels) -> Result<()> {
 }
 /// The kinds of files `save` knows.
 pub fn savable(ext: &str) -> bool {
-    matches!(ext.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "bmp")
+    matches!(ext.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "bmp" | "webp")
 }
 /// How good pictures are kept that lose something on the way.
 const GOOD: f32 = 0.93;
@@ -298,6 +308,7 @@ pub fn on_paper(p: &Pixels) -> Pixels {
 pub fn save(path: &std::path::Path, p: &Pixels) -> Result<()> {
     match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
         "png" => save_png(path, p),
+        "webp" => crate::pictures::webp(p, 0.86).and_then(|b| std::fs::write(path, b).ok()).ok_or(E_FAIL.into()),
         "heic" => write(path, &on_paper(p), GUID_ContainerFormatHeif, GUID_WICPixelFormat32bppBGRA),
         e @ ("jpg" | "jpeg" | "bmp") => write(path, &on_paper(p), if e == "bmp" { GUID_ContainerFormatBmp } else { GUID_ContainerFormatJpeg }, GUID_WICPixelFormat24bppBGR),
         _ => Err(E_INVALIDARG.into()),
@@ -476,7 +487,7 @@ mod tests {
         let q = scaled(&p, (16, 8)).unwrap();
         assert_eq!((q.w, q.h, q.bgra.len()), (16, 8, 512));
         assert!(jpeg_at(&on_paper(&p), 0.2).unwrap().len() < jpeg_at(&on_paper(&p), 1.0).unwrap().len());
-        assert!(savable("JPG") && !savable("webp"));
+        assert!(savable("JPG") && savable("webp") && !savable("tiff"));
     }
     #[test]
     fn blur_keeps_brightness() {

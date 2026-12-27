@@ -1,13 +1,13 @@
 //! What both windows are made of: painted panes with places to click, menus, buttons.
 use super::win::Stage;
 use super::Env;
+use crate::craft::{Craft, Node};
 use crate::ui::g;
 use rancor_compose::parts::Frame;
 use rancor_compose::{Align, Backdrop, Bitmap, Glass, GlassStyle, Layer, Painter, Shape, TextStyle};
 use rancor_core::color::{rgb, Color, Palette};
 use rancor_core::i18n::{plural, tr};
 use rancor_core::{rect, Rect};
-use rancor_platform::folder::Make;
 use rancor_platform::offers::Offer;
 use std::rc::Rc;
 use std::time::Duration;
@@ -63,6 +63,23 @@ pub fn glyph<A>(p: &Painter, c: &Palette, v: &mut Vec<Spot<A>>, r: Rect, icon: c
     p.icon(icon, r, 14.0, if on { c.text } else { c.faint.alpha(c.faint.a * 0.6) });
     if on {
         spot(v, r.inset(2.0, 2.0), (r.h - 4.0) / 2.0, act);
+    }
+}
+
+/// A dot by which something is pulled.
+pub fn dot(p: &Painter, c: &Palette, (x, y): (f32, f32)) {
+    p.circle(x, y, 5.5, Color::BLACK.alpha(0.28));
+    p.circle(x, y, 4.75, Color::WHITE);
+    p.circle(x, y, 3.25, c.accent);
+}
+/// Thick corners around the part of a picture that stays.
+pub fn corners(p: &Painter, r: Rect) {
+    p.stroke(r.inset(-1.0, -1.0), 0.0, 1.0, Color::WHITE.alpha(0.9));
+    let (long, thick) = (20f32.min(r.w / 2.0).min(r.h / 2.0), 3.5);
+    for (x, y, dx, dy) in [(r.x, r.y, 1.0, 1.0), (r.right(), r.y, -1.0, 1.0), (r.x, r.bottom(), 1.0, -1.0), (r.right(), r.bottom(), -1.0, -1.0)] {
+        let (x, y) = (x - dx * thick / 2.0, y - dy * thick / 2.0);
+        p.line((x, y), (x + dx * long, y), thick, Color::WHITE);
+        p.line((x, y), (x, y + dy * long), thick, Color::WHITE);
     }
 }
 
@@ -139,22 +156,31 @@ pub fn tick<A>(on: bool, label: &str, act: A) -> Entry<A> {
 pub fn sub<A>(glyph: char, label: &str, kids: Vec<Entry<A>>) -> Entry<A> {
     Entry::Sub { glyph: Some(glyph), icon: None, label: label.into(), kids }
 }
-/// What can be done with pictures without opening them.
-pub fn pictures<A>(v: &[rancor_core::listing::Item], make: fn(Make) -> A, turn: fn(bool) -> A) -> Entry<A> {
-    let all = |e: &[&str]| v.iter().all(|i| e.contains(&rancor_core::listing::extension(&i.name).as_str()));
-    let mut k = vec![];
-    if all(&["jpg", "jpeg", "png", "bmp"]) {
-        k.extend([entry('\u{E7AD}', tr("Turn right"), "", turn(true)), entry('\u{E7A7}', tr("Turn left"), "", turn(false)), Entry::Line]);
+/// Everything that can be made of these files without opening them.
+pub fn crafts<A>(files: &[String], act: &dyn Fn(Craft) -> A) -> Option<Entry<A>> {
+    fn entries<A>(v: Vec<Node>, act: &dyn Fn(Craft) -> A) -> Vec<Entry<A>> {
+        v.into_iter()
+            .map(|n| match n {
+                Node::One(i, l, c) => entry(i, &l, "", act(c)),
+                Node::Many(i, l, k) => sub(i, &l, entries(k, act)),
+            })
+            .collect()
     }
-    if !all(&["jpg", "jpeg"]) {
-        k.push(entry(g::PICTURE, tr("Convert to JPEG"), "", make(Make::Jpeg)));
+    let v = entries(crate::craft::offers(files, crate::win::there()), act);
+    (!v.is_empty()).then(|| sub(g::BRUSH, tr("Quick actions"), v))
+}
+/// Do it: some of it is left to the bar, some is looked at in the preview. What is left is a job for the window.
+pub fn craft(e: &mut Env, c: Craft, files: Vec<String>) -> Option<rancor_platform::folder::Job> {
+    use crate::craft;
+    if let (Craft::Safe | Craft::Edit, Some(f)) = (&c, files.first()) {
+        let to = format!("{}{f}", if c == Craft::Safe { craft::SAFE } else { craft::EDIT });
+        e.link.send(move |a| a.asked(super::What::Preview, &to));
+        return None;
     }
-    if !all(&["png"]) {
-        k.push(entry(g::PICTURE, tr("Convert to PNG"), "", make(Make::Png)));
+    if (craft::long(&c) || matches!(c, Craft::Codes | Craft::Ask(_))) && craft::hand(&c, &files) {
+        return None;
     }
-    k.push(entry(g::SEND, tr("Make a small copy"), "", make(Make::Small)));
-    k.push(entry(g::FILE, tr("Make a PDF"), "", make(Make::Pdf)));
-    sub(g::BRUSH, tr("Quick actions"), k)
+    craft::job(&c, &files, "").map(|j| j.2)
 }
 /// What other programs offer, as entries.
 pub fn offered<A>(v: Vec<Offer>, act: &dyn Fn(u32) -> A) -> Vec<Entry<A>> {

@@ -7,14 +7,16 @@ mod desk;
 mod drag;
 pub mod ink;
 pub mod kit;
+mod leaf;
 mod look;
+mod reel;
 mod scroll;
 mod win;
 
 pub use art::app as icon;
 use browser::Browser;
 use desk::Desk;
-use look::Look;
+use look::{Look, Soon};
 use rancor_compose::{Bitmap, Gfx};
 use rancor_core::color::{rgb, Color, Palette};
 use rancor_core::config::{Config, Lang, MotionSpeed, MotionStyle, Theme};
@@ -515,6 +517,7 @@ impl App {
             return self.set_desk(path);
         }
         if what != What::Files {
+            let (path, soon) = meant(what, path);
             let Some(i) = rancor_platform::folder::one(path) else { return };
             // Nobody loses what they are drawing because of another picture.
             if self.look.as_ref().is_some_and(|l| l.busy()) {
@@ -523,13 +526,16 @@ impl App {
             match &mut self.look {
                 Some(l) => {
                     l.owner = None;
+                    l.begin_with(soon);
                     let _ = l.show(&mut self.env, i);
                     l.front();
                 }
-                None => self.look = Look::new(&mut self.env, i, None).ok(),
-            }
-            if let Some(l) = self.look.as_mut().filter(|_| what == What::Draw) {
-                l.draw_soon();
+                None => {
+                    self.look = Look::new(&mut self.env, i, None).ok();
+                    if let Some(l) = &mut self.look {
+                        l.begin_with(soon);
+                    }
+                }
             }
         } else if let Some(b) = self.browsers.iter().find(|b| b.shows(path)) {
             b.front();
@@ -581,6 +587,17 @@ impl App {
     }
 }
 
+/// The path of a file, and what it is opened for.
+fn meant(what: What, path: &str) -> (&str, Soon) {
+    if let Some(p) = path.strip_prefix(crate::craft::SAFE) {
+        (p, Soon::Safe)
+    } else if let Some(p) = path.strip_prefix(crate::craft::EDIT) {
+        (p, Soon::Edit)
+    } else {
+        (path, if what == What::Draw { Soon::Draw } else { Soon::Look })
+    }
+}
+
 /// How everything looks: as the settings of the bar say.
 fn look_up(e: &mut Env) {
     let sys = util::system_look();
@@ -616,8 +633,14 @@ fn look_up(e: &mut Env) {
 pub fn start(what: What, path: &str) -> Result<()> {
     let full = |p: &str| if matches!(p, "" | "bin" | "recents") { p.to_string() } else { std::path::absolute(p).map_or(p.into(), |p| p.to_string_lossy().into_owned()) };
     // Of `"C:\\"` a program is given `C:"`.
+    let (path, soon) = meant(what, path);
     let path = &full(&path.strip_suffix('"').map_or(path.to_string(), |p| format!("{p}\\")));
-    if !matches!(what, What::Ask | What::Desktop) && win::ask(what, path) {
+    let whole = match soon {
+        Soon::Safe => format!("{}{path}", crate::craft::SAFE),
+        Soon::Edit => format!("{}{path}", crate::craft::EDIT),
+        _ => path.clone(),
+    };
+    if !matches!(what, What::Ask | What::Desktop) && win::ask(what, &whole) {
         return Ok(());
     }
     unsafe { windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(&windows::core::HSTRING::from(ID))? };
@@ -661,9 +684,7 @@ pub fn start(what: What, path: &str) -> Result<()> {
     } else if what != What::Files {
         let i = rancor_platform::folder::one(path).ok_or(windows::Win32::Foundation::E_INVALIDARG)?;
         let mut l = Look::new(&mut app.env, i, None)?;
-        if what == What::Draw {
-            l.draw_soon();
-        }
+        l.begin_with(soon);
         app.look = Some(l);
     } else {
         app.browsers.push(Browser::new(&mut app.env, path, None)?);

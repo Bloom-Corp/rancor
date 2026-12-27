@@ -372,7 +372,20 @@ fn flash(f: &mut Flow, st: &State) {
             f.text(doing, 13.0, 600, c.text);
             f.gap(20.0);
             f.sized(&if *done > 0 { percent(*done as f32 / 100.0) } else { "…".to_string() }, "88%", 13.0, 600, c.dim);
-            f.gap(15.0);
+            f.gap(12.0);
+            f.text(tr("Stop"), 13.0, 600, BLUE.mix(Color::WHITE, 0.25));
+            f.gap(16.0);
+        }
+        Flash::Code(t) => {
+            f.gap(13.0);
+            f.add(16.0, |ui, r| ui.p.icon(g::QR, r, 15.0, c.text));
+            f.gap(9.0);
+            let t = t.split_once("://").map_or(t.as_str(), |x| x.1).trim_end_matches('/').to_string();
+            let w = f.sh.measure(&t, 13.0, 600, None).0.ceil().min(230.0) + 1.0;
+            f.add(w, |ui, r| ui.text(&t, r, 13.0, 600, c.text));
+            f.gap(16.0);
+            f.text(tr("Open"), 13.0, 600, BLUE.mix(Color::WHITE, 0.25));
+            f.gap(16.0);
         }
         Flash::Made(path, n, undo) => {
             f.gap(9.0);

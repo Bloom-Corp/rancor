@@ -6,6 +6,7 @@ mod basket;
 mod big;
 mod clean;
 mod clips;
+mod craft;
 mod dim;
 mod drop;
 mod emoji;
@@ -115,6 +116,11 @@ fn main() {
         "--screen" => end(screen::run(arg(1).parse().unwrap_or(0))),
         "--helper" => rancor_platform::helper::serve(arg(1), arg(2).parse().unwrap_or(0), arg(3)),
         rancor_platform::film::OPTION => std::process::exit(!rancor_platform::film::serve(&args[1..]) as i32),
+        rancor_platform::remake::OPTION => std::process::exit(!rancor_platform::remake::serve(arg(1)) as i32),
+        rancor_platform::cutout::OPTION => {
+            let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
+            std::process::exit(!rancor_platform::cutout::serve(arg(1), arg(2)) as i32)
+        }
         "--restore" => rancor_platform::restore(),
         "--quit" => {
             // Come back only when it is gone, so that whatever follows can start a new one.

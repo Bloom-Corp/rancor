@@ -17,6 +17,8 @@ pub enum Kind {
     Picture,
     Film,
     Backup,
+    /// Documents, and pictures as pages.
+    Paper,
     Any,
 }
 /// Let the user choose one. Blocks, so call it on its own thread.
@@ -28,6 +30,7 @@ pub fn file(kind: Kind) -> Option<String> {
         let (name, kinds) = match kind {
             Kind::Picture => (tr("Picture"), w!("*.png;*.ico;*.jpg;*.jpeg;*.webp;*.bmp")),
             Kind::Any => (tr("Files"), w!("*.*")),
+            Kind::Paper => (tr("Pages"), w!("*.pdf;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.heic")),
             Kind::Film => (tr("Video"), w!("*.mp4;*.mov;*.mkv;*.webm;*.wmv;*.m4v;*.avi")),
             Kind::Backup => (tr("Settings of Rancor"), w!("*.rancor")),
         };

@@ -9,6 +9,14 @@ pub enum Kind {
     Png,
     Heic,
     Pdf,
+    Webp,
+    Gif,
+    Mp4,
+    Mp3,
+    Wav,
+    Flac,
+    /// Whatever sound is in it.
+    Sound,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
@@ -31,6 +39,12 @@ pub enum Wish {
     Below(u64),
     Within(u32),
     Into(Kind),
+    /// All of them in one: films, sounds, documents.
+    Join,
+    /// What the picture is about, without the rest.
+    Cutout,
+    /// Hide what nobody else should read.
+    Safe,
     Zip,
     Unzip,
     Rename,
@@ -67,6 +81,15 @@ fn words(q: &str) -> Vec<String> {
     }
     out.iter_mut().for_each(|w| *w = w.trim_end_matches([':', '.', ',']).into());
     out.retain(|w| !w.is_empty());
+    // Names of files are one word again.
+    let mut i = 0;
+    while i + 1 < out.len() {
+        if out[i] == "mp" && matches!(out[i + 1].as_str(), "3" | "4") {
+            let n = out.remove(i + 1);
+            out[i].push_str(&n);
+        }
+        i += 1;
+    }
     out
 }
 fn number(w: &str) -> Option<f64> {
@@ -161,6 +184,13 @@ fn kind(w: &str) -> Option<Kind> {
         "png" => Some(Kind::Png),
         "heic" | "heif" => Some(Kind::Heic),
         "pdf" => Some(Kind::Pdf),
+        "webp" => Some(Kind::Webp),
+        "gif" => Some(Kind::Gif),
+        "mp4" => Some(Kind::Mp4),
+        "mp3" => Some(Kind::Mp3),
+        "wav" => Some(Kind::Wav),
+        "flac" => Some(Kind::Flac),
+        "sound" | "audio" | "dzwiek" => Some(Kind::Sound),
         _ => None,
     }
 }
@@ -202,7 +232,10 @@ pub fn understand(q: &str, now: i64, profiles: &[(&str, For)]) -> Option<Wish> {
     if pair(&["can", "may", "mozesz"], &["sleep", "spac", "zasnac"]) || w.windows(3).any(|p| p[1..] == ["can", "sleep"]) {
         return Some(Wish::Sleepy);
     }
-    let these = has(&["this", "these", "it", "them", "to", "te", "ten", "tego", "file", "files", "photo", "photos", "picture", "pictures", "plik", "pliki", "zdjecie", "zdjecia", "obraz", "obrazek"]);
+    let these = has(&[
+        "this", "these", "it", "them", "to", "te", "ten", "tego", "file", "files", "photo", "photos", "picture", "pictures", "plik", "pliki", "film", "films", "video", "videos", "filmy", "pdf",
+        "pdfs", "zdjecie", "zdjecia", "obraz", "obrazek",
+    ]);
     let shrink = has(&["smaller", "shrink", "compress", "under", "below", "resize", "mniejszy", "mniejsze", "mniejsza", "zmniejsz", "skompresuj", "ponizej"]);
     if shrink {
         if let Some(s) = size(&w) {
@@ -213,6 +246,16 @@ pub fn understand(q: &str, now: i64, profiles: &[(&str, For)]) -> Option<Wish> {
         let after = w.iter().position(|w| matches!(*w, "to" | "into" | "as" | "a" | "na" | "do" | "w" | "jako")).map_or(0, |i| i + 1);
         if let Some(k) = w[after..].iter().find_map(|w| kind(w)) {
             return Some(Wish::Into(k));
+        }
+    }
+    if has(&["background", "tlo", "tla"]) && has(&["remove", "cut", "usun", "wytnij", "without", "bez"]) || begins(&["cut", "wytnij"]) && has(&["out"]) {
+        return Some(Wish::Cutout);
+    }
+    if these && w.len() <= 5 {
+        match w[0] {
+            "join" | "merge" | "combine" | "polacz" | "scal" => return Some(Wish::Join),
+            "hide" | "cover" | "censor" | "blur" | "zakryj" | "zamaz" if has(&["faces", "face", "private", "numbers", "twarz", "twarze", "dane"]) => return Some(Wish::Safe),
+            _ => {}
         }
     }
     if these && w.len() <= 4 {
@@ -349,6 +392,13 @@ mod tests {
             ("turn these into a pdf", Wish::Into(Kind::Pdf)),
             ("save this as png", Wish::Into(Kind::Png)),
             ("zamień to na heic", Wish::Into(Kind::Heic)),
+            ("convert this to gif", Wish::Into(Kind::Gif)),
+            ("zamień ten film na mp3", Wish::Into(Kind::Mp3)),
+            ("merge these pdfs", Wish::Join),
+            ("połącz te filmy", Wish::Join),
+            ("remove the background", Wish::Cutout),
+            ("usuń tło", Wish::Cutout),
+            ("cover faces in this", Wish::Safe),
             ("zip these files", Wish::Zip),
             ("spakuj to", Wish::Zip),
             ("unzip this", Wish::Unzip),
