@@ -335,7 +335,7 @@ renaming and moving in other programs too, as long as the file stays on the same
 ## Small programs
 
 App centre, Terminal, Photos, Calendar, Player, Text, Clock, Calculator, Voice memos and Camera are windows of a second process of the same program (`--app <name>`), shared by all that are
-open and gone with the last one. The bar never waits for them, and they may fall without it.
+open and gone with the last one. The bar never waits for them, and they may fall without it. Terminal and Text share one of their own, so an update of the rest does not end what runs in them.
 
 - **One frame.** `files/room.rs` owns the window, the side bar, the bar at the top, the scrolling page, menus, fields and keys. A program (`Body`) says what stands where, once, as a list
   (`sheet.rs`): it is painted from that list, and what can be clicked or read aloud is found in it. Only what can be seen is painted.
