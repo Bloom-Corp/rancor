@@ -46,6 +46,8 @@ pub enum Ev {
     /// The same to the sides: a wheel that tilts, or two fingers.
     Side(i32),
     Key(u16),
+    /// A key was let go; only those who asked for Alt hear of it.
+    Up(u16),
     Char(char),
     Active(bool),
     Timer(usize),
@@ -327,6 +329,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             WM_SYSKEYDOWN if [VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_RETURN, VK_F10].contains(&VIRTUAL_KEY(w.0 as u16)) => send(Ev::Key(w.0 as u16)),
             // But those who asked for it hear of all others.
             WM_SYSKEYDOWN if ![VK_F4, VK_SPACE, VK_TAB, VK_ESCAPE].contains(&VIRTUAL_KEY(w.0 as u16)) && WITH_ALT.with_borrow(|v| v.contains(&me)) => send(Ev::Key(w.0 as u16)),
+            WM_KEYUP if WITH_ALT.with_borrow(|v| v.contains(&me)) => send(Ev::Up(w.0 as u16)),
             WM_SYSCHAR if w.0 != 32 && WITH_ALT.with_borrow(|v| v.contains(&me)) => {
                 if let Some(c) = char::from_u32(w.0 as u32) {
                     send(Ev::Char(c));

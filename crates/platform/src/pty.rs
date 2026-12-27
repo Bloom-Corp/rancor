@@ -77,6 +77,8 @@ impl Pty {
             let mut line: Vec<u16> = command.encode_utf16().chain([0]).collect();
             let env = surroundings();
             let folder = if Path::new(folder).is_dir() { HSTRING::from(folder) } else { HSTRING::from(std::env::var("USERPROFILE").unwrap_or("C:\\".into())) };
+            // Whoever started us may have been told not to listen to Ctrl+C, and that is handed on.
+            let _ = SetConsoleCtrlHandler(None, false);
             let mut p = PROCESS_INFORMATION::default();
             let r = CreateProcessW(
                 None,
@@ -207,7 +209,7 @@ pub fn shells() -> Vec<Shell> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rancor_core::term::Term;
+    use rancor_vt::Term;
     use std::time::Duration;
     #[test]
     fn a_command_speaks_and_ends() {
@@ -238,6 +240,50 @@ mod tests {
         t.lock().unwrap().resize(40, 10);
         p.write("exit 7\r");
         assert_eq!(rx.recv_timeout(Duration::from_secs(8)), Ok(7));
+    }
+    /// Keys in the words of Windows' console: they arrive as keys, and Ctrl+C stops what runs.
+    #[test]
+    fn keys_arrive() {
+        let t = Arc::new(Mutex::new(Term::new(80, 24)));
+        let (a, sys) = (t.clone(), std::env::var("SystemRoot").unwrap());
+        let p = Pty::open(
+            &format!("{sys}\\System32\\cmd.exe /d /q /k prompt $G"),
+            "C:\\",
+            (80, 24),
+            move |b| {
+                let mut t = a.lock().unwrap();
+                t.feed(b);
+                std::mem::take(&mut t.answer)
+            },
+            |_| {},
+        )
+        .unwrap();
+        let seen = |s: &str| {
+            (0..100).any(|_| {
+                std::thread::sleep(Duration::from_millis(50));
+                !t.lock().unwrap().find(s).is_empty()
+            })
+        };
+        let press = |k: u16, mods: u8| {
+            let (scan, extended, text, plain) = crate::keys::meaning(k, mods & 1 != 0);
+            let b = t.lock().unwrap().key(&rancor_vt::Press { key: k, scan, extended, mods, text, plain, ..Default::default() });
+            assert!(!b.is_empty());
+            p.write(b);
+        };
+        assert!(seen(">") && t.lock().unwrap().mode.keys);
+        // Left twice, a letter in between, Enter.
+        p.write("echo one-tw");
+        (press(0x25, 0), press(0x25, 0));
+        p.write("X");
+        press(0x0D, 0);
+        assert!(seen("one-Xtw"), "{:?}", t.lock().unwrap().text((0, 0), (23, 80)));
+        p.write("ping -n 60 127.0.0.1\r");
+        assert!(seen("TTL="));
+        press(0x43, 4);
+        assert!(seen("^C") || seen("Control-C"), "{:?}", t.lock().unwrap().text((0, 0), (23, 80)));
+        p.write("echo still-%RANDOM:~0,0%-here\r");
+        assert!(seen("still--here"));
+        p.write("exit\r");
     }
     #[test]
     fn there_is_always_one() {

@@ -130,7 +130,7 @@ others, Shift+click opens another window, and the wheel shows its windows.
 
 ## Building
 
-Rust and the Visual Studio C++ build tools. `cargo build --release -p rancor-shell`, then look in `target\release`.
+Rust, Git and the Visual Studio C++ build tools. Run `bash tools/ghostty.sh` once in Git Bash: it builds the engine of the terminal, Ghostty's libghostty-vt, from its published source and takes a few minutes. After that `cargo build --release -p rancor-shell`, and look in `target\release`.
 [docs/DESIGN.md](docs/DESIGN.md) explains how it works, [CONTRIBUTING.md](CONTRIBUTING.md) how to change it.
 
 ## Where it comes from

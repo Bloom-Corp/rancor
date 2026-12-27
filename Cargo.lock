@@ -461,6 +461,7 @@ dependencies = [
  "libwebp-sys",
  "lopdf",
  "rancor-core",
+ "rancor-vt",
  "rqrr",
  "serde",
  "serde_json",
@@ -486,12 +487,20 @@ dependencies = [
  "rancor-core",
  "rancor-motion",
  "rancor-platform",
+ "rancor-vt",
  "serde",
  "serde_json",
  "windows",
  "windows-core",
  "windows-numerics",
  "winresource",
+]
+
+[[package]]
+name = "rancor-vt"
+version = "0.11.0"
+dependencies = [
+ "rancor-core",
 ]
 
 [[package]]

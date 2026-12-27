@@ -592,6 +592,28 @@ pub fn write(back: usize, text: &str) {
         SendInput(&all, size_of::<INPUT>() as i32);
     }
 }
+/// What a key is in the window that has the keyboard: its place, whether it is one of the added keys,
+/// what it writes now, and what it writes alone. An accent that waits for its letter counts as writing.
+pub fn meaning(vk: u16, shift: bool) -> (u16, bool, String, Option<char>) {
+    unsafe {
+        let to = GetKeyboardLayout(0);
+        let scan = MapVirtualKeyExW(vk as u32, MAPVK_VK_TO_VSC_EX, Some(to));
+        let writes = |shift: bool| {
+            let mut state = [0u8; 256];
+            state[VK_SHIFT.0 as usize] = if shift { 0x80 } else { 0 };
+            state[VK_CAPITAL.0 as usize] = (GetKeyState(VK_CAPITAL.0 as i32) & 1) as u8;
+            let mut b = [0u16; 8];
+            // 4: nothing is to be remembered of it.
+            let n = ToUnicodeEx(vk as u32, scan & 0xFF, &state, &mut b, 4, Some(to));
+            let s = String::from_utf16_lossy(&b[..n.unsigned_abs().min(8) as usize]);
+            Some(s).filter(|s| !s.chars().any(char::is_control)).unwrap_or_default()
+        };
+        let plain = writes(false).chars().next().and_then(|c| c.to_lowercase().next());
+        // Windows names the number pad's keys for the arrows and their neighbours.
+        let added = scan >> 8 == 0xE0 || matches!(vk, 0x21..=0x28 | 0x2D | 0x2E | 0x6F);
+        ((scan & 0xFF) as u16, added, writes(shift), plain)
+    }
+}
 /// The letter this key writes in the window in front. Changes nothing, also not for accents.
 fn letter(k: &KBDLLHOOKSTRUCT) -> Option<char> {
     unsafe {
@@ -842,6 +864,12 @@ pub fn stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn what_a_key_means() {
+        assert_eq!(meaning(VK_UP.0, false), (0x48, true, String::new(), None));
+        assert_eq!((meaning(VK_A.0, false).3, meaning(VK_RETURN.0, false).3), (Some('a'), None));
+        assert_eq!(meaning(VK_RETURN.0, true).0, 28);
+    }
     const ALL: On = On {
         win: true,
         alt_tab: true,

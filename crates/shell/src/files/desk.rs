@@ -818,7 +818,7 @@ impl Desk {
                 let p = self.s.point(x, y);
                 self.released(e, b, p)?;
             }
-            Ev::Side(_) => {}
+            Ev::Side(_) | Ev::Up(_) => {}
             Ev::Lost => {
                 self.press = None;
                 self.band.hide(Duration::from_millis(120))?;

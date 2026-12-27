@@ -29,10 +29,23 @@ for (const p of all) {
         texts.set(t, [...(texts.get(t) || []), `${p.name} ${p.version}`]);
     }
 }
-out += 'Emoji names (Unicode CLDR)  Unicode-3.0\n    https://github.com/unicode-org/cldr-json\n';
-texts.set(fs.readFileSync(path.join(__dirname, 'unicode-licence.txt'), 'utf8').replace(/\r/g, '').trim(), ['Emoji names (Unicode CLDR)']);
-out += 'Parts of the room for agents (T3OS)  MIT\n    https://github.com/pingdotgg/t3os\n';
-texts.set(fs.readFileSync(path.join(__dirname, 't3os-licence.txt'), 'utf8').replace(/\r/g, '').trim(), ['Parts of the room for agents (T3OS)']);
+// What is not a package of Rust's.
+for (const [name, licence, where, file] of [
+    ['Emoji names (Unicode CLDR)', 'Unicode-3.0', 'https://github.com/unicode-org/cldr-json', 'unicode'],
+    ['Parts of the room for agents (T3OS)', 'MIT', 'https://github.com/pingdotgg/t3os', 't3os'],
+    ['The engine of the terminal (libghostty-vt)', 'MIT', 'https://github.com/ghostty-org/ghostty', 'ghostty'],
+    ['simdutf, in libghostty-vt', 'Apache-2.0 OR MIT', 'https://github.com/simdutf/simdutf', 'simdutf'],
+    ['Highway, in libghostty-vt', 'Apache-2.0 OR BSD-3-Clause', 'https://github.com/google/highway', 'highway'],
+    ['Wuffs, in libghostty-vt', 'Apache-2.0 OR MIT', 'https://github.com/google/wuffs', 'wuffs'],
+    ['uucode, in libghostty-vt', 'MIT AND Unicode-3.0', 'https://github.com/jacobsandlund/uucode', 'uucode'],
+    ['Zig, in libghostty-vt', 'MIT', 'https://ziglang.org', 'zig'],
+    ['How to speak with winget (winget-cli)', 'MIT', 'https://github.com/microsoft/winget-cli', 'winget'],
+]) {
+    out += `${name}  ${licence}\n    ${where}\n`;
+    const t = fs.readFileSync(path.join(__dirname, 'licences', file + '.txt'), 'utf8').replace(/\r/g, '').trim();
+    texts.set(t, [...(texts.get(t) || []), name]);
+}
+out += 'Names and places of cities (GeoNames), shortened  CC-BY-4.0\n    https://www.geonames.org, https://creativecommons.org/licenses/by/4.0/\n';
 out += 'MODNet and U²-Net small, for cutting out  Apache-2.0\n    https://github.com/ZHKKKe/MODNet, https://github.com/xuebinqin/U-2-Net\n    Not inside Rancor; fetched once if the user agrees.\n';
 for (const [t, who] of texts) out += `\n${'='.repeat(80)}\n${who.join(', ')}\n${'='.repeat(80)}\n\n${t}\n`;
 fs.writeFileSync(path.join(root, 'docs', 'THIRD-PARTY.txt'), out);

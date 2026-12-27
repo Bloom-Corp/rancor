@@ -10,11 +10,12 @@ use rancor_compose::parts::{glide, Caret};
 use rancor_compose::{Cells, Layer, Painter};
 use rancor_core::color::{rgb, Color, Palette};
 use rancor_core::i18n::tr;
-use rancor_core::term::{self, Ink, Key, Mouse, Shape, Term};
+use rancor_core::term::{self, Ink, Mouse, Shape};
 use rancor_core::{rect, store, Rect};
 use rancor_platform::clipboard::{self, Clip};
 use rancor_platform::pty::{shells, Pty, Shell};
-use rancor_platform::util;
+use rancor_platform::{keys, util};
+use rancor_vt::{Move, Press, Term};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
@@ -68,6 +69,8 @@ const NAME: u16 = 2;
 const NEWS: usize = 1;
 const GLIDE: usize = 2;
 const PULL: usize = 3;
+/// Nothing has been written for a while: what has gone out can be made smaller in memory.
+const REST: usize = 4;
 
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -181,6 +184,8 @@ pub struct Console<const DROP: bool> {
     pointer: (f32, f32),
     /// The letter that comes after this key was dealt with already.
     eaten: bool,
+    /// The key that is down.
+    down: u16,
     /// The link under the pointer while Ctrl is held: its row, from where to where.
     link: Option<(u64, usize, usize, String)>,
     told: (usize, usize),
@@ -231,6 +236,10 @@ impl Looks {
             Ink::Rgb(r, g, b) => rgb((r as u32) << 16 | (g as u32) << 8 | b as u32),
         }
     }
+    /// Tell a page about its colours; programs ask for them.
+    fn tell(&self, t: &mut Term) {
+        t.colours(bytes(self.text), bytes(self.back), &std::array::from_fn(|n| bytes(self.ink(Ink::Of(n as u8), true))));
+    }
     /// The colour of a letter and what is behind it, if that is something of its own.
     fn of(&self, c: &term::Cell) -> Shade {
         let (mut fg, mut bg) = (c.fg, c.bg);
@@ -277,7 +286,7 @@ impl Chosen {
     }
 }
 fn base(t: &Term) -> u64 {
-    t.gone - t.past.len() as u64
+    t.gone - t.past as u64
 }
 /// The letter, word or line at a place.
 fn unit(t: &Term, at: Spot, by: u8) -> (Spot, Spot) {
@@ -320,9 +329,9 @@ impl<const DROP: bool> Console<DROP> {
         self.count += 1;
         let (id, size) = (self.count, self.fits(f));
         let mut t = Term::new(size.0, size.1);
-        t.keep = self.k.keep;
-        let l = Looks::new(&self.k, &e.pal);
-        t.colours(bytes(l.text), bytes(l.back));
+        t.keep(self.k.keep);
+        Looks::new(&self.k, &e.pal).tell(&mut t);
+        t.letter((self.cells.w * f.s.scale) as u32, (self.cells.h * f.s.scale) as u32);
         let tab = Tab {
             id,
             shell,
@@ -387,18 +396,23 @@ impl<const DROP: bool> Console<DROP> {
         let here = i == self.here;
         let t = &mut self.tabs[i];
         t.told.store(false, SeqCst);
-        let (bell, title, gone, folder) = {
+        let (bell, title, gone, folder, copied) = {
             let mut m = t.term.lock().unwrap();
             let title = m.title.clone();
-            (std::mem::take(&mut m.bell), title, m.gone, m.folder.clone())
+            (std::mem::take(&mut m.bell), title, m.gone, m.folder.clone(), m.copied.take())
         };
+        // A program may copy something while the user is with it, and only then.
+        if let Some(s) = copied.filter(|_| here && f.active) {
+            clipboard::write(f.h(), &Clip::Text(s));
+        }
+        f.timer(REST, Some(3000));
         if !folder.is_empty() {
             t.folder = folder;
         }
         // Whoever reads further up stays where they are.
         if t.goal > 0.0 {
             let more = (gone - t.gone) as f32;
-            let most = t.term.lock().unwrap().past.len() as f32;
+            let most = t.term.lock().unwrap().past as f32;
             (t.goal, t.up) = ((t.goal + more).min(most), (t.up + more).min(most));
         }
         t.gone = gone;
@@ -455,8 +469,10 @@ impl<const DROP: bool> Console<DROP> {
     /// Every tab gets the size of the window.
     fn size(&mut self, f: &Face<Act>) {
         let (w, h) = self.fits(f);
+        let k = f.s.scale;
         for t in &mut self.tabs {
             let mut m = t.term.lock().unwrap();
+            m.letter((self.cells.w * k) as u32, (self.cells.h * k) as u32);
             if (m.w, m.h) != (w, h) {
                 m.resize(w, h);
                 t.gone = m.gone;
@@ -481,7 +497,7 @@ impl<const DROP: bool> Console<DROP> {
         let t = self.tab();
         let m = t.term.lock().unwrap();
         let r = f.room();
-        let row = ((y - r.y - 6.0) / self.cells.h - t.up + m.past.len() as f32).floor().clamp(0.0, m.rows() as f32 - 1.0) as u64;
+        let row = ((y - r.y - 6.0) / self.cells.h - t.up + m.past as f32).floor().clamp(0.0, m.rows() as f32 - 1.0) as u64;
         let col = (x - r.x - LEFT) / self.cells.w + if half { 0.5 } else { 0.0 };
         (base(&m) + row, col.max(0.0).min(m.w as f32) as usize)
     }
@@ -544,7 +560,7 @@ impl<const DROP: bool> Console<DROP> {
     }
     fn scroll(&mut self, f: &Face<Act>, rows: f32, glide: bool) {
         let t = &mut self.tabs[self.here];
-        let most = t.term.lock().unwrap().past.len() as f32;
+        let most = t.term.lock().unwrap().past as f32;
         t.goal = (t.goal + rows).clamp(0.0, most);
         if glide {
             // It always comes to rest on a whole row.
@@ -579,7 +595,7 @@ impl<const DROP: bool> Console<DROP> {
         let t = &self.tabs[self.here];
         let m = t.term.lock().unwrap();
         // How far it is above the last page, in its middle if it cannot be seen now.
-        let below = m.past.len() as f32 - (y - base(&m)) as f32;
+        let below = m.past as f32 - (y - base(&m)) as f32;
         let h = m.h as f32;
         drop(m);
         let top = t.goal - below;
@@ -598,7 +614,7 @@ impl<const DROP: bool> Console<DROP> {
         }
         let (cw, ch, k) = (self.cells.w, self.cells.h, f.s.scale);
         let snap = |v: f32| (v * k).round() / k;
-        let top = m.past.len() as f32 - t.up;
+        let top = m.past as f32 - t.up;
         let from = top.floor().max(0.0) as usize;
         let x0 = snap(r.x + LEFT);
         let y0 = |i: usize| snap(r.y + 6.0 + (i as f32 - top) * ch);
@@ -640,7 +656,7 @@ impl<const DROP: bool> Console<DROP> {
                 }
             }
             if let Some((a, b)) = chosen.filter(|c| c.0 .0 <= abs && c.1 .0 >= abs) {
-                let (from, to) = (if a.0 == abs { a.1 } else { 0 }, if b.0 == abs { b.1.min(m.w) } else { row.cells.len().max(from_end(row)) + 1 });
+                let (from, to) = (if a.0 == abs { a.1 } else { 0 }, if b.0 == abs { b.1.min(m.w) } else { row.cells.len().max(from_end(&row)) + 1 });
                 if to > from {
                     p.fill(part(from, to.min(m.w)), 0.0, l.accent.alpha(if l.dark { 0.42 } else { 0.28 }));
                 }
@@ -715,11 +731,11 @@ impl<const DROP: bool> Console<DROP> {
         }
         // The place of the next letter.
         let (cx, cy) = m.cursor();
-        let (y, x) = (y0(m.past.len() + cy), x0 + cx as f32 * cw);
+        let (y, x) = (y0(m.past + cy), x0 + cx as f32 * cw);
         if !m.mode.cursor || t.over.is_some() || y > r.bottom() - 4.0 {
             return None;
         }
-        let c = m.row(m.past.len() + cy).get(cx);
+        let c = m.row(m.past + cy).get(cx);
         let wide = if c.half == 1 { 2.0 } else { 1.0 };
         let place = rect(x, y, cw * wide, ch);
         if !f.active || f.focus.is_some() {
@@ -743,7 +759,7 @@ impl<const DROP: bool> Console<DROP> {
         let all = m.rows() as f32;
         let room = r.h - 8.0;
         let h = (room * m.h as f32 / all).max(28.0).min(room);
-        let past = (m.past.len() as f32).max(1.0);
+        let past = (m.past as f32).max(1.0);
         rect(r.right() - 9.0, r.y + 4.0 + (room - h) * (1.0 - up / past), 5.0, h)
     }
     fn mods() -> u8 {
@@ -833,45 +849,31 @@ impl<const DROP: bool> Console<DROP> {
     }
     /// A key for the program. False: its letter will come.
     fn typed_key(&mut self, k: VIRTUAL_KEY) -> bool {
-        let m = self.tab().term.lock().unwrap().mode;
+        // Whole words from an input method, and keys that are only held for others.
+        if [VK_PROCESSKEY, VK_PACKET, VK_SHIFT, VK_CONTROL, VK_MENU, VK_CAPITAL, VK_NUMLOCK].contains(&k) {
+            return false;
+        }
         let mods = Self::mods();
-        let (shift, alt, ctrl) = (mods & 1 != 0, mods & 2 != 0, mods & 4 != 0);
-        let esc = |s: &[u8]| if alt { [b"\x1b", s].concat() } else { s.to_vec() };
-        // What no old terminal could say, in the words of Windows' console.
-        let whole = |code: u32, letter: u32| {
-            let state = (alt as u32) << 1 | (ctrl as u32) << 3 | (shift as u32) << 4;
-            format!("\x1b[{};{code};{letter};1;{state};1_\x1b[{};{code};{letter};0;{state};1_", k.0, k.0).into_bytes()
-        };
-        let key = match k {
-            VK_UP => Key::Up,
-            VK_DOWN => Key::Down,
-            VK_LEFT => Key::Left,
-            VK_RIGHT => Key::Right,
-            VK_HOME => Key::Home,
-            VK_END => Key::End,
-            VK_INSERT => Key::Insert,
-            VK_DELETE => Key::Delete,
-            VK_PRIOR => Key::PageUp,
-            VK_NEXT => Key::PageDown,
-            VIRTUAL_KEY(n @ 0x70..=0x7B) => Key::F((n - 0x6F) as u8),
-            _ => {
-                let b = match k {
-                    VK_BACK => esc(if ctrl { b"\x08" } else { b"\x7f" }),
-                    VK_TAB if shift => b"\x1b[Z".to_vec(),
-                    VK_TAB => b"\t".to_vec(),
-                    // Programs that read whole pastes also know this as a new line.
-                    VK_RETURN if shift && m.paste => b"\x1b\r".to_vec(),
-                    VK_RETURN if (shift || ctrl) && m.keys => whole(28, if ctrl { 10 } else { 13 }),
-                    VK_RETURN => esc(b"\r"),
-                    VK_SPACE if ctrl => vec![0],
-                    VK_OEM_2 if ctrl && !alt => vec![0x1f],
-                    _ => return false,
-                };
-                self.say(b);
-                return true;
+        let mut p = press(k, mods);
+        let writes = p.plain.is_some_and(|c| c > ' ') || k == VK_SPACE;
+        // AltGr writes letters. Everything else with Ctrl or Alt is an order.
+        let order = mods & 6 != 0 && !(mods & 4 != 0 && held(VK_RMENU));
+        let b = {
+            let mut t = self.tab().term.lock().unwrap();
+            if writes && !order && t.kitty & 8 == 0 || !writes && p.plain.is_none() && !p.known() {
+                return false;
+            }
+            if k == VK_RETURN && mods == 1 && t.mode.paste && t.kitty == 0 {
+                // Programs that read whole pastes also know this as a new line.
+                b"\x1b\r".to_vec()
+            } else {
+                if self.down == k.0 {
+                    p.move_ = Move::Again;
+                }
+                t.key(&p)
             }
         };
-        self.say(term::key(key, mods, &m));
+        self.say(b);
         true
     }
     fn mouse(&mut self, e: &mut Env, f: &mut Face<Act>, ev: &Ev) -> Result<bool> {
@@ -896,7 +898,7 @@ impl<const DROP: bool> Console<DROP> {
                         let m = t.term.lock().unwrap();
                         let b = self.bar(r, &m, t.up);
                         let along = ((p.1 - by - r.y - 4.0) / (r.h - 8.0 - b.h).max(1.0)).clamp(0.0, 1.0);
-                        let to = (1.0 - along) * m.past.len() as f32 - t.goal;
+                        let to = (1.0 - along) * m.past as f32 - t.goal;
                         drop(m);
                         self.scroll(f, to, false);
                         return Ok(true);
@@ -1021,11 +1023,11 @@ impl<const DROP: bool> Console<DROP> {
                     return Ok(true);
                 }
                 let m = {
-                    let t = self.tab().term.lock().unwrap();
-                    t.whole().then_some(t.mode)
+                    let mut t = self.tab().term.lock().unwrap();
+                    let whole = t.whole();
+                    whole.then(|| t.key(&press(if d > 0 { VK_UP } else { VK_DOWN }, 0)))
                 };
-                if let Some(m) = m {
-                    let b = term::key(if d > 0 { Key::Up } else { Key::Down }, 0, &m);
+                if let Some(b) = m {
                     self.tab().send(b.repeat(3 * notch));
                 } else {
                     self.scroll(f, d as f32 / 40.0, d.abs() >= 120);
@@ -1090,6 +1092,11 @@ impl<const DROP: bool> Console<DROP> {
         }
     }
 }
+/// A key as Windows would tell about it.
+fn press(k: VIRTUAL_KEY, mods: u8) -> Press {
+    let (scan, extended, text, plain) = keys::meaning(k.0, mods & 1 != 0);
+    Press { key: k.0, scan, extended, mods, text, plain, move_: Move::Down }
+}
 /// How much of a row is written.
 fn from_end(r: &term::Row) -> usize {
     r.cells.iter().rposition(|c| c.c != ' ').map_or(0, |i| i + 1)
@@ -1129,6 +1136,7 @@ impl<const DROP: bool> Body for Console<DROP> {
             clicks: (Instant::now(), (-99.0, 0.0), 0),
             pointer: (0.0, 0.0),
             eaten: false,
+            down: 0,
             link: None,
             told: (usize::MAX, 0),
             out: false,
@@ -1368,7 +1376,7 @@ impl<const DROP: bool> Body for Console<DROP> {
             Keep(n) => {
                 self.k.keep = n;
                 self.save();
-                self.tabs.iter().for_each(|t| t.term.lock().unwrap().keep = n);
+                self.tabs.iter().for_each(|t| t.term.lock().unwrap().keep(n));
             }
             Usual => {
                 let v = self.kinds.iter().map(|s| tick(self.kinds[self.first()] == *s, &s.name, First(s.name.clone()))).collect();
@@ -1482,6 +1490,19 @@ impl<const DROP: bool> Body for Console<DROP> {
                     return Ok(own && self.ours(e, f, k)?);
                 }
                 self.eaten = self.ours(e, f, k)? || self.typed_key(k);
+                self.down = k.0;
+                Ok(true)
+            }
+            Ev::Up(k) => {
+                (self.down, self.eaten) = (0, false);
+                let t = self.tab();
+                let mut m = t.term.lock().unwrap();
+                // Only few want to know that, and only in exact words.
+                if m.kitty & 2 != 0 && f.focus.is_none() {
+                    let b = m.key(&Press { move_: Move::Up, ..press(VIRTUAL_KEY(*k), Self::mods()) });
+                    drop(m);
+                    t.send(b);
+                }
                 Ok(true)
             }
             Ev::Char(c) if f.focus.is_none() => {
@@ -1513,6 +1534,17 @@ impl<const DROP: bool> Body for Console<DROP> {
                         self.heard(f, i);
                     }
                 }
+            }
+            REST => {
+                let since = Instant::now();
+                let more = self.tabs.iter().any(|t| {
+                    let mut m = t.term.lock().unwrap();
+                    while !m.packed && since.elapsed() < Duration::from_millis(4) {
+                        m.pack();
+                    }
+                    !m.packed
+                });
+                f.timer(REST, more.then_some(50));
             }
             GLIDE => {
                 let by = 1.0 - (-self.glided.elapsed().as_secs_f32() / 0.045).exp();
@@ -1562,7 +1594,7 @@ impl<const DROP: bool> Body for Console<DROP> {
         all.InsertAtTop(&self.layer.visual)?;
         all.InsertAtTop(&self.caret.visual)?;
         for t in &self.tabs {
-            t.term.lock().unwrap().colours(bytes(l.text), bytes(l.back));
+            l.tell(&mut t.term.lock().unwrap());
         }
         self.dirty = true;
         Ok(())

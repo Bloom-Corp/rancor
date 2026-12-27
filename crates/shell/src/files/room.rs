@@ -1126,7 +1126,11 @@ impl<B: Body> Room<B> {
                 }
                 "active" => e.link.event(self.f.h(), Ev::Active(true)),
                 "type" => with.chars().for_each(|c| e.link.event(self.f.h(), Ev::Char(c))),
-                "key" => e.link.event(self.f.h(), Ev::Key(u16::from_str_radix(with, 16).unwrap_or(0))),
+                "key" => {
+                    let k = u16::from_str_radix(with, 16).unwrap_or(0);
+                    e.link.event(self.f.h(), Ev::Key(k));
+                    e.link.event(self.f.h(), Ev::Up(k));
+                }
                 "close" => e.link.event(self.f.h(), Ev::Close),
                 "wheel" => e.link.event(self.f.h(), Ev::Wheel(n() as i32, 500, 400)),
                 "size" => self.f.s.resize((n(), n()), None),
