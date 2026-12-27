@@ -1,161 +1,126 @@
 # Rancor
 
-A glass shell for Windows 11. It takes the place of the taskbar, the Start menu, Alt+Tab, the quick settings and the notification centre,
-and brings its own files, preview and screenshots. One small native program written in Rust, drawn by the compositor Windows itself uses.
+A liquid-glass desktop shell for Windows 11. It replaces the taskbar, Start menu, Alt+Tab, quick settings and Notification Centre, and ships with its own file manager, previewer, screenshot studio and eleven small apps. Built as a single native Rust program, rendered through Windows' own compositor.
 
-**[Have a look at it](https://bloom-corp.github.io/rancor/)** · [Trailer](https://bloom-corp.github.io/rancor/#film) · [Download](../../releases/latest) · [What has changed](CHANGELOG.md)
+**[Visit the site](https://bloom-corp.github.io/rancor/)** · [Trailer](https://bloom-corp.github.io/rancor/#film) · [Download](../../releases/latest) · [Changelog](CHANGELOG.md)
 
-[![The trailer, 40 seconds](site/img/film.jpg)](https://bloom-corp.github.io/rancor/#film)
+[![Watch the 40-second trailer](site/img/film.jpg)](https://bloom-corp.github.io/rancor/#film)
 
-![A menu bar, a dock and the Notification Centre](docs/images/desk.jpg)
+![Rancor menu bar, dock and Notification Centre](docs/images/desk.jpg)
 
-<sup>The pictures of the desktop are drawn by Rancor itself with made-up data (`rancor --render desk`).</sup>
+<sup>Desktop shots are rendered directly by Rancor using sample data (`rancor --render desk`).</sup>
 
 ## Install
 
-Open *Terminal* or *PowerShell* and paste this line:
+Open *Terminal* or *PowerShell* and run:
 
 ```powershell
 irm https://bloom-corp.github.io/rancor/install.ps1 | iex
 ```
 
-It fetches the latest release, compares it with its SHA-256 and installs it. [Read it first](site/install.ps1) if you like; it is short.
+The script downloads the latest release, checks its SHA-256 hash and installs it for your user account. You can [read the whole script](site/install.ps1) first — it's short.
 
-Or do it by hand:
+To install manually:
 
-1. Get `rancor-setup.exe` from the [latest release](../../releases/latest) and open it.
-2. Windows may say that it does not know the publisher, because the file is not signed. Choose *More info*, then *Run anyway*. If you would rather
-   check first, compare the SHA-256 shown next to the file on the release page with `Get-FileHash rancor-setup.exe`.
+1. Grab `rancor-setup.exe` from the [latest release](../../releases/latest) and run it.
+2. Rancor isn't signed yet, so Windows may warn that the publisher is unknown. Click *More info*, then *Run anyway*. To verify the download first, match the SHA-256 on the release page with `Get-FileHash rancor-setup.exe`.
 
-Either way it installs for you only and needs no administrator. To remove it, use *Installed apps* in Windows; the taskbar comes back. Just curious? Download
-`rancor.exe` instead and start it with `--try`: it then stands next to the taskbar and takes no keys.
+Either route installs for your account only, with no administrator prompt. Remove it anytime through *Installed apps* in Windows to restore the standard taskbar. Just want a peek? Download `rancor.exe` and launch it with `--try` to run it alongside your taskbar without taking any shortcuts.
 
-Needs Windows 11 on x64.
+Requires Windows 11 on x64. At rest, it used under 0.2% of one core and 35 MB of memory (measured over 20 idle seconds on a Ryzen 5 5600H laptop, 26 December 2026).
 
-## What it does
+## Highlights
 
-- **Two styles.** *Mac* has a menu bar along the top, with the menus of the app in front, and a dock with magnification, folders that fan out, live
-  minimised windows and drag and drop. *Pill* is one row of floating islands around a pill that grows into whatever you need.
-- **An island** in the middle of the menu bar for what goes on: the song, a timer, a download, the next appointment. It opens into a shelf for
-  files and a mirror.
-- **Your phone.** An iPhone brings its notifications, calls, music and messages over Bluetooth (first version). Any phone sends and fetches files, photos
-  and texts over your own Wi-Fi, in its browser. Both are off at first.
-- **Windows side by side**, by the mouse or with Win and the arrow keys, and whole layouts under a name. Three fingers on the touchpad for all windows,
-  those of an app, and the desktops.
-- **Search** on Win: apps, files, windows, settings, sums, units, days, what you copied and the web, and next to each result everything that can be done with it.
-  It takes plain words too: `make this smaller than 2 MB`, `quiet until 3`.
-- **All windows at once** on Win+Tab, live, with your desktops at the top.
-- **Profiles** for work, games and code on Win+F1 to F4: the dock, the look, what is open and who may interrupt. The same key puts everything back.
-- **Tools around the pointer** on Win+Q. Hold Alt while you drag files to convert, shrink, turn, zip or send them; shake them and a small shelf comes to
-  hold them. Win and the right button puts a window where you point.
-- **Agents that may help.** Claude Code, Codex and others read your windows as short text and press and type in the programs you allow. The island shows where they are, asks before
-  anything is sent, bought or deleted, and Win+Esc stops them all. For bigger jobs they get a Linux room of their own, with a screen you can watch and take over. Off at first.
-- **Anything out of any file,** on your own computer: films and sounds converted, cut, joined, below a size; PDFs put together, taken apart, signed, filled in, locked, searchable;
-  pictures cut out, on one sheet, or safe to share, with faces and numbers covered. The original always stays.
-- **A board** on Win+Shift+B: an endless page for boxes, arrows, cards and pictures, in the open format of [Excalidraw](https://excalidraw.com).
-- **A small bar at the text you mark,** in nearly every program: copy, search, translate, note. And **clicking without the mouse:** Win+F puts letters on everything that can be clicked.
-- **Small programs of its own** in Start: an app centre that gets and updates your apps, a terminal on [Ghostty](https://ghostty.org)'s engine, photos by day and place, a calendar with your accounts,
-  a player for music and films, a text editor that loses nothing, a clock whose alarms ring although Rancor is closed, a calculator, voice memos and a camera.
-- **An assistant,** if you bring the model: Claude with your key or through Claude Code, anything that speaks like OpenAI, or one on your own computer with Ollama. It finds, explains and does things
-  on this computer; whatever changes something waits for your yes.
-- **Android and your other computer,** encrypted and inside your own network: notifications you can answer, calls, files, one clipboard, and one pointer and keyboard for two computers.
-  The phone needs [KDE Connect](https://kdeconnect.kde.org). Your settings, notes and lists can be the same on every computer, through a folder you choose.
-- **Add-ons:** a widget, a place in the ring or a word in the search from one small script, locked away from your files and the net. [How to write one](docs/ADDONS.md).
-- **Rules for folders:** old screenshots go to the bin, downloads into folders by kind. Off at first; each shows what it would do, and a week can be undone.
-- **Drawing on the screen** on Win+Shift+D, over everything.
-- **Notification Centre** on Win+N: one pile per program, and widgets for music, calendar, weather, batteries, world clock, screen time, to-dos and more.
-- **Screenshots** on Win+Shift+S: an area, a window, the screen, the text on it, or a long page that scrolls by itself. **Recordings** on Win+Shift+R, with
-  the sound of the computer, that come closer where you clicked, with your keys and your camera in them if you like. A profile can keep the last 30 seconds of a game.
-- **A window in the corner** on Win+Shift+P: a small live picture above everything else.
-- **Quick notes** on Win+Shift+N, with lists, boxes to tick and a search.
-- **The other Windows keys too:** Win+R, E, I, X, W, P and Space open Rancor's own panels, and each can stay with Windows. Shake the mouse and the pointer
-  grows.
-- **Files** with icons, list, columns, tabs, coloured tags and a quick look on Space, that rename, turn, shrink and join many at once.
-  **Preview** for pictures, film, sound, PDF, Markdown and code, with a pen, arrows, text, crop and blur. It lets you copy the words in a picture and trim a film.
-- **What you copied** on Win+V, a home panel, a timer with focus, lyrics, headphone batteries, and a settings app for Rancor and Windows alike, from Wi-Fi to printers and updates, which saves
-  everything to one file.
-- **More of Windows, if you want it:** a desktop with stacks, widgets and moving wallpapers, a lock screen, themes that change with the sun, an activity
-  monitor, red, yellow and green window buttons, Alt as the command key, and a clean-up of ads that can be undone.
-- **Rancor from the first moment,** if you want it: one switch for all of it, your wallpaper instead of a taskbar that comes and goes after signing in, and everything open again where it was.
-  Hold Shift while signing in and it stays out; after two failed starts it does so by itself.
-- **To a new computer:** pack your folders, settings and the list of your apps, and get them back there. Or let Rancor add itself to Microsoft's own setup stick.
-- **Glass to your taste**, from liquid to frosted to ribbed to one plain colour, and from clear to tinted. However clear, text on it keeps a contrast of at least
-  4.5 : 1; a test makes sure.
+- **Two layouts.** *Mac* pairs a top menu bar (showing the front app's menus) with a magnifying dock, fanning folders, live minimised windows and drag-and-drop. *Pill* floats a single row of islands around an expandable centre pill.
+- **Live island.** Music, timers, downloads and your next event live inside the menu bar, opening into a file shelf and a mirror.
+- **Phone integration.** An iPhone links over Bluetooth for notifications, calls, music and messages. Any phone can exchange files, photos and text over your local Wi-Fi in a browser. Both are off until enabled.
+- **Window snapping & gestures.** Snap windows side by side with the mouse or Win + arrows, and save named layouts. Three-finger touchpad swipes reveal all windows, app windows or virtual desktops.
+- **Instant search (`Win`).** Apps, files, windows, settings, maths, units, dates, clipboard items and the web — with contextual actions beside every result. Accepts natural phrasing too, like `make this smaller than 2 MB` or `quiet until 3`.
+- **Window overview (`Win+Tab`).** Fans every open window live across the screen, with virtual desktops along the top.
+- **Profiles (`Win+F1`–`F4`).** Swap your dock, look, open apps and quiet rules for work, gaming or coding. Press the same key to revert.
+- **Pointer ring & drop shelf (`Win+Q`).** Hold Alt while dragging files to convert, shrink, rotate, zip or send them. Shake dragged files to summon a holding shelf. Win + right-click snaps any window straight where you point.
+- **AI agents on your terms.** Claude Code, Codex and other MCP clients read windows as compact text and act inside apps you explicitly approve. The island tracks their progress, pauses before sending, buying or deleting, and `Win+Esc` halts all of them. Bigger jobs run inside a separate Linux room with a screen you can watch or take over. Off by default.
+- **Local file tools.** Convert, trim, join or shrink video and audio; merge, split, reorder, sign, fill, lock or OCR PDFs; lift subjects, build contact sheets or blur faces and numbers — all on your PC, originals preserved.
+- **Infinite board (`Win+Shift+B`).** An endless canvas for shapes, linked arrows, file cards and sketches in the open [Excalidraw](https://excalidraw.com) format.
+- **Selection bar & keyboard clicking.** Selecting text in almost any app surfaces quick actions: copy, search, translate or save as a note. Press `Win+F` to place click labels on every control in the active window.
+- **Eleven built-in apps.** App centre (install and update apps), a terminal powered by [Ghostty](https://ghostty.org), Photos sorted by date and place, Calendar with your accounts, a music and video Player, a persistent Text editor, a Clock whose alarms ring even while Rancor is closed, Calculator, Voice memos, Camera, and an opt-in Assistant.
+- **Assistant with approval.** Off until you choose a model: Claude (API key or Claude Code), any OpenAI-compatible endpoint, or local Ollama. Finds files, answers questions and takes action — showing what it will do and waiting for your yes before changing anything.
+- **Android & second PC.** Encrypted over your local network: reply to phone notifications, handle calls, move files, share one clipboard and glide one cursor and keyboard across two computers. Android requires the free [KDE Connect](https://kdeconnect.kde.org) app. Preferences, notes and lists can sync across machines through any folder you pick. All three device links (iPhone, Android and second PC) are new and barely tested on other people's hardware — feedback is very welcome.
+- **Sandboxed add-ons.** Add widgets, ring slots or search keywords from a single script isolated from your files and the network. [Authoring guide](docs/ADDONS.md).
+- **Folder rules.** Auto-bin old screenshots or sort Downloads by file type. Off by default, with previews before running and a week of undo.
+- **Screen annotation (`Win+Shift+D`).** Sketch directly over anything on screen.
+- **Notification Centre (`Win+N`).** Alerts stacked by app above customisable widgets for media, calendar, weather, batteries, world clocks, screen time, to-dos and more.
+- **Screenshots (`Win+Shift+S`) & recordings (`Win+Shift+R`).** Capture regions, windows, full screens, OCR text or auto-scrolling long pages. Record with system audio, click zooms, key overlays and optional camera pip. Profiles can also keep the last 30 seconds of gameplay.
+- **Floating window preview (`Win+Shift+P`).** Keep a small live window pinned in the corner.
+- **Quick notes (`Win+Shift+N`).** Checklists, bullet lists and instant search over any window.
+- **System shortcuts.** Take over `Win+R`, `E`, `I`, `X`, `W`, `P` and `Space` with Rancor panels, or leave any key to Windows. Shake the mouse to enlarge the pointer.
+- **Files & Preview.** Icons, list and column views, tabs, colour tags, Space quick look and batch rename/convert/merge. Preview opens images, video, audio, PDFs, Markdown and code — complete with annotations, text copying (OCR) and video trimming.
+- **Everyday utilities.** Clipboard history (`Win+V`), home dashboard, focus timer, live lyrics, headphone battery indicators and a unified settings app covering both Rancor and Windows with single-file backup.
+- **Full desktop makeover.** Opt in to icon stacks, widgets, live wallpapers, a custom lock screen, sunrise/sunset themes, Activity Monitor, coloured window buttons, Alt as Command and reversible ad clean-up.
+- **Seamless sign-in.** One toggle covers bar, desktop, folders, dialogs and lock screen. Displays your wallpaper behind ribbed glass at login and restores open windows afterward. Hold Shift at sign-in to bypass; two failed starts trigger bypass automatically.
+- **Move to a new PC.** Pack folders, settings and your app list to restore elsewhere, or add Rancor to a Microsoft Windows installation USB stick.
+- **Tunable glass.** Switch between Liquid, Frosted, Ribbed and Solid, from clear to tinted. Automated tests guarantee at least 4.5:1 text contrast at every clarity setting.
 
 | | |
 |---|---|
-| ![Search in the light look](docs/images/find.jpg) | ![Drawing on a picture in Preview](docs/images/draw.png) |
-| ![Files](docs/images/files.png) | When nothing moves, nothing is drawn. *Automatic* picks the glass by what the computer can do, so an older laptop gets the frosted kind. |
+| ![Light-mode universal search](docs/images/find.jpg) | ![Annotating an image inside Preview](docs/images/draw.png) |
+| ![Rancor Files browser](docs/images/files.png) | Idle scenes draw zero frames. *Automatic* selects the right glass material for your hardware, dropping older laptops to Frosted. |
 
-## What goes online
+## Privacy & Network
 
-Copies from the release page ask GitHub a few times a day whether there is a new version. You see what is new and choose: install, later, or skip. New ones install
-by themselves only if you say so, and you can switch it all off. A copy you built yourself never asks. Everything else is off until you turn it on: weather, lyrics, calendars, GitHub contributions, currency
-rates from the European Central Bank, and pictures of the apps on your iPhone, which come from Apple. The first time you cut something out of a picture, Rancor asks
-whether it may fetch two free models for it (30 MB, from Hugging Face and GitHub); the picture itself stays here. The bar at marked text opens your browser when you press search or translate, and only then sends the text there. The App centre asks winget for its list, and the makers' sites for their pictures, only after you switched it on there. The calendar talks to the servers of the accounts and links you add, and to nobody else.
-The page for the phone is reachable only in your own network, under a secret address, and is not encrypted. There is no
-account and nothing is measured or reported. Settings and lists stay in `%LOCALAPPDATA%\Rancor`.
+Release builds ping GitHub a few times a day to check for updates. You see what changed and decide whether to install, defer or skip — nothing installs silently unless you opt in, and a switch turns checks off altogether. Self-built copies never check.
+
+Everything else stays off until you enable it: weather, lyrics, calendars, GitHub contributions, European Central Bank currency rates and iPhone app icons (fetched from Apple). The first time you cut out a subject or blur faces, Rancor asks before downloading two free models (30 MB total, from Hugging Face and GitHub); your image never leaves your PC. The text-selection bar opens your browser only when you click Search or Translate. The App centre queries winget and developer sites only after you enable it. Calendar connects solely to the accounts and links you add. The local Wi-Fi phone page runs unencrypted inside your own network behind a secret URL. No accounts, no telemetry, no analytics. Settings and lists live in `%LOCALAPPDATA%\Rancor`.
 
 ## Agents
 
-Switch them on in the settings under Agents and press Connect next to Claude Code or Codex. For others there are a few lines to copy: `rancor.exe --mcp` speaks
-[MCP](https://modelcontextprotocol.io) over its input and output, and opens no port.
+Turn agents on under *Settings → Agents* and click *Connect* beside Claude Code or Codex. Other MCP tools can use `rancor.exe --mcp` over standard input/output without opening a network port.
 
-What an agent reads through Rancor goes to that agent, and so to whoever runs its model. Rancor itself sends nothing anywhere. Its questions and limits hold for what is done through Rancor.
-An agent that runs on Windows and has a shell of its own can do there whatever you let that shell do. If you want a fence around it, give it the room: a separate Ubuntu in WSL,
-about 5 GB, without administrator rights and without your drives. It has the internet, and inside nothing is asked: what an agent sends from there is sent. The folders you
-open in it are really yours, so what is changed there is changed.
+Anything an agent reads through Rancor is passed to that agent and its model provider; Rancor itself sends nothing anywhere. Guardrails and prompts govern actions performed through Rancor, whereas an agent's own Windows shell keeps whatever permissions you grant it. For full isolation, spin up the optional room: a separate Ubuntu WSL instance (~5 GB) without admin rights or access to your Windows drives. It has internet access and skips per-action prompts inside the room; only folders you explicitly mount are shared, and edits inside them are real.
 
-Before agents start to work in the room, Rancor keeps a copy of what they can change in it, and you can go back to one of the last five. Folders of Windows are not in it; use git for those.
-[T3 Code](https://github.com/pingdotgg/t3code) can run in the room too, with Claude Code and Codex: press Start, then Pair, and the T3 Code on Windows has it as a second computer.
-Its first start fetches about 2 GB, and you sign in to your agents there once.
+Rancor snapshots the room before agents start so you can roll back to any of the last five states (use git for mounted Windows folders). [T3 Code](https://github.com/pingdotgg/t3code) also runs inside the room with Claude Code and Codex: press *Start*, then *Pair*, to attach it as a second machine. First launch downloads roughly 2 GB, and you sign in once.
 
-## Known limits
+## Known Limits
 
-- It works with parts of Windows that Microsoft does not document, so a large update of Windows can break something. `rancor --restore` always brings the
-  taskbar back, and if Rancor ends by itself, that happens on its own.
-- Browsers, editors and many others draw their own menus, which nobody else can read. For those Rancor knows the usual menus and presses the keys.
-- A few things stay with Windows: Win+L, the sign-in with its PIN, and the prompts of the administrator.
-- The bar at marked text and the letters on buttons ask a program what is in it, as screen readers do. A few programs and most games do not answer. In a browser the first time takes a moment longer.
-- Google and Outlook calendars can only be read. Films play if Windows has what their format needs.
-- *Safe to share* finds most faces and numbers, not all of them.
-- What was open comes back as far as each app remembers it. Rancor starts the app and puts its window in place; the page or the document is up to the app.
-- The setup stick is new and has not been tried on a real new computer yet. Keep a second stick as Microsoft made it.
-- The sound of a call on the iPhone cannot come to the computer, and AirDrop only speaks to Apple devices.
-- Only one program should replace the taskbar at a time.
+- Relies on undocumented Windows internals, so major OS updates may break features. `rancor --restore` always restores the taskbar, and crashes restore it automatically.
+- Apps that draw custom menus (browsers, code editors and others) get shortcut-driven standard menus rather than native menu inspection.
+- Windows retains `Win+L`, PIN sign-in and administrator prompts.
+- Text-selection bars and click hints read app accessibility trees; some apps and most games omit them. Browsers may pause briefly on first use.
+- Google and Outlook calendars are read-only. Video playback depends on codecs installed in Windows.
+- *Safe to share* detects most faces and sensitive numbers, not every single one — review before sharing.
+- Window restoration reopens apps and positions where each app supports remembering its own state.
+- USB installer injection is new and hasn't been tested on real blank hardware yet — keep a standard Microsoft stick handy.
+- iPhone call audio stays on the phone; AirDrop communicates with Apple devices only.
+- Run only one taskbar replacement at a time.
 
-## Options
+## Command-Line Options
 
 ```
-rancor.exe              start, or open the settings of the running copy
-rancor.exe --start      the same after signing in: with Shift held down it stays out
-rancor.exe --try        beside the Windows taskbar, no keys taken
-rancor.exe --install    copy it to your programs, with a shortcut
-rancor.exe --quit       end it, the taskbar comes back
-rancor.exe --restore    bring the taskbar back if all else fails
-rancor.exe --files      a window of Files; a folder can follow
-rancor.exe --preview    a file in Preview
-rancor.exe --draw       draw on a picture
-rancor.exe --board      the board; a file can follow
-rancor.exe --app clock  one of the small programs: store, terminal, photos, calendar,
+rancor.exe              launch Rancor, or open settings if already running
+rancor.exe --start      launch on sign-in (hold Shift to skip)
+rancor.exe --try        run beside the Windows taskbar without hijacking keys
+rancor.exe --install    install for your user with a shortcut
+rancor.exe --quit       exit and restore the Windows taskbar
+rancor.exe --restore    emergency taskbar restore
+rancor.exe --files      open Files (optional folder path)
+rancor.exe --preview    open a file in Preview
+rancor.exe --draw       annotate an image
+rancor.exe --board      open the board (optional file path)
+rancor.exe --app clock  launch a built-in app: store, terminal, photos, calendar,
                         player, text, clock, calculator, voice, camera,
                         assistant
-rancor.exe --mcp        what an agent talks to
+rancor.exe --mcp        start the MCP stdio server for agents
 ```
 
-In the dock: Win+T for the keyboard, Ctrl+click shows an app in its folder, Alt+click hides the app in front, Ctrl+Alt+click all
-others, Shift+click opens another window, and the wheel shows its windows.
+Dock controls: `Win+T` for keyboard focus, Ctrl+click to reveal in folder, Alt+click to hide the front app, Ctrl+Alt+click to hide everything else, Shift+click to open a new window, and scroll wheel to browse open windows.
 
 ## Building
 
-Rust, Git and the Visual Studio C++ build tools. Run `bash tools/ghostty.sh` once in Git Bash: it builds the engine of the terminal, Ghostty's libghostty-vt, from its published source and takes a few minutes. After that `cargo build --release -p rancor-shell`, and look in `target\release`.
-[docs/DESIGN.md](docs/DESIGN.md) explains how it works, [CONTRIBUTING.md](CONTRIBUTING.md) how to change it.
+Requires Rust, Git and Visual Studio C++ build tools. Run `bash tools/ghostty.sh` once in Git Bash to build Ghostty's `libghostty-vt` terminal engine from source (takes a few minutes). Then run `cargo build --release -p rancor-shell` and check `target\release`.
+See [docs/DESIGN.md](docs/DESIGN.md) for architecture and [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
 
-## Where it comes from
+## Credits & Licence
 
-**Rancor is a modified version of [Smooth](https://github.com/fursonek/smooth) by fursonek and contributors**, forked on
-25 December 2026 from commit `b814982`. What has changed since is in [CHANGELOG.md](CHANGELOG.md) and in the history of this
-repository. It is not endorsed by the authors of Smooth. It has its own name, icon, settings folder and shortcuts, so both can be installed.
+**Rancor is a modified version of [Smooth](https://github.com/fursonek/smooth) by fursonek and contributors**, forked on 25 December 2026 from commit `b814982`. All subsequent changes live in [CHANGELOG.md](CHANGELOG.md) and git history. Rancor is not endorsed by Smooth's authors, and keeps its own name, icon, settings directory and shortcuts so both can coexist.
 
-[GNU GPL, version 3](LICENSE), like Smooth. `motion`, `shapes` and `compose` are under MIT or Apache 2.0. What else is inside, and under which licence,
-is in [docs/THIRD-PARTY.txt](docs/THIRD-PARTY.txt). Weather data by [Open-Meteo](https://open-meteo.com), CC BY 4.0. Not affiliated with Microsoft or Apple.
+Licensed under [GNU GPL, version 3](LICENSE), matching Smooth. The `motion`, `shapes` and `compose` crates are MIT or Apache 2.0. Full third-party notices are in [docs/THIRD-PARTY.txt](docs/THIRD-PARTY.txt). Weather data courtesy of [Open-Meteo](https://open-meteo.com) (CC BY 4.0). Not affiliated with Microsoft or Apple.

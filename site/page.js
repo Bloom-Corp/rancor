@@ -59,10 +59,10 @@ $$('[name=bar]').forEach(r => r.addEventListener('change', () => { desk.dataset.
 /* ---- The search ---- */
 const PLACES = [
   ['Files', 'files', 'files', 'App'], ['Settings', 'glass', 'settings', 'App'], ['Terminal', 'apps', 'terminal', 'App'], ['Calendar', 'apps', 'sticky', 'App'], ['Photos', 'apps', 'paint', 'App'], ['Update all apps', 'apps', 'downloads', 'Action'], ['Paint', 'draw', 'paint', 'App'],
-  ['Sticky Notes', 'panels', 'sticky', 'App'], ['Notepad', 'windows', 'notes', 'App'], ['Download Rancor', 'install', 'downloads', 'Get it'], ['Recycle Bin', 'leave', 'bin', 'Remove it again'],
-  ['Screenshot and drawing', 'draw', 'paint', 'Win+Shift+S'], ['Notification Centre', 'panels', 'sticky', 'Win+N'], ['All windows', 'windows', 'terminal', 'Win+Tab'],
-  ['Clear, frosted or ribbed glass', 'glass', 'settings', 'Setting'], ['Keyboard shortcuts', 'keys', 'start', 'List'], ['What goes online', 'online', 'settings', 'Privacy'],
-  ['Move to a new computer', 'moving', 'files', 'Setting'], ['Board', 'board', 'notes', 'Win+Shift+B'], ['Make a film smaller', 'craft', 'files', 'Action'], ['Sign a PDF', 'craft', 'files', 'Action'], ['Record the screen', 'draw', 'paint', 'Win+Shift+R'],
+  ['Sticky Notes', 'panels', 'sticky', 'App'], ['Notepad', 'windows', 'notes', 'App'], ['Download Rancor', 'install', 'downloads', 'Install'], ['Uninstall Rancor', 'leave', 'bin', 'Remove'],
+  ['Screenshot & markup', 'draw', 'paint', 'Win+Shift+S'], ['Notification Centre', 'panels', 'sticky', 'Win+N'], ['Every open window', 'windows', 'terminal', 'Win+Tab'],
+  ['Liquid, frosted or ribbed glass', 'glass', 'settings', 'Setting'], ['Keyboard shortcuts', 'keys', 'start', 'Shortcuts'], ['Privacy & network', 'online', 'settings', 'Privacy'],
+  ['Move to a new PC', 'moving', 'files', 'Setting'], ['Board', 'board', 'notes', 'Win+Shift+B'], ['Shrink a video', 'craft', 'files', 'Action'], ['Sign a PDF', 'craft', 'files', 'Action'], ['Record screen', 'draw', 'paint', 'Win+Shift+R'],
 ];
 const find = $('#find'), found = $('#found');
 let pick = 0;
@@ -81,7 +81,7 @@ function seek(q, chosen = 0) {
     a.href = '#' + p[1]; a.tabIndex = -1; i.src = `img/i-${p[2]}.webp`; i.alt = '';
     a.append(i, el('b', p[0]), el('small', p[3])); row([a]);
   });
-  if (!found.children.length) row([Object.assign(el('a', 'Nothing here is called that. In Rancor, Enter would search the web.'), { className: 'none' })]);
+  if (!found.children.length) row([Object.assign(el('a', 'No match on this page. In Rancor, Enter searches the web.'), { className: 'none' })]);
   mark();
 }
 const mark = () => [...found.children].forEach((l, i) => i === pick ? l.setAttribute('aria-current', 'true') : l.removeAttribute('aria-current'));
@@ -153,7 +153,7 @@ $$('a.button[href$="rancor-setup.exe"]').forEach(a => a.addEventListener('click'
 $$('[data-copy]').forEach(b => b.addEventListener('click', async () => {
   let ok = true;
   try { await navigator.clipboard.writeText(b.dataset.copy); } catch { ok = false; getSelection().selectAllChildren(b.previousElementSibling); }
-  $('#said').textContent = b.textContent = ok ? 'Copied' : 'Ctrl+C';
+  $('#said').textContent = b.textContent = ok ? 'Copied!' : 'Press Ctrl+C';
   clearTimeout(b.t); b.t = setTimeout(() => { b.textContent = 'Copy'; }, 2200);
 }));
 if (location.hash === '#film') { clip.src = 'film.mp4'; top(film); }
