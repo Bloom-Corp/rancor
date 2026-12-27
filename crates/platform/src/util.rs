@@ -369,6 +369,28 @@ pub fn sha256(b: &[u8]) -> String {
     let ok = unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, b, &mut sum) }.is_ok();
     sum.iter().filter(|_| ok).map(|b| format!("{b:02x}")).collect()
 }
+/// Locked so that only this account on this computer can open it again.
+pub fn sealed(b: &[u8]) -> Option<Vec<u8>> {
+    dpapi(b, true)
+}
+pub fn opened(b: &[u8]) -> Option<Vec<u8>> {
+    dpapi(b, false)
+}
+fn dpapi(b: &[u8], lock: bool) -> Option<Vec<u8>> {
+    use windows::Win32::Security::Cryptography::*;
+    unsafe {
+        let from = CRYPT_INTEGER_BLOB { cbData: b.len() as u32, pbData: b.as_ptr() as *mut u8 };
+        let mut to = CRYPT_INTEGER_BLOB::default();
+        if lock {
+            CryptProtectData(&from, w!("Rancor"), None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut to).ok()?;
+        } else {
+            CryptUnprotectData(&from, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut to).ok()?;
+        }
+        let v = std::slice::from_raw_parts(to.pbData, to.cbData as usize).to_vec();
+        let _ = LocalFree(Some(HLOCAL(to.pbData as _)));
+        Some(v)
+    }
+}
 pub fn file_stem(path: &str) -> String {
     std::path::Path::new(path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }

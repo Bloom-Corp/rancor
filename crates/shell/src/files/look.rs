@@ -361,11 +361,11 @@ impl Look {
             Found::Rich(blocks) => Body::Rich { blocks, laid: vec![] },
             Found::Pdf => {
                 let (h, t, link) = (self.h(), self.turn, e.link.clone());
-                let file = Pdf::open(&self.item.path, move |s| {
+                let file = Pdf::open(&self.item.path, "", move |s| {
                     link.send(move |a| {
                         let Some(l) = a.look.as_mut().filter(|l| l.h() == h && l.turn == t) else { return };
                         match s {
-                            Said::Closed => {
+                            Said::Closed | Said::Locked => {
                                 let _ = l.found(&mut a.env, Found::Facts(None));
                             }
                             Said::Pages(v) => {

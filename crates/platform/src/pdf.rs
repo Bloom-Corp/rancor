@@ -22,8 +22,52 @@ pub enum Said {
     /// It is open, and this is how big its pages are.
     Pages(Vec<Size>),
     Page(usize, Pixels),
-    /// Damaged, or locked with a password.
+    /// Damaged.
     Closed,
+    /// It has a password, and that was not it.
+    Locked,
+}
+
+/// What Windows answers when the password is wrong or missing.
+const LOCKED: HRESULT = HRESULT::from_win32(1323);
+fn open(path: &str, key: &str) -> Result<PdfDocument> {
+    // A copy in memory, or nobody could save or delete the file while it is looked at.
+    let small = std::fs::metadata(path).is_ok_and(|m| m.len() < 256 << 20);
+    if !small {
+        let f = StorageFile::GetFileFromPathAsync(&HSTRING::from(path))?.join()?;
+        return PdfDocument::LoadFromFileWithPasswordAsync(&f, &HSTRING::from(key))?.join();
+    }
+    let e = match held(&std::fs::read(path).map_err(|_| Error::from(E_FAIL))?, key) {
+        Err(e) if e.code() != LOCKED => e,
+        r => return r,
+    };
+    // Windows does not know the strong locks of today, nor how to mend a damaged file. It gets one it can read.
+    match crate::paper::plain(path, key) {
+        Ok(b) => held(&b, ""),
+        Err(crate::paper::Why::Locked) => Err(LOCKED.into()),
+        Err(_) => Err(e),
+    }
+}
+fn held(bytes: &[u8], key: &str) -> Result<PdfDocument> {
+    let s = InMemoryRandomAccessStream::new()?;
+    let w = DataWriter::CreateDataWriter(&s.GetOutputStreamAt(0)?)?;
+    w.WriteBytes(bytes)?;
+    w.StoreAsync()?.join()?;
+    w.DetachStream()?;
+    PdfDocument::LoadFromStreamWithPasswordAsync(&s, &HSTRING::from(key))?.join()
+}
+/// Draw these pages one after the other, `w` pixels wide. `each` gets which of them it is, and says whether to go on.
+pub fn draw(path: &str, key: &str, pages: &[usize], w: u32, each: &mut dyn FnMut(usize, Pixels) -> bool) -> Result<()> {
+    if pages.is_empty() {
+        return Ok(());
+    }
+    let (d, easel) = (open(path, key)?, Easel::new()?);
+    for (n, i) in pages.iter().enumerate() {
+        if !each(n, easel.draw(&d, *i as u32, w)?) {
+            return Err(windows::Win32::Foundation::E_ABORT.into());
+        }
+    }
+    Ok(())
 }
 
 /// An open document. Pages are drawn on a thread of their own, the last one asked for first.
@@ -32,33 +76,23 @@ pub struct Pdf {
     want: Arc<Mutex<Vec<(usize, u32)>>>,
 }
 impl Pdf {
-    pub fn open(path: &str, say: impl Fn(Said) + Send + 'static) -> Pdf {
+    /// `key`: the password, or nothing.
+    pub fn open(path: &str, key: &str, say: impl Fn(Said) + Send + 'static) -> Pdf {
         let (ask, asked) = channel();
         let want = Arc::new(Mutex::new(Vec::<(usize, u32)>::new()));
         let mine = want.clone();
-        let path = HSTRING::from(path);
+        let (path, key) = (path.to_string(), key.to_string());
         thread("pdf", move || {
-            let open = || -> Result<(PdfDocument, Vec<Size>)> {
-                // A copy in memory, or nobody could save or delete the file while it is looked at.
-                let small = std::fs::metadata(path.to_os_string()).is_ok_and(|m| m.len() < 256 << 20);
-                let d = if small {
-                    let s = InMemoryRandomAccessStream::new()?;
-                    let w = DataWriter::CreateDataWriter(&s.GetOutputStreamAt(0)?)?;
-                    w.WriteBytes(&std::fs::read(path.to_os_string()).map_err(|_| Error::from(E_FAIL))?)?;
-                    w.StoreAsync()?.join()?;
-                    w.DetachStream()?;
-                    PdfDocument::LoadFromStreamAsync(&s)?.join()?
-                } else {
-                    PdfDocument::LoadFromFileAsync(&StorageFile::GetFileFromPathAsync(&path)?.join()?)?.join()?
-                };
-                let size = |i| -> Result<Size> {
-                    let s = d.GetPage(i)?.Size()?;
-                    Ok((s.Width, s.Height))
-                };
-                let v = (0..d.PageCount()?).map(size).collect::<Result<Vec<_>>>()?;
-                Ok((d, v))
+            let (d, easel) = match open(&path, &key).and_then(|d| Ok((d, Easel::new()?))) {
+                Ok(x) => x,
+                Err(e) if e.code() == LOCKED => return say(Said::Locked),
+                Err(_) => return say(Said::Closed),
             };
-            let (Ok((d, sizes)), Ok(easel)) = (open(), Easel::new()) else { return say(Said::Closed) };
+            let size = |i| -> Result<Size> {
+                let s = d.GetPage(i)?.Size()?;
+                Ok((s.Width, s.Height))
+            };
+            let Ok(sizes) = (0..d.PageCount().unwrap_or(0)).map(size).collect::<Result<Vec<_>>>() else { return say(Said::Closed) };
             say(Said::Pages(sizes));
             while asked.recv().is_ok() {
                 // What was asked for last is what is being looked at.
@@ -162,7 +196,7 @@ mod tests {
         let f = std::env::temp_dir().join(format!("rancor-{}.pdf", std::process::id()));
         std::fs::write(&f, small()).unwrap();
         let (tx, rx) = channel();
-        let d = Pdf::open(&f.to_string_lossy(), move |s| {
+        let d = Pdf::open(&f.to_string_lossy(), "", move |s| {
             let _ = tx.send(s);
         });
         let next = || rx.recv_timeout(Duration::from_secs(20)).unwrap();
@@ -177,7 +211,7 @@ mod tests {
         // It can be written to while it is open.
         std::fs::write(&f, "no document").unwrap();
         let (tx, rx) = channel();
-        let _d = Pdf::open(&f.to_string_lossy(), move |s| {
+        let _d = Pdf::open(&f.to_string_lossy(), "", move |s| {
             let _ = tx.send(s);
         });
         assert!(matches!(rx.recv_timeout(Duration::from_secs(20)).unwrap(), Said::Closed));

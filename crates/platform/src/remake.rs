@@ -273,7 +273,11 @@ impl Source {
                 let mut area = MFVideoArea::default();
                 let known = t.GetBlob(&MF_MT_MINIMUM_DISPLAY_APERTURE, std::slice::from_raw_parts_mut(&mut area as *mut _ as *mut u8, size_of::<MFVideoArea>()), None).is_ok();
                 let (x, y) = (area.OffsetX.value as i32, area.OffsetY.value as i32);
-                look.part = if known && area.Area.cx > 0 && area.Area.cy > 0 && x + area.Area.cx <= w as i32 && y + area.Area.cy <= h as i32 { RECT { left: x, top: y, right: x + area.Area.cx, bottom: y + area.Area.cy } } else { RECT { left: 0, top: 0, right: w as i32, bottom: h as i32 } };
+                look.part = if known && area.Area.cx > 0 && area.Area.cy > 0 && x + area.Area.cx <= w as i32 && y + area.Area.cy <= h as i32 {
+                    RECT { left: x, top: y, right: x + area.Area.cx, bottom: y + area.Area.cy }
+                } else {
+                    RECT { left: 0, top: 0, right: w as i32, bottom: h as i32 }
+                };
                 look.turn = (t.GetUINT32(&MF_MT_VIDEO_ROTATION).unwrap_or(0) / 90 % 4) as u8;
                 let dot = two(&MF_MT_PIXEL_ASPECT_RATIO).filter(|d| d.0 > 0 && d.1 > 0).unwrap_or((1, 1));
                 look.wide = dot.0 as f64 / dot.1 as f64;
@@ -491,7 +495,16 @@ impl Mill {
             let w = (row as u32).min(self.look.part.right as u32 + 1) / 2 * 2;
             let mut up = self.up.borrow_mut();
             if up.as_ref().is_none_or(|u| (u.1, u.2) != (w, h)) {
-                let what = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_NV12, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, BindFlags: D3D11_BIND_DECODER.0 as u32, ..Default::default() };
+                let what = D3D11_TEXTURE2D_DESC {
+                    Width: w,
+                    Height: h,
+                    MipLevels: 1,
+                    ArraySize: 1,
+                    Format: DXGI_FORMAT_NV12,
+                    SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                    BindFlags: D3D11_BIND_DECODER.0 as u32,
+                    ..Default::default()
+                };
                 let mut t = None;
                 self.dev.CreateTexture2D(&what, None, Some(&mut t))?;
                 *up = t.map(|t| (t, w, h));
@@ -505,15 +518,25 @@ impl Mill {
     fn draw(&self, s: &IMFSample, v: rancor_core::Rect, to: &ID3D11Texture2D, n: u32) -> Result<()> {
         unsafe {
             let (from, at) = self.picture(s)?;
-            let way = D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC { FourCC: 0, ViewDimension: D3D11_VPIV_DIMENSION_TEXTURE2D, Anonymous: D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC_0 { Texture2D: D3D11_TEX2D_VPIV { MipSlice: 0, ArraySlice: at } } };
+            let way = D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC {
+                FourCC: 0,
+                ViewDimension: D3D11_VPIV_DIMENSION_TEXTURE2D,
+                Anonymous: D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC_0 { Texture2D: D3D11_TEX2D_VPIV { MipSlice: 0, ArraySlice: at } },
+            };
             let mut a = None;
             self.video.CreateVideoProcessorInputView(&from, &self.all, &way, Some(&mut a))?;
             let mut d = D3D11_TEXTURE2D_DESC::default();
             to.GetDesc(&mut d);
             let way = if d.ArraySize > 1 {
-                D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC { ViewDimension: D3D11_VPOV_DIMENSION_TEXTURE2DARRAY, Anonymous: D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC_0 { Texture2DArray: D3D11_TEX2D_ARRAY_VPOV { MipSlice: 0, FirstArraySlice: n, ArraySize: 1 } } }
+                D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC {
+                    ViewDimension: D3D11_VPOV_DIMENSION_TEXTURE2DARRAY,
+                    Anonymous: D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC_0 { Texture2DArray: D3D11_TEX2D_ARRAY_VPOV { MipSlice: 0, FirstArraySlice: n, ArraySize: 1 } },
+                }
             } else {
-                D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC { ViewDimension: D3D11_VPOV_DIMENSION_TEXTURE2D, Anonymous: D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC_0 { Texture2D: D3D11_TEX2D_VPOV { MipSlice: 0 } } }
+                D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC {
+                    ViewDimension: D3D11_VPOV_DIMENSION_TEXTURE2D,
+                    Anonymous: D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC_0 { Texture2D: D3D11_TEX2D_VPOV { MipSlice: 0 } },
+                }
             };
             let mut b = None;
             self.video.CreateVideoProcessorOutputView(to, &self.all, &way, Some(&mut b))?;
@@ -785,22 +808,16 @@ impl Job<'_> {
                     s.go(p.from)?;
                     let m = Mill::new(&dev, &ctx, &s, self.o, self.plan.size, false)?;
                     let o = std::cell::RefCell::new(&mut out);
-                    self.pictures(
-                        &s,
-                        p,
-                        base,
-                        &mut |s, v, at| Ok(o.borrow().picture(&m, s, v, at, step)?),
-                        &mut |_, at| {
-                            self.told(at)?;
-                            let mut o = o.borrow_mut();
-                            while ear.is_some() && (o.heard as f64) < (at + 0.25) * RATE as f64 {
-                                if !tune.more(ear.as_mut().unwrap(), &mut o)? {
-                                    ear = None;
-                                }
+                    self.pictures(&s, p, base, &mut |s, v, at| Ok(o.borrow().picture(&m, s, v, at, step)?), &mut |_, at| {
+                        self.told(at)?;
+                        let mut o = o.borrow_mut();
+                        while ear.is_some() && (o.heard as f64) < (at + 0.25) * RATE as f64 {
+                            if !tune.more(ear.as_mut().unwrap(), &mut o)? {
+                                ear = None;
                             }
-                            Ok(())
-                        },
-                    )?;
+                        }
+                        Ok(())
+                    })?;
                 }
             }
             while let Some(e) = &mut ear {
@@ -829,15 +846,7 @@ impl Job<'_> {
             }
             s.go(p.from)?;
             let m = Mill::new(&dev, &ctx, &s, self.o, self.plan.size, true)?;
-            self.pictures(
-                &s,
-                p,
-                base,
-                &mut |s, v, at| {
-                    Ok(gif.picture(eye.see(&m, s, v)?, at)?)
-                },
-                &mut |_, at| self.told(at),
-            )?;
+            self.pictures(&s, p, base, &mut |s, v, at| Ok(gif.picture(eye.see(&m, s, v)?, at)?), &mut |_, at| self.told(at))?;
             base += (p.until - p.from) / self.speed as f64;
         }
         Ok(gif.end(base)?)
@@ -853,7 +862,18 @@ struct Eye {
 impl Eye {
     fn new(dev: &ID3D11Device, ctx: &ID3D11DeviceContext, size: (u32, u32)) -> Result<Eye> {
         let make = |usage, bind: i32, cpu: i32| -> Result<ID3D11Texture2D> {
-            let what = D3D11_TEXTURE2D_DESC { Width: size.0, Height: size.1, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: usage, BindFlags: bind as u32, CPUAccessFlags: cpu as u32, MiscFlags: 0 };
+            let what = D3D11_TEXTURE2D_DESC {
+                Width: size.0,
+                Height: size.1,
+                MipLevels: 1,
+                ArraySize: 1,
+                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                Usage: usage,
+                BindFlags: bind as u32,
+                CPUAccessFlags: cpu as u32,
+                MiscFlags: 0,
+            };
             let mut t = None;
             unsafe { dev.CreateTexture2D(&what, None, Some(&mut t))? };
             Ok(t.unwrap())
@@ -1116,7 +1136,15 @@ mod tests {
                     for x in 0..W {
                         let corner = [[190, 140], [90, 40]][y * 2 / H][x * 2 / W];
                         let bar = x.abs_diff(W / 2) < 30 && y.abs_diff(H / 2) < 40;
-                        px[y * W + x] = if bar { if on { 235 } else { 16 } } else { corner };
+                        px[y * W + x] = if bar {
+                            if on {
+                                235
+                            } else {
+                                16
+                            }
+                        } else {
+                            corner
+                        };
                     }
                 }
                 let b = MFCreateMemoryBuffer(px.len() as u32)?;

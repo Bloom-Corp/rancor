@@ -13,3 +13,7 @@ serde_json.workspace = true
 windows.workspace = true
 windows-core.workspace = true
 windows-collections.workspace = true
+windows-numerics.workspace = true
+lopdf = { version = "0.48", default-features = false }
+rqrr = { version = "0.11", default-features = false }
+libwebp-sys = { version = "0.14", default-features = false, features = ["std"] }
