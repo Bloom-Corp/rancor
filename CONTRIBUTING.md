@@ -4,7 +4,7 @@ Read [docs/DESIGN.md](docs/DESIGN.md) first. It maps out how the program fits to
 
 ## Building
 
-You only need [Rust](https://rustup.rs) and the Visual Studio C++ build tools.
+You need [Rust](https://rustup.rs), Git and the Visual Studio C++ build tools. Before the first build, run `bash tools/ghostty.sh` once in Git Bash to build Ghostty's terminal engine from source (takes a few minutes).
 
 ```
 cargo build -p rancor-shell --profile fast     builds in seconds, runs like the release
@@ -54,6 +54,6 @@ The [release workflow](.github/workflows/release.yml) verifies that the tag, `Ca
 
 Include your Windows build (`winver`), monitor count and display scaling, and whether the issue reproduces under `--try`. If Rancor crashed, attach `%LOCALAPPDATA%\Rancor\crash.txt`.
 
-## License
+## Licence
 
 Contributions to `motion`, `shapes`, and `compose` are licensed under MIT or Apache-2.0, at the user's option. Everything else is GPL-3.0.

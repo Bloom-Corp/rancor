@@ -70,7 +70,7 @@ Requires Windows 11 on x64. At rest, it used under 0.2% of one core and 35 MB of
 
 Release builds ping GitHub a few times a day to check for updates. You see what changed and decide whether to install, defer or skip — nothing installs silently unless you opt in, and a switch turns checks off altogether. Self-built copies never check.
 
-Everything else stays off until you enable it: weather, lyrics, calendars, GitHub contributions, European Central Bank currency rates and iPhone app icons (fetched from Apple). The first time you cut out a subject or blur faces, Rancor asks before downloading two free models (30 MB total, from Hugging Face and GitHub); your image never leaves your PC. The text-selection bar opens your browser only when you click Search or Translate. The App centre queries winget and developer sites only after you enable it. Calendar connects solely to the accounts and links you add. The local Wi-Fi phone page runs unencrypted inside your own network behind a secret URL. No accounts, no telemetry, no analytics. Settings and lists live in `%LOCALAPPDATA%\Rancor`.
+Everything else stays off until you enable it: weather, lyrics, calendars, GitHub contributions, European Central Bank currency rates and iPhone app icons (fetched from Apple). The links to an Android phone and a second PC are encrypted and stay inside your local network; your PC's name is visible there only while looking for a new device. The local Wi-Fi phone page runs unencrypted inside your own network behind a secret URL. The assistant sends what you write — and what you let it read — strictly to the model you chose and nowhere else. Add-ons reach only the addresses you agreed to, and agents stay off until you turn them on. The first time you cut out a subject or blur faces, Rancor asks before downloading two free models (30 MB total, from Hugging Face and GitHub); your image stays on your PC. The text-selection bar opens your browser only when you click Search or Translate. The App centre queries winget and developer sites only after you enable it. Calendar connects solely to the accounts and links you add. No accounts, no telemetry, no analytics. Settings and lists live in `%LOCALAPPDATA%\Rancor`.
 
 ## Agents
 
@@ -89,7 +89,7 @@ Rancor snapshots the room before agents start so you can roll back to any of the
 - Google and Outlook calendars are read-only. Video playback depends on codecs installed in Windows.
 - *Safe to share* detects most faces and sensitive numbers, not every single one — review before sharing.
 - Window restoration reopens apps and positions where each app supports remembering its own state.
-- USB installer injection is new and hasn't been tested on real blank hardware yet — keep a standard Microsoft stick handy.
+- Adding Rancor to a Windows setup stick made with Microsoft's tool is new and hasn't been tried on a real new PC yet — keep an unmodified Microsoft stick handy.
 - iPhone call audio stays on the phone; AirDrop communicates with Apple devices only.
 - Run only one taskbar replacement at a time.
 
