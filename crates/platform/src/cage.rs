@@ -225,11 +225,17 @@ mod tests {
     }
     #[test]
     fn it_ends_with_us() {
-        let cmd = format!("{}\\System32\\cmd.exe", std::env::var("SystemRoot").unwrap());
-        let (c, i, _out) = start(&cmd, "/d /k", "Rancor.Test2").unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(200));
+        // It waits for more to sort for as long as nobody hangs up.
+        let sort = format!("{}\\System32\\sort.exe", std::env::var("SystemRoot").unwrap());
+        let (c, i, mut out) = start(&sort, "", "Rancor.Test2").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
         assert_eq!(c.ended(), None);
-        drop((c, i));
+        // Nobody has hung up, and yet it is gone: this would never come back otherwise.
+        drop(c);
+        let mut s = vec![];
+        out.read_to_end(&mut s).unwrap();
+        assert!(s.is_empty());
+        drop(i);
         forget("Rancor.Test2");
     }
 }
