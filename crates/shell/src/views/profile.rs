@@ -142,7 +142,7 @@ fn blocks(st: &State) -> Vec<Block> {
             }
             v.push(Block::Head(tr("Code")));
             if st.dev.repos.is_empty() {
-                v.push(Block::Say(tr("Add your folder with code to what opens with this profile").into()));
+                v.push(Block::Say(tr("Add your code folder to this profile’s startup items").into()));
             }
             v.extend(st.dev.repos.iter().cloned().map(Block::Repo));
             v.push(Block::Head(tr("Waiting for connections")));
@@ -155,7 +155,7 @@ fn blocks(st: &State) -> Vec<Block> {
         }
         _ => {
             if kind.is_none() {
-                v.push(Block::Say(tr("What a profile changes goes back when you leave it").into()));
+                v.push(Block::Say(tr("Profile changes revert when you switch away").into()));
             }
             v.push(Block::Tiles(vec![quiet(st), dim(st), focus(st), awake(st)]));
             v.push(Block::Tiles(vec![
@@ -365,7 +365,7 @@ pub(super) fn page(l: &mut List) {
     let all = &cfg.profiles;
     let same = || tr("As it is").to_string();
     l.section(tr("Profiles"));
-    l.toggle(tr("Profiles"), tr("Win+F1 to F4 put one on, the same key takes it off, and all it changed goes back"), all.on, |c| c.profiles.on ^= true);
+    l.toggle(tr("Profiles"), tr("Win+F1 to F4 toggles a profile; pressing again reverts its changes"), all.on, |c| c.profiles.on ^= true);
     if !all.on {
         return;
     }
@@ -384,7 +384,7 @@ pub(super) fn page(l: &mut List) {
     let kinds: Vec<_> = For::ALL.into_iter().map(|k| (kind_name(k).to_string(), p.kind == k, change(n, move |p| p.kind = k))).collect();
     l.menu(tr("Its panel is for"), "", &kinds);
     if p.kind != For::Hybrid {
-        l.button(tr("Find what suits it"), tr("Apps you have, for the dock and for who may interrupt"), tr("Suggest"), Act::SuitProfile(n));
+        l.button(tr("Find what suits it"), tr("Installed apps for dock pins and alert rules"), tr("Suggest"), Act::SuitProfile(n));
     }
 
     l.section(tr("How it looks"));
@@ -440,16 +440,11 @@ pub(super) fn page(l: &mut List) {
         l.menu(tr("Power"), "", &modes);
     }
     l.switch(tr("Stay awake"), "", p.awake, change(n, |p| p.awake ^= true));
-    l.switch(tr("Dim the rest"), tr("Everything but the window in front gets darker"), p.dim, change(n, |p| p.dim ^= true));
-    l.switch(tr("The Windows key does nothing"), tr("For games. Ring and profiles still answer"), p.no_win, change(n, |p| p.no_win ^= true));
+    l.switch(tr("Dim the rest"), tr("Darkens everything behind the active window"), p.dim, change(n, |p| p.dim ^= true));
+    l.switch(tr("The Windows key does nothing"), tr("For gaming; Ring and profiles keep working"), p.no_win, change(n, |p| p.no_win ^= true));
 
-    l.switch(
-        &crate::filming::kept_name(),
-        tr("They stay in memory and are gone unless you press Win+Shift+G. The graphics card films all the time for that"),
-        p.replay,
-        change(n, |p| p.replay ^= true),
-    );
-    let sub = if p.kind == For::Dev { tr("Win+Shift+B opens the one of the code you are working on") } else { tr("Win+Shift+B opens it while this profile is on") };
+    l.switch(&crate::filming::kept_name(), tr("Held in memory until Win+Shift+G saves it; uses continuous GPU capture"), p.replay, change(n, |p| p.replay ^= true));
+    let sub = if p.kind == For::Dev { tr("Win+Shift+B opens the active project’s board") } else { tr("Win+Shift+B opens it while this profile is on") };
     l.switch(tr("A board of its own"), sub, !p.shared_board, change(n, |p| p.shared_board ^= true));
 
     l.section(tr("Opens with it"));
@@ -464,7 +459,7 @@ pub(super) fn page(l: &mut List) {
         }
     }
     let more: Vec<_> = at_hand(st, &p.open).into_iter().map(|id| (st.app_name(&id), false, change(n, move |p| p.open.push(id.clone())))).collect();
-    let sub = if p.kind == For::Dev { tr("Folders with code show what git says in the panel") } else { "" };
+    let sub = if p.kind == For::Dev { tr("Code folders show git status in the panel") } else { "" };
     l.buttons(tr("Add"), sub, &[(tr("File…"), Act::OpensWith(n, false)), (tr("Folder…"), Act::OpensWith(n, true)), (tr("App…"), Act::Choose(Rc::new(more)))]);
     let mut v = vec![(tr("None").to_string(), p.layout.is_empty(), change(n, |p| p.layout.clear()))];
     v.extend(st.layouts.iter().map(|a| {
@@ -512,18 +507,18 @@ pub(super) fn page(l: &mut List) {
         l.menu(tr("From"), "", &times(5..13, a.from, |a, v| a.from = v));
         l.menu(tr("Until"), "", &times(13..24, a.to, |a, v| a.to = v));
     }
-    l.note(tr("What came by itself goes by itself. What you take off stays off until it is called for again."));
+    l.note(tr("Auto-triggered profiles turn off on their own. Manual exits stay off until triggered again."));
 }
 
 pub(super) fn ring_page(l: &mut List) {
     let st = l.ui.st;
     let r = &st.cfg.ring;
     l.section(tr("Ring"));
-    l.toggle("Win+Q", tr("A few things to do around the pointer. Flick towards one, or press its letter"), r.on, |c| c.ring.on ^= true);
-    l.toggle(tr("Alt while you drag files"), tr("Convert, make smaller, turn, pack or send them, right there"), r.files, |c| c.ring.files ^= true);
-    l.toggle(tr("Win and the right button"), tr("Places for the window under the pointer: halves, corners, thirds, the next screen"), r.windows, |c| c.ring.windows ^= true);
+    l.toggle("Win+Q", tr("Quick actions around the pointer; flick or press its letter"), r.on, |c| c.ring.on ^= true);
+    l.toggle(tr("Alt while you drag files"), tr("Convert, shrink, rotate, zip or send files on the spot"), r.files, |c| c.ring.files ^= true);
+    l.toggle(tr("Win and the right button"), tr("Snap the window under the pointer to halves, corners, thirds or another screen"), r.windows, |c| c.ring.windows ^= true);
     l.section(tr("Shelf"));
-    l.toggle(tr("Shake what you drag"), tr("A small shelf comes to the pointer and keeps it until you need it elsewhere"), r.shake, |c| c.ring.shake ^= true);
+    l.toggle(tr("Shake what you drag"), tr("Opens a temporary shelf beside the pointer for dragged files"), r.shake, |c| c.ring.shake ^= true);
     if !r.on {
         return;
     }

@@ -929,7 +929,7 @@ impl Leaf {
                 if chosen {
                     p.fill(b, 9.0, c.accent);
                 }
-                p.text(&n, b, style(11.5, 600, if chosen { Color::WHITE } else { c.dim }, Align::Center));
+                p.text(&n, b, style(11.5, 600, if chosen { c.on() } else { c.dim }, Align::Center));
             }
         }
         if let Some(gap) = self.gap {
@@ -953,10 +953,10 @@ impl Leaf {
             let ok = Signature::of(lines).is_some();
             return float.paint(s, rect(0.0, 0.0, s.w, s.hgt), |p, v| {
                 p.fill(rect(0.0, 0.0, s.w, s.hgt), 0.0, Color::BLACK.alpha(0.38));
-                p.fill(b, 18.0, if c.dark { rgb(0x29292d) } else { rgb(0xf6f6f8) });
+                p.fill(b, 18.0, c.sheet(rgb(0x29292d), rgb(0xf6f6f8)));
                 p.stroke(b.inset(0.5, 0.5), 17.5, 1.0, c.text.alpha(0.14));
                 p.text(tr("Your signature"), rect(b.x + 20.0, b.y + 12.0, w - 40.0, 22.0), style(15.0, 650, c.text, Align::Left));
-                p.text(tr("Drawn once, kept locked for your account on this computer"), rect(b.x + 20.0, b.y + 34.0, w - 40.0, 18.0), style(12.0, 400, c.dim, Align::Left));
+                p.text(tr("Drawn once and encrypted for your Windows account"), rect(b.x + 20.0, b.y + 34.0, w - 40.0, 18.0), style(12.0, 400, c.dim, Align::Left));
                 let a = rect(b.x + 16.0, b.y + 62.0, w - 32.0, h - 118.0);
                 p.fill(a, 12.0, Color::WHITE);
                 p.fill(rect(a.x + 24.0, a.bottom() - 42.0, a.w - 48.0, 1.0), 0.0, Color::BLACK.alpha(0.16));
@@ -1030,8 +1030,8 @@ impl Leaf {
         let width = 6.0 + ways.iter().map(|w| wide(w.0) + 28.0).sum::<f32>() + 17.0 + tools.len() as f32 * 36.0 + if more { wide(new) + 32.0 } else { 0.0 } + 17.0 + 68.0 + 6.0;
         let b = rect((s.w - width) / 2.0, s.hgt - 56.0, width, 46.0);
         bar.paint(s, b, |p, v| {
-            p.fill(b, 23.0, if c.dark { rgb(0x29292d).alpha(0.97) } else { Color::WHITE.alpha(0.97) });
-            p.stroke_gradient(b.inset(0.5, 0.5), 23.0, 1.0, &[(0.0, c.text.alpha(0.2)), (1.0, c.text.alpha(0.09))], false);
+            p.fill(b, 23.0, c.sheet(rgb(0x29292d).alpha(0.97), Color::WHITE.alpha(0.97)));
+            p.stroke_gradient(b.inset(0.5, 0.5), 23.0, 1.0, &c.hair(), false);
             let mut x = b.x + 6.0;
             for (label, g) in ways {
                 let w = p.measure(label, 12.5, 600) + 26.0;

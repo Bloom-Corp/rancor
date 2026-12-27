@@ -11,10 +11,11 @@ use crate::state::{Act, Field, What};
 use crate::surface::Place;
 use crate::ui::Role;
 use crate::win::{self, Ev};
+use rancor_compose::painter::Heard;
 use rancor_core::config::{Island, Piece};
-use rancor_core::Rect;
+use rancor_core::{rect, Rect};
 use rancor_platform::util::{hwnd, id as handle};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use windows::core::*;
@@ -23,11 +24,15 @@ use windows::Win32::System::Com::SAFEARRAY;
 use windows::Win32::System::Ole::{SafeArrayCreateVector, SafeArrayPutElement};
 use windows::Win32::System::Variant::{VARIANT, VT_I4};
 use windows::Win32::UI::Accessibility::*;
-use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, GetWindowTextW};
 
 /// What somebody wants from a place.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
+    /// Somebody has begun to listen: what is written has to be painted once more, to be noted.
+    Look,
+    /// Choose it in a list, without opening it.
+    Pick,
     Press,
     Focus,
     Value(f32),
@@ -40,7 +45,10 @@ struct Node {
     /// The group it is in; 0 for groups.
     parent: usize,
     name: String,
+    /// None: a group, or in one just words.
     role: Option<Role>,
+    /// Large words above others.
+    head: bool,
     /// In pixels of the window.
     r: Rect,
     value: f32,
@@ -53,6 +61,8 @@ struct Node {
 struct Snap {
     nodes: Vec<Node>,
     focus: usize,
+    /// A window of Files or a small program, which gets its wishes another way.
+    room: bool,
 }
 impl Snap {
     fn node(&self, id: usize) -> Option<&Node> {
@@ -63,17 +73,154 @@ impl Snap {
     }
 }
 
+/// Something in a window of Files or of a small program. Places are its pixels.
+pub struct Thing {
+    pub r: Rect,
+    pub name: String,
+    pub role: Role,
+    pub value: f32,
+    /// What is typed in a field.
+    pub text: Option<String>,
+    pub secret: bool,
+    pub hidden: bool,
+}
+impl Thing {
+    pub fn new(r: Rect, name: impl Into<String>, role: Role) -> Thing {
+        Thing { r, name: name.into(), role, value: 0.0, text: None, secret: false, hidden: false }
+    }
+}
+/// A part of such a window: what can be used in it, and what is written there and whether that is in sight.
+#[derive(Default)]
+pub struct Group {
+    pub name: String,
+    pub r: Rect,
+    pub things: Vec<Thing>,
+    /// The number of the first of them, when only the part of a long list around what is in sight is here.
+    pub first: usize,
+    pub heard: Vec<(Heard, bool)>,
+}
+
 thread_local! {
+    static HEARD: Cell<bool> = const { Cell::new(false) };
     static SNAPS: RefCell<HashMap<isize, Rc<Snap>>> = RefCell::default();
     /// What was chosen in a list last time, so that a change is said once.
     static CHOSEN: RefCell<String> = RefCell::default();
+}
+/// Whether somebody has this read to them, so that what is written has to be noted.
+pub fn heard() -> bool {
+    HEARD.get()
 }
 fn snap(win: isize) -> Rc<Snap> {
     SNAPS.with_borrow(|s| s.get(&win).cloned().unwrap_or_default())
 }
 
+/// Words among the places of a group, where the eye would meet them. What a place is called already is not said twice.
+fn mix(places: &mut Vec<Node>, words: Vec<(usize, Rect, &Heard, bool)>, parent: usize) {
+    let count = places.len();
+    let mut out: Vec<(usize, Node)> = vec![];
+    for (id, r, h, hidden) in words {
+        if h.text.chars().all(rancor_compose::painter::is_sign) {
+            continue;
+        }
+        let said = places[..count].iter().any(|n| {
+            n.name.contains(&h.text) || n.text.as_deref() == Some(&h.text) || n.role.is_some() && !matches!(n.role, Some(Role::Field)) && n.r.contains(r.cx(), r.cy()) && n.r.w < r.w * 6.0 + 60.0
+        });
+        if said || out.last().is_some_and(|l| l.1.name == h.text && l.1.r == r) {
+            continue;
+        }
+        let at = places.iter().position(|n| n.r.y > r.cy() || n.r.bottom() > r.y && n.r.y < r.bottom() && n.r.x > r.x).unwrap_or(count);
+        out.push((at, Node { id, parent, name: h.text.clone(), role: None, head: h.head, r, value: 0.0, text: None, secret: false, hidden }));
+    }
+    // A field without a name of its own is called what stands above it or before it.
+    for n in places.iter_mut().filter(|n| n.role == Some(Role::Field)) {
+        let mut near = out.iter().filter(|(_, w)| {
+            let above = w.r.bottom() <= n.r.y + 4.0 && n.r.y - w.r.bottom() < n.r.h * 0.6 && (w.r.x - n.r.x).abs() < n.r.h;
+            let before = w.r.cy() > n.r.y && w.r.cy() < n.r.bottom() && w.r.x < n.r.x;
+            above || before
+        });
+        if let Some((_, w)) = near.next_back() {
+            n.name = format!("{}, {}", w.name, n.name);
+        }
+    }
+    out.sort_by_key(|o| o.0);
+    for (i, n) in out.into_iter().rev() {
+        places.insert(i, n);
+    }
+}
+
+/// Has somebody asked what is in this window?
+pub fn known(win: isize) -> bool {
+    heard() && SNAPS.with_borrow(|s| s.contains_key(&win))
+}
+/// What a window of Files or of a small program shows now. `focus`: which group and which thing in it.
+pub fn show(win: isize, groups: Vec<Group>, focus: Option<(usize, usize)>) {
+    let mut out = Snap { room: true, ..Default::default() };
+    for (g, group) in groups.into_iter().enumerate() {
+        let id = (g + 1) << 20 | GROUP;
+        let mut v = vec![];
+        // A button that sits on something larger is said together with it: which app does "Get" get?
+        let on = |t: &Thing| {
+            let holds = |o: &&Thing| o.r.w * o.r.h > t.r.w * t.r.h * 1.5 && o.r.contains(t.r.cx(), t.r.cy()) && !matches!(o.role, Role::Field | Role::Slider) && !t.name.contains(&o.name);
+            group.things.iter().filter(holds).min_by(|a, b| (a.r.w * a.r.h).total_cmp(&(b.r.w * b.r.h))).map(|o| o.name.clone())
+        };
+        // What is written on a button belongs to it, except what is on another button that lies there.
+        let written = |t: &Thing| {
+            let inner = |x: f32, y: f32| group.things.iter().any(|o| o.r.w * o.r.h * 1.5 < t.r.w * t.r.h && o.r.contains(x, y) && t.r.contains(o.r.cx(), o.r.cy()));
+            let new = |h: &&(Heard, bool)| {
+                let (x, y) = (h.0.r.cx(), h.0.r.cy());
+                let first = h.0.text.split_whitespace().next().unwrap_or("");
+                first.chars().any(char::is_alphanumeric) && !t.name.contains(first) && t.r.contains(x, y) && !inner(x, y)
+            };
+            group.heard.iter().filter(new).take(5).fold(t.name.clone(), |n, h| if n.is_empty() { h.0.text.clone() } else { format!("{n}, {}", h.0.text) })
+        };
+        let names: Vec<String> = group.things.iter().map(|t| if t.role == Role::Button { written(t) } else { t.name.clone() }).collect();
+        let on: Vec<Option<String>> = group.things.iter().map(|t| if matches!(t.role, Role::Item(_) | Role::Field) { None } else { on(t) }).collect();
+        for (((n, t), on), name) in group.things.into_iter().enumerate().zip(on).zip(names) {
+            if t.hidden && t.name.is_empty() {
+                // A line between two parts of a menu.
+                continue;
+            }
+            let n = (group.first + n) & 0x3ffff;
+            let t = Thing { name: on.map_or(name.clone(), |o| format!("{o}, {name}")), ..t };
+            v.push(Node { id: (g + 1) << 20 | n, parent: id, name: t.name, role: Some(t.role), head: false, r: t.r, value: t.value, text: t.text, secret: t.secret, hidden: t.hidden });
+        }
+        mix(&mut v, group.heard.iter().enumerate().map(|(n, (h, seen))| ((g + 1) << 20 | WORDS | n, h.r, h, !seen)).collect(), id);
+        if !v.is_empty() {
+            let all = |v: &[Node]| v.iter().map(|n| n.r).reduce(|a, b| rect(a.x.min(b.x), a.y.min(b.y), a.right().max(b.right()) - a.x.min(b.x), a.bottom().max(b.bottom()) - a.y.min(b.y)));
+            let r = if group.r.w > 0.0 { group.r } else { all(&v).unwrap_or_default() };
+            out.nodes.push(Node { id, parent: 0, name: group.name, role: None, head: false, r, value: 0.0, text: None, secret: false, hidden: false });
+            out.nodes.append(&mut v);
+        }
+    }
+    out.focus = focus.map_or(0, |(g, n)| (g + 1) << 20 | n);
+    let was = SNAPS.with_borrow_mut(|s| s.insert(win, Rc::new(out)));
+    let now = snap(win);
+    if !listening() {
+        return;
+    }
+    let names = |s: &Snap| s.nodes.iter().map(|n| n.id).collect::<Vec<_>>();
+    let it = |id| -> IRawElementProviderSimple { Item { win, id }.into() };
+    unsafe {
+        if was.as_ref().is_none_or(|w| names(w) != names(&now)) {
+            let root: IRawElementProviderSimple = Root { win }.into();
+            let _ = UiaRaiseStructureChangedEvent(&root, StructureChangeType_ChildrenInvalidated, std::ptr::null_mut(), 0);
+        }
+        let said = |s: &Snap| s.node(s.focus).map(|n| (n.id, n.name.clone()));
+        if now.focus != 0 && was.is_none_or(|w| said(&w) != said(&now)) {
+            let _ = UiaRaiseAutomationEvent(&it(now.focus), UIA_AutomationFocusChangedEventId);
+        }
+    }
+}
+/// Which thing of a window this is: its group, its number there, its place, and whether it is one of a list.
+pub fn thing(win: isize, id: usize) -> Option<(usize, usize, Rect, bool)> {
+    let s = snap(win);
+    let n = s.node(id).filter(|n| n.role.is_some())?;
+    Some(((id >> 20) - 1, id & 0x3ffff, n.r, matches!(n.role, Some(Role::Item(_)))))
+}
+
 // Numbers for places: the surface, whether it is the scrolled part, and which one in it.
 const GROUP: usize = 0xfffff;
+const WORDS: usize = 3 << 18;
 fn surface_no(s: Slot) -> usize {
     match s {
         Slot::Menu => 1,
@@ -128,8 +275,9 @@ pub fn publish(a: &App) {
             let Some(f) = s.surface(slot).filter(|_| !matches!(slot, Slot::Bar(i) if !s.side.shows(i))) else { continue };
             let group = surface_no(slot) << 20 | GROUP;
             let px = |r: Rect| crate::surface::px(r, s.scale);
-            let node = Node { id: group, parent: 0, name: crate::views::title(&a.st, &f.what), role: None, r: px(f.rect), value: 0.0, text: None, secret: false, hidden: false };
-            out.nodes.push(node.clone());
+            let node = Node { id: group, parent: 0, name: crate::views::title(&a.st, &f.what), role: None, head: false, r: px(f.rect), value: 0.0, text: None, secret: false, hidden: false };
+            out.nodes.push(node);
+            let mut v = vec![];
             for p in f.page.order() {
                 let (Some(spot), Some(r)) = (f.page.spot(p), f.page.place(p)) else { continue };
                 let field = match spot.act {
@@ -141,11 +289,12 @@ pub fn publish(a: &App) {
                     out.focus = id;
                 }
                 let hidden = !f.page.in_view(p, r);
-                out.nodes.push(Node {
+                v.push(Node {
                     id,
                     parent: group,
                     name: if spot.detail.is_empty() { spot.label.clone() } else { format!("{}, {}", spot.label, spot.detail) },
                     role: Some(spot.role),
+                    head: false,
                     r: px(r.offset(f.rect.x, f.rect.y)),
                     value: spot.value,
                     text: field.map(|x| if x == Field::WifiPassword { String::new() } else { a.st.draft(x).to_string() }),
@@ -153,6 +302,9 @@ pub fn publish(a: &App) {
                     hidden,
                 });
             }
+            let words = f.page.heard().enumerate().map(|(n, (p, r, h))| (surface_no(slot) << 20 | WORDS | n, px(r.offset(f.rect.x, f.rect.y)), h, !f.page.in_view(p, r)));
+            mix(&mut v, words.collect(), group);
+            out.nodes.append(&mut v);
         }
         if let Some((_, slot, p)) = a.focus.filter(|f| f.0 == win) {
             out.focus = encode(slot, p);
@@ -182,7 +334,13 @@ pub fn announce(a: &App, text: &str) {
         return;
     }
     if let Some(s) = a.screens.iter().find(|s| s.m.id == a.st.monitor) {
-        let root: IRawElementProviderSimple = Root { win: s.input }.into();
+        say(s.input, text);
+    }
+}
+/// The same for a window of its own.
+pub fn say(win: isize, text: &str) {
+    if !text.is_empty() && listening() {
+        let root: IRawElementProviderSimple = Root { win }.into();
         unsafe {
             let _ = UiaRaiseNotificationEvent(&root, NotificationKind_Other, NotificationProcessing_ImportantMostRecent, &BSTR::from(text), &BSTR::from("rancor"));
         }
@@ -202,6 +360,11 @@ pub fn focused(a: &App) {
         }
     }
 }
+fn title(win: isize) -> String {
+    let mut b = [0; 256];
+    let n = unsafe { GetWindowTextW(hwnd(win), &mut b) };
+    String::from_utf16_lossy(&b[..n.max(0) as usize])
+}
 /// The window is about to go.
 pub fn forget(win: isize) {
     if SNAPS.with_borrow_mut(|s| s.remove(&win)).is_some() {
@@ -216,8 +379,30 @@ pub fn answer(h: HWND, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
     if l.0 as i32 != UiaRootObjectId || !SNAPS.with_borrow(|s| s.contains_key(&win)) {
         return None;
     }
+    if !HEARD.replace(true) {
+        ask(win, 0, Ask::Look);
+    }
     let root: IRawElementProviderSimple = Root { win }.into();
     Some(unsafe { UiaReturnRawElementProvider(h, w, l, &root) })
+}
+
+/// The same for a window of Files or of a small program, which tells nothing until somebody asks.
+pub fn answer_for(h: HWND, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
+    if l.0 as i32 != UiaRootObjectId {
+        return None;
+    }
+    let fresh = SNAPS.with_borrow_mut(|s| match s.entry(handle(h)) {
+        std::collections::hash_map::Entry::Vacant(v) => {
+            v.insert(Rc::new(Snap { room: true, ..Default::default() }));
+            true
+        }
+        _ => false,
+    });
+    HEARD.set(true);
+    if fresh {
+        ask(handle(h), 0, Ask::Look);
+    }
+    answer(h, w, l)
 }
 
 fn missing() -> Error {
@@ -235,6 +420,10 @@ fn on_screen(win: isize, r: Rect) -> UiaRect {
     UiaRect { left: (w.left as f32 + r.x) as f64, top: (w.top as f32 + r.y) as f64, width: r.w as f64, height: r.h as f64 }
 }
 fn ask(win: isize, id: usize, a: Ask) {
+    if snap(win).room {
+        // Not at once: whoever asks waits for an answer first.
+        return crate::files::later(win, crate::files::Ev::Read(id, a));
+    }
     win::push(Ev::Ask(win, id, a));
     // The question may have come in the middle of waiting; look at the list again.
     win::nudge(win);
@@ -253,7 +442,8 @@ impl IRawElementProviderSimple_Impl for Root_Impl {
     }
     fn GetPropertyValue(&self, p: UIA_PROPERTY_ID) -> Result<VARIANT> {
         Ok(match p {
-            UIA_NamePropertyId => VARIANT::from(rancor_core::APP),
+            // The windows of Files and of the small programs have titles; the shell itself has none.
+            UIA_NamePropertyId => VARIANT::from(if snap(self.win).room { title(self.win) } else { rancor_core::APP.to_string() }.as_str()),
             UIA_ControlTypePropertyId => VARIANT::from(UIA_PaneControlTypeId.0),
             UIA_IsKeyboardFocusablePropertyId => VARIANT::from(true),
             _ => VARIANT::default(),
@@ -332,9 +522,9 @@ impl IRawElementProviderSimple_Impl for Item_Impl {
     fn GetPatternProvider(&self, p: UIA_PATTERN_ID) -> Result<IUnknown> {
         let role = self.get(|n| n.role)?;
         match (p, role) {
-            (UIA_InvokePatternId, Some(Role::Button | Role::Radio(_))) => IInvokeProvider::from(self.again()).cast(),
+            (UIA_InvokePatternId, Some(Role::Button | Role::Radio(_) | Role::Item(_))) => IInvokeProvider::from(self.again()).cast(),
             (UIA_TogglePatternId, Some(Role::Toggle(_))) => IToggleProvider::from(self.again()).cast(),
-            (UIA_SelectionItemPatternId, Some(Role::Radio(_))) => ISelectionItemProvider::from(self.again()).cast(),
+            (UIA_SelectionItemPatternId, Some(Role::Radio(_) | Role::Item(_))) => ISelectionItemProvider::from(self.again()).cast(),
             (UIA_RangeValuePatternId, Some(Role::Slider)) => IRangeValueProvider::from(self.again()).cast(),
             (UIA_ValuePatternId, Some(Role::Field)) => IValueProvider::from(self.again()).cast(),
             _ => nothing(),
@@ -346,7 +536,9 @@ impl IRawElementProviderSimple_Impl for Item_Impl {
             UIA_NamePropertyId => VARIANT::from(n.name.as_str()),
             UIA_ControlTypePropertyId => VARIANT::from(
                 match n.role {
+                    None if n.parent != 0 => UIA_TextControlTypeId,
                     None => UIA_GroupControlTypeId,
+                    Some(Role::Item(_)) => UIA_ListItemControlTypeId,
                     Some(Role::Button) => UIA_ButtonControlTypeId,
                     Some(Role::Toggle(_)) => UIA_CheckBoxControlTypeId,
                     Some(Role::Radio(_)) => UIA_RadioButtonControlTypeId,
@@ -359,6 +551,7 @@ impl IRawElementProviderSimple_Impl for Item_Impl {
             UIA_HasKeyboardFocusPropertyId => VARIANT::from(focus),
             UIA_IsEnabledPropertyId | UIA_IsControlElementPropertyId | UIA_IsContentElementPropertyId => VARIANT::from(true),
             UIA_IsOffscreenPropertyId => VARIANT::from(n.hidden),
+            UIA_HeadingLevelPropertyId if n.head => VARIANT::from(HeadingLevel2.0),
             UIA_IsPasswordPropertyId => VARIANT::from(n.secret),
             UIA_AutomationIdPropertyId => VARIANT::from(format!("{:x}", n.id).as_str()),
             _ => VARIANT::default(),
@@ -426,16 +619,20 @@ impl IToggleProvider_Impl for Item_Impl {
 }
 impl ISelectionItemProvider_Impl for Item_Impl {
     fn Select(&self) -> Result<()> {
-        self.press()
+        if !matches!(self.get(|n| n.role)?, Some(Role::Item(_))) {
+            return self.press();
+        }
+        ask(self.win, self.id, Ask::Pick);
+        Ok(())
     }
     fn AddToSelection(&self) -> Result<()> {
-        self.press()
+        ISelectionItemProvider_Impl::Select(self)
     }
     fn RemoveFromSelection(&self) -> Result<()> {
         Ok(())
     }
     fn IsSelected(&self) -> Result<BOOL> {
-        self.get(|n| BOOL::from(n.role == Some(Role::Radio(true))))
+        self.get(|n| BOOL::from(matches!(n.role, Some(Role::Radio(true) | Role::Item(true)))))
     }
     fn SelectionContainer(&self) -> Result<IRawElementProviderSimple> {
         nothing()

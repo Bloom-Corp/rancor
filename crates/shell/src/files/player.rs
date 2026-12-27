@@ -5,6 +5,8 @@ use super::sheet::{Look, Row, Sheet};
 use super::win::{self, Button, Cursor, Ev};
 use super::{drag, Env, Which, Wish};
 use crate::ui::g;
+use crate::ui::Role;
+use crate::uia;
 use crate::win::{capture, held};
 use rancor_compose::{Align, Bitmap, Layer, Painter, TextStyle};
 use rancor_core::color::{rgb, Color, Palette};
@@ -848,7 +850,7 @@ impl Player {
         let here = if queue { self.k.queue.at == i } else { !self.watching && self.k.queue.now() == Some(t.path.as_str()) };
         let on = self.picks.contains(&i) || self.picks.is_empty() && self.lead == Some(i);
         let over = self.over == Some(i);
-        let light = |a: f32| if c.dark { Color::WHITE.alpha(a) } else { Color::BLACK.alpha(a * 0.8) };
+        let light = |a: f32| c.wash(a);
         if on {
             p.fill(r.inset(0.0, 1.0), 9.0, c.accent.alpha(if c.dark { 0.30 } else { 0.16 }));
         } else if over {
@@ -1295,6 +1297,38 @@ struct Tile {
 impl super::sheet::Acts for Act {}
 impl Body for Player {
     type Act = Act;
+    fn aloud(&self, f: &Face) -> Option<(uia::Group, Option<usize>)> {
+        let r = self.at_rows.get().r;
+        if f.bare || self.rows.is_empty() || r.h < 1.0 {
+            return None;
+        }
+        let (from, to) = f.scroll.alive();
+        let at = |y: f32| (((y - r.y) / r.h).max(0.0) as usize).min(self.rows.len());
+        let there = at(from)..at(to + r.h);
+        let (room, k) = (f.room(), f.s.scale);
+        let thing = |i: usize| {
+            let t = &self.all[self.rows[i] as usize].t;
+            let r = f.seen(self.row(i));
+            let time = if t.secs > 0 { date::countdown(t.secs as i64) } else { String::new() };
+            let love = if self.k.loved.contains(&t.path) { tr("Favourite") } else { "" };
+            let name: Vec<&str> = [t.title.as_str(), &t.artist, &t.album, &time, love].into_iter().filter(|s| !s.is_empty()).collect();
+            let on = self.picks.contains(&i) || self.picks.is_empty() && self.lead == Some(i);
+            uia::Thing { hidden: r.bottom() < room.y || r.y > room.bottom(), ..uia::Thing::new(r.scale(k), name.join(", "), Role::Item(on)) }
+        };
+        Some((uia::Group { name: self.title(), r: room.scale(k), first: there.start, things: there.map(thing).collect(), ..Default::default() }, self.lead))
+    }
+    fn asked(&mut self, e: &mut Env, f: &mut Face, n: usize, a: &uia::Ask) -> bool {
+        if n < self.rows.len() {
+            let r = self.row(n);
+            let _ = f.scroll.show(r.y - 12.0, r.bottom() + 12.0, None);
+            self.pick(f, n, false, false);
+            if *a == uia::Ask::Press {
+                self.play_row(e, f, n);
+            }
+            f.fresh = true;
+        }
+        true
+    }
     const WHICH: Which = Which::Player;
     const SIZE: (f32, f32) = (1120.0, 740.0);
     const LEAST: (f32, f32) = (720.0, 480.0);
@@ -1538,11 +1572,8 @@ impl Body for Player {
             Tab::List(i) => {
                 let Some(l) = self.k.lists.get(*i) else { return };
                 let secs: u32 = self.rows.iter().map(|i| self.all[*i as usize].t.secs).sum();
-                let sub = if self.rows.is_empty() {
-                    tr("Nothing in it yet. Choose songs elsewhere and add them with the right button.").to_string()
-                } else {
-                    format!("{}  ·  {}", songs(self.rows.len()), length(secs))
-                };
+                let sub =
+                    if self.rows.is_empty() { tr("Empty playlist. Right-click songs elsewhere to add them here.").to_string() } else { format!("{}  ·  {}", songs(self.rows.len()), length(secs)) };
                 let y = self.top(t, self.rows.first().map(|i| &self.all[*i as usize].t), false, &l.name, &sub, None, Some(ListMenu));
                 if self.rows.is_empty() {
                     t.small((224.0_f32.min(t.area.w * 0.3), y - 56.0), Some(g::MORE), tr("More"), Look::Plain, ListMenu);
@@ -1649,7 +1680,7 @@ impl Body for Player {
                 }
                 t.small((x, y + 4.0), Some(g::ADD), tr("Add a folder…"), Look::Plain, Add);
                 y += 50.0;
-                y += t.para(tr("Your files stay where they are, and nothing is changed in them."), (x, y), w, 12.5, 400, c.dim) + 16.0;
+                y += t.para(tr("Files stay in place and are not modified."), (x, y), w, 12.5, 400, c.dim) + 16.0;
                 t.small_right(t.area.right() - 24.0, y, None, tr("Done"), Look::Strong, Done);
                 t.reach(y + 52.0);
             }

@@ -4,6 +4,7 @@ use crate::state::{Field, Room, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Mover, Out, Spot, Sprite, Ui};
 use crate::views;
 use rancor_compose::glass::{fade, go, scale, zoom};
+use rancor_compose::painter::Heard;
 use rancor_compose::parts::{glide, soft_edge_of, soft_edges, Boxes, Caret, Flight, Frame, Lens, Marquee, Wave};
 use rancor_compose::play;
 use rancor_compose::{Coat, Gfx, Glass, GlassStyle, Layer, Shape};
@@ -249,13 +250,18 @@ impl Body {
             let (out, rail) = (&mut self.out, self.rail);
             l.paint(self.area.w, h, k, |p| {
                 p.inner(rect(0.0, -y, self.area.w, self.total), |p| {
-                    let mut ui = Ui::of(p, cx.st, cx.ctx, w);
-                    if rail {
-                        views::rail(&mut ui, w);
-                    } else {
-                        views::body(&mut ui, w);
-                    }
-                    *out = ui.out;
+                    let mut o = Out::default();
+                    let heard = p.hear(crate::uia::heard(), |p| {
+                        let mut ui = Ui::of(p, cx.st, cx.ctx, w);
+                        if rail {
+                            views::rail(&mut ui, w);
+                        } else {
+                            views::body(&mut ui, w);
+                        }
+                        o = ui.out;
+                    });
+                    o.heard = heard;
+                    *out = o;
                 })
             })?;
             if fresh {
@@ -482,9 +488,12 @@ impl Page {
         }
         let mut out = Out::default();
         self.chrome.paint(at.w, at.h, k, |p| {
-            let mut ui = Ui::of(p, cx.st, cx.ctx, w);
-            views::draw(&mut ui, w);
-            out = ui.out;
+            let heard = p.hear(crate::uia::heard(), |p| {
+                let mut ui = Ui::of(p, cx.st, cx.ctx, w);
+                views::draw(&mut ui, w);
+                out = ui.out;
+            });
+            out.heard = heard;
         })?;
         self.out = out;
         self.quick = matches!(w, What::Menu(_));
@@ -943,6 +952,14 @@ impl Page {
         Some(match self.part(p) {
             Some(b) => r.offset(b.area.x, b.area.y - b.scroll),
             _ => r,
+        })
+    }
+    /// What is written on the page, part after part, with a place of that part, and where on the page.
+    pub fn heard(&self) -> impl Iterator<Item = (Place, Rect, &Heard)> {
+        let parts = [(Place::Chrome(0), Some(&self.out)), (Place::Rail(0), self.rail.as_ref().map(|b| &b.out)), (Place::Body(0), self.body.as_ref().map(|b| &b.out))];
+        parts.into_iter().filter_map(|(p, o)| Some((p, o?))).flat_map(move |(p, o)| {
+            let by = self.part(p).map_or((0.0, 0.0), |b| (b.area.x, b.area.y - b.scroll));
+            o.heard.iter().map(move |h| (p, h.r.offset(by.0, by.1), h))
         })
     }
     /// Whether a place, `r` on the page, is not scrolled out of sight.

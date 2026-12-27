@@ -4,7 +4,8 @@ use super::browser::{bundle, came, chosen_ink, dots, draw_picture, same, two_lin
 use super::kit::{self, entry, style, sub, tick, Did, Entry, Menu};
 use super::win::{Button, Ev, Stage};
 use super::{drag, Env, Wish};
-use crate::ui::g;
+use crate::ui::{g, Role};
+use crate::uia;
 use crate::win::{call, capture, held, Call};
 use rancor_compose::glass::{fade, scale};
 use rancor_compose::parts::{glide, Caret, Frame};
@@ -265,6 +266,24 @@ impl Desk {
             self.caret = c;
         }
         self.dirty = true;
+    }
+    /// What lies on it, for those who cannot see it.
+    pub fn read(&self) -> super::Read {
+        let k = self.s.scale;
+        let mut v = vec![];
+        if let Some(m) = &self.menu {
+            let now = m.read(k, &mut v);
+            return (v, now);
+        }
+        let things = (0..self.things.len().min(self.at.len())).map(|n| {
+            let name = match self.things[n] {
+                Thing::One(i) => format!("{}, {}", self.items[i].shown(), self.items[i].kind.label()),
+                Thing::Pile(p, n, _) => format!("{}, {}", p.label(), plural(n as u64, "item", "items", ["element", "elementy", "elementów"])),
+            };
+            uia::Thing::new(self.rects(n).0.scale(k), name, Role::Item(self.picks.contains(&n)))
+        });
+        v.push(uia::Group { name: tr("Desktop").into(), r: self.free.scale(k), things: things.collect(), ..Default::default() });
+        (v, self.lead.map(|n| (0, n)))
     }
     fn icon(&self) -> f32 {
         self.look.size as f32
@@ -765,6 +784,7 @@ impl Desk {
 
     pub fn event(&mut self, e: &mut Env, ev: Ev) -> Result<()> {
         match ev {
+            Ev::Read(..) => {}
             Ev::Screen => {
                 self.measure()?;
                 self.arrange();
@@ -818,7 +838,7 @@ impl Desk {
                 let p = self.s.point(x, y);
                 self.released(e, b, p)?;
             }
-            Ev::Side(_) | Ev::Up(_) => {}
+            Ev::Side(_) | Ev::Pinch(..) | Ev::Up(_) => {}
             Ev::Lost => {
                 self.press = None;
                 self.band.hide(Duration::from_millis(120))?;
@@ -1261,7 +1281,7 @@ impl Desk {
         self.field.paint(r.w + 2.0 * room, r.h + 2.0 * room, k, |p| {
             p.inner(rect(room - r.x, room - r.y, self.s.w, self.s.hgt), |p| {
                 p.fill(r.inset(-3.0, -3.0), 11.0, c.accent.alpha(0.45));
-                p.fill(r, 8.0, if c.dark { rgb(0x2a2a2e) } else { Color::WHITE });
+                p.fill(r, 8.0, c.sheet(rgb(0x2a2a2e), Color::WHITE));
                 p.stroke(r.inset(0.5, 0.5), 8.0, 1.0, c.accent);
                 caret = kit::edit(p, &c, t, text, TEXT);
             })

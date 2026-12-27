@@ -189,12 +189,12 @@ fn talk(ui: &mut Ui, a: Rect) {
         let mut r = a.cut_bottom(28.0);
         let w = ui.p.measure(tr("Try again"), 12.0, 600) + 24.0;
         ui.button(r.cut_right(w).center(w, 26.0), None, tr("Try again"), Kind::Normal, Act::Phone(Dial::Again));
-        ui.text(tr("The iPhone did not take the message"), r, 13.0, 600, c.bad);
+        ui.text(tr("iPhone rejected the message"), r, 13.0, 600, c.bad);
         a.cut_bottom(4.0);
     }
     let all = p.said(who);
     if all.is_empty() {
-        return ui.empty(a, g::CHAT, tr("Nothing here yet"), tr("The iPhone decides whether it goes out as iMessage or SMS"));
+        return ui.empty(a, g::CHAT, tr("Nothing here yet"), tr("Sent via iMessage or SMS, chosen by your iPhone"));
     }
     let (_, h) = place(ui, &all, a.w);
     // A few of them stand at the bottom, next to where one writes.
@@ -214,7 +214,7 @@ fn nothing(ui: &mut Ui, a: Rect) {
     match (p.place, p.shut) {
         (Place::Here, None) => ui.empty(a, g::CHAT, if p.talks.is_empty() && p.loading { tr("Fetching the messages…") } else { tr("Choose somebody") }, ""),
         (Place::Here, Some(Shut::Closed)) => {
-            ui.empty(a, g::LOCK, tr("The iPhone does not show its messages yet"), tr("On it: Settings, Bluetooth, the ⓘ next to this computer, “Show Notifications”"));
+            ui.empty(a, g::LOCK, tr("iPhone is not sharing messages yet"), tr("On iPhone: Settings, Bluetooth, ⓘ next to this PC, “Show Notifications”"));
             mid(ui, tr("Try again"), Act::Phone(Dial::Messages));
         }
         _ => {
@@ -313,7 +313,7 @@ fn files(l: &mut List) {
     let st = l.ui.st;
     let s = &st.shared;
     l.section(tr("Files over Wi-Fi"));
-    l.toggle(tr("A page for the phone"), tr("Send photos, files and texts both ways. For every phone, in the browser it has"), st.cfg.share.on, |c| c.share.on ^= true);
+    l.toggle(tr("A page for the phone"), tr("Send photos, files and text both ways in any phone browser"), st.cfg.share.on, |c| c.share.on ^= true);
     if !st.cfg.share.on {
         return;
     }
@@ -332,10 +332,10 @@ fn files(l: &mut List) {
             }
         }
         let (title, sub) = match &s.address {
-            _ if s.failed => (tr("Windows did not let the page start"), ""),
-            None => (tr("This computer is not in a network"), ""),
-            _ if s.open() => (tr("The phone is on the page"), tr("Files from there go to your downloads, texts to the clipboard.")),
-            _ => (tr("Point the camera of the phone at it"), tr("Files from there go to your downloads, texts to the clipboard.")),
+            _ if s.failed => (tr("Windows blocked the local page"), ""),
+            None => (tr("This PC is not on a network"), ""),
+            _ if s.open() => (tr("The phone is on the page"), tr("Received files go to Downloads; text to clipboard.")),
+            _ => (tr("Point the camera of the phone at it"), tr("Received files go to Downloads; text to clipboard.")),
         };
         ui.text(title, a.cut_top(24.0), 14.0, 600, c.text);
         ui.para(sub, a.cut_top(54.0), 13.0, c.dim);
@@ -345,23 +345,18 @@ fn files(l: &mut List) {
             ui.button(rect(b.x, b.y, w, b.h), None, tr("Copy the address"), Kind::Normal, Act::Copy(link.clone()));
         }
     }
-    l.note(tr("Windows asks once whether Rancor may be reached: allow it for private networks. Only those who have this address get in, and only from the same Wi-Fi. It is not encrypted, so use it at home and not in a café."));
+    l.note(tr("Allow private networks when Windows asks. Accessible only on your Wi-Fi with this secret URL. Unencrypted: use at home, not on public Wi-Fi."));
     if s.public {
-        l.button(
-            tr("Windows takes this network for a public one"),
-            tr("Its firewall then keeps the phone out. If it is yours, make it a private one"),
-            tr("Open"),
-            Act::Url("ms-settings:network".into()),
-        );
+        l.button(tr("Windows treats this network as public"), tr("Firewall blocks your phone. Set this network to Private if it is yours"), tr("Open"), Act::Url("ms-settings:network".into()));
     }
     l.button(tr("A new address"), tr("The old one stops working"), tr("Change"), Act::Share(Hand::Fresh));
 }
 fn link(l: &mut List) {
     let st = l.ui.st;
     let (cfg, p) = (&st.cfg.phone, &st.phone);
-    l.toggle(tr("An iPhone next to this computer"), tr("Notifications, calls, music and messages over Bluetooth. Nothing is installed on it"), cfg.on, |c| c.phone.on ^= true);
+    l.toggle(tr("An iPhone next to this computer"), tr("Alerts, calls, music and messages over Bluetooth; no phone app needed"), cfg.on, |c| c.phone.on ^= true);
     if !cfg.on {
-        l.note(tr("Everything stays between the two of them: no account, no internet. It works while the iPhone is in the same room."));
+        l.note(tr("Direct Bluetooth link: no account, no internet. Works while your iPhone is nearby."));
         return;
     }
     let sub = match (p.place, p.battery) {
@@ -377,10 +372,10 @@ fn link(l: &mut List) {
     };
     l.item(g::PHONE, p.place == Place::Here, &p.called(), &sub, label, act);
     if p.place == Place::Closed {
-        l.note(tr("On the iPhone: Settings, Bluetooth, the ⓘ next to this computer. Switch on “Share System Notifications”."));
+        l.note(tr("On iPhone: Settings, Bluetooth, ⓘ next to this PC. Enable “Share System Notifications”."));
     }
     if let Some((name, pin)) = &p.pin {
-        l.section(tr("Is it the same one?"));
+        l.section(tr("Do codes match?"));
         if let Some(r) = l.block(if pin.is_empty() { 82.0 } else { 134.0 }) {
             let ui = &mut *l.ui;
             let c = ui.c;
@@ -399,9 +394,9 @@ fn link(l: &mut List) {
         }
     } else if p.meeting {
         l.section(tr("Connect"));
-        l.note(tr("1. On the iPhone, open Settings and then Bluetooth, and leave it open."));
-        l.note(tr("2. Choose the iPhone here, or the name of this computer there."));
-        l.note(tr("3. Both show a number. If it is the same, agree to it on both."));
+        l.note(tr("1. On iPhone, open Settings › Bluetooth and keep it open."));
+        l.note(tr("2. Pick your iPhone here, or this PC’s name there."));
+        l.note(tr("3. Confirm the matching code shown on both devices."));
         for n in &p.near {
             l.item(g::PHONE, false, &n.name, "", if p.pairing { "" } else { tr("Connect") }, Act::Phone(Dial::Near(n.id.clone())));
         }
@@ -411,25 +406,25 @@ fn link(l: &mut List) {
         if let Some(f) = p.failed {
             l.note(match f {
                 Failed::Refused => tr("It said no. Try again and agree on both of them."),
-                Failed::Late => tr("It took too long. Leave the Bluetooth settings open on the iPhone and try again."),
-                Failed::Stale => tr("One of them still remembers the other. Remove this computer on the iPhone and the iPhone in the Bluetooth settings of Windows, then try again."),
-                Failed::Other(_) => tr("That did not work. Switch Bluetooth on the iPhone off and on, and try again."),
+                Failed::Late => tr("Pairing timed out. Keep Bluetooth settings open on iPhone and retry."),
+                Failed::Stale => tr("Stale pairing found. Forget this PC on iPhone and forget iPhone in Windows Bluetooth settings, then retry."),
+                Failed::Other(_) => tr("Pairing failed. Toggle Bluetooth off and on on your iPhone, then retry."),
             });
         }
         if p.hidden {
-            l.note(tr("The Bluetooth of this computer cannot be found by an iPhone, so choose the iPhone here."));
+            l.note(tr("This PC’s Bluetooth isn’t discoverable by iPhone; select your iPhone here instead."));
         }
     }
     files(l);
     l.section(tr("What comes over"));
-    l.toggle(tr("Notifications"), tr("Dismissed here, they are gone there as well"), cfg.notes, |c| c.phone.notes ^= true);
-    l.toggle(tr("Calls"), tr("Accept or decline them. The sound stays on the iPhone, Windows lets nobody else have it"), cfg.calls, |c| c.phone.calls ^= true);
-    l.toggle(tr("Music"), tr("What plays there, when nothing plays here"), cfg.music, |c| c.phone.music ^= true);
+    l.toggle(tr("Notifications"), tr("Dismissing here clears them on the phone too"), cfg.notes, |c| c.phone.notes ^= true);
+    l.toggle(tr("Calls"), tr("Accept or decline calls. Audio stays on iPhone due to Windows limits"), cfg.calls, |c| c.phone.calls ^= true);
+    l.toggle(tr("Music"), tr("Shows phone media when nothing plays here"), cfg.music, |c| c.phone.music ^= true);
     l.toggle(tr("Battery"), "", cfg.battery, |c| c.phone.battery ^= true);
-    l.toggle(tr("Messages"), tr("Read and write them. Without groups and pictures, those the iPhone keeps"), cfg.messages, |c| c.phone.messages ^= true);
-    l.toggle(tr("Pictures of apps and songs"), tr("From the App Store. Apple learns which ones are asked for"), cfg.pictures, |c| c.phone.pictures ^= true);
+    l.toggle(tr("Messages"), tr("Read and reply. Group chats and images stay on the iPhone"), cfg.messages, |c| c.phone.messages ^= true);
+    l.toggle(tr("Pictures of apps and songs"), tr("From App Store (Apple sees requested titles)"), cfg.pictures, |c| c.phone.pictures ^= true);
     l.section(tr("On the iPhone"));
-    l.note(tr("Settings, Bluetooth, the ⓘ next to this computer: “Share System Notifications” for notifications, calls and music, “Show Notifications” for messages and “Sync Contacts” for names. After it was restarted, unlock it once."));
+    l.note(tr("Settings › Bluetooth › ⓘ beside this PC: enable “Share System Notifications” (alerts, calls, music), “Show Notifications” (messages) and “Sync Contacts” (names). Unlock once after a restart."));
     if p.place == Place::Here {
         if cfg.messages {
             l.link(tr("Open the messages"), "", Act::Open(What::Messages));

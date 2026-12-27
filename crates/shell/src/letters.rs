@@ -93,7 +93,7 @@ impl App {
             return;
         }
         if s.all.is_empty() {
-            return self.say(tr("Nothing to click here"), tr("This program does not say what is in its window"));
+            return self.say(tr("Nothing to click here"), tr("This app does not expose its controls"));
         }
         let n = s.all.len();
         let Ok(mut l) = Letters::new(self, s) else { return };

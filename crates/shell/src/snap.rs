@@ -115,11 +115,7 @@ fn part(t: Tool) -> (char, &'static str) {
     }
 }
 pub fn plate(c: &Palette) -> Color {
-    if c.dark {
-        rgb(0x1c1c1f).alpha(0.94)
-    } else {
-        Color::WHITE.alpha(0.96)
-    }
+    c.sheet(rgb(0x1c1c1f).alpha(0.94), Color::WHITE.alpha(0.96))
 }
 
 impl Board {

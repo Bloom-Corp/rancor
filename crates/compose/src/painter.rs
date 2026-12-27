@@ -417,6 +417,22 @@ impl Bitmap {
     }
 }
 
+/// Something that was written, for those who have it read to them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Heard {
+    pub r: Rect,
+    pub text: String,
+    /// It is large and bold, so it stands above what comes next.
+    pub head: bool,
+}
+/// A sign of the icon font: it says something only to those who see it.
+pub fn is_sign(c: char) -> bool {
+    ('\u{E000}'..='\u{F8FF}').contains(&c)
+}
+thread_local! {
+    static EAR: RefCell<Option<Vec<Heard>>> = const { RefCell::new(None) };
+}
+
 pub struct Painter<'a> {
     dc: &'a ID2D1DeviceContext,
     gfx: &'a Gfx,
@@ -729,8 +745,31 @@ impl<'a> Painter<'a> {
             unsafe { self.dc.DrawGeometry(&g, &b, width, &self.gfx.shared.round) }
         }
     }
+    /// Paint, and note everything that is written, also what is out of sight. The places are as this painter counts them.
+    pub fn hear(&mut self, on: bool, draw: impl FnOnce(&mut Painter)) -> Vec<Heard> {
+        if !on {
+            draw(self);
+            return vec![];
+        }
+        let was = EAR.replace(Some(vec![]));
+        draw(self);
+        let mut v = EAR.replace(was).unwrap_or_default();
+        let (x, y) = (self.base.M31 / self.scale, self.base.M32 / self.scale);
+        v.iter_mut().for_each(|h| h.r = h.r.offset(-x, -y));
+        v
+    }
+    fn note(&self, s: &str, r: Rect, size: f32, weight: u16) {
+        EAR.with_borrow_mut(|e| {
+            let Some(v) = e else { return };
+            let text = s.trim();
+            if text.chars().any(|c| c.is_alphanumeric() || is_sign(c)) {
+                v.push(Heard { r: r.offset(self.base.M31 / self.scale, self.base.M32 / self.scale), text: text.into(), head: size >= 16.0 && weight >= 600 });
+            }
+        });
+    }
     /// One line, vertically centred in `a`, ending with an ellipsis when it does not fit.
     pub fn text(&self, s: &str, a: Rect, t: TextStyle) {
+        self.note(s, a, t.size, t.weight);
         if s.is_empty() || a.w <= 0.0 || !self.sees(a) {
             return;
         }
@@ -746,6 +785,7 @@ impl<'a> Painter<'a> {
     }
     /// Text whose parts differ, from the top left corner of `a`; `wrap` of the style counts.
     pub fn rich(&self, s: &str, a: Rect, t: TextStyle, runs: &[Run]) {
+        self.note(s, a, t.size, t.weight);
         if s.is_empty() || !self.sees(a) {
             return;
         }
@@ -807,6 +847,7 @@ impl<'a> Painter<'a> {
     }
     /// A glyph from the system icon font, centred in `a`.
     pub fn icon(&self, glyph: char, a: Rect, size: f32, col: Color) {
+        self.note(glyph.encode_utf8(&mut [0; 4]), a, 0.0, 0);
         if !self.sees(a) {
             return;
         }

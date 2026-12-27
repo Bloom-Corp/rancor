@@ -1,0 +1,306 @@
+# Start
+
+## Get started and bring the taskbar back
+~ About
+Open Rancor to replace the Windows taskbar with a menu bar, dock and search. On first launch you pick your style, glass and what to take over; press Show next to Welcome under About to see that tour again.
+To bring the Windows taskbar back right away, choose Quit from Rancor’s menu or under About. Hold Shift while signing in to skip Rancor for that session, or run rancor --restore if it stopped unexpectedly.
+
+## Updates and rolling back
+~ About
+Rancor checks GitHub every six hours for updates and notifies you first. Choose Look for a new one under About to check manually. Set New versions to Tell me first, By themselves or Off.
+Each download is checked against its SHA-256 and signature before running. Updates wait when you play games, watch video or share a call. If a new build fails to start, Rancor swaps back to the previous one automatically.
+
+## Windows on ARM
+There is a build for Windows on ARM computers alongside the standard x64 build. It includes the built-in Terminal engine compiled for ARM.
+This ARM build has not yet been tested by hand on a real ARM computer, so report any issues you hit on the project’s issues page.
+
+## Keyboard shortcuts
+~ Keys
+Press Win for Start and search, Win+Tab for all windows and desktops, Win+A for quick settings, Win+N for Notification Centre and Win+B for background icons.
+Win+V opens clipboard history, Win+Shift+S takes a screenshot, Win+Shift+R records the screen, Win+Shift+P floats a window in a corner and Win+Shift+D draws on screen. Each switch under Shortcuts lets you leave a key to Windows. While an elevated window is in front, Windows keeps these keys to itself.
+
+## Use Rancor with the keyboard alone
+~ Keys
+In Files, previews and the board, press Tab to move from button to button with a focus ring, Shift+Tab to go back and F6 to do the same even while typing. Arrow keys move within a group and adjust sliders. Enter or Space activates, Esc ends focus, and the menu key or Shift+F10 opens the item’s context menu.
+In small apps Tab moves focus the same way. In Text use F6 because Tab types a tab. In Terminal use Ctrl+F6 because terminal programs use F6 themselves.
+
+## Touch screens
+Swipe up or down with one finger to scroll lists, pages and text in Files, previews, all small apps, panels and Settings; scrolling coasts briefly after you lift. One finger sideways still drags files and sliders.
+Tap to click and press and hold to right-click. In pictures and on the board one finger drags or draws and two move and zoom. With Rancor's own desktop, one finger drags icons. Tested only with simulated touch so far, not yet on real hardware.
+
+## Screen readers
+~ Ease
+Screen readers such as Narrator and NVDA can read Rancor’s panels, Files, previews and all eleven built-in apps. Controls expose their names, roles, states and live status notices.
+Text on PDF pages inside Preview is not read aloud by screen readers yet. Open Accessibility to adjust Windows Narrator and related options.
+
+## Contrast themes
+~ Ease
+Turn on a Windows contrast theme under Accessibility and Rancor switches automatically. It uses only your theme’s colours, draws a clear border around controls and panels, and turns off translucency so nothing shines through.
+When you leave the contrast theme or pick a different one in Windows, Rancor updates immediately with no restart needed.
+
+# The bar
+
+## Bar and dock or separate pills
+~ Bar
+Under Bar, set What the bar is to Mac for a top menu bar and dock, or Pill for one row of floating islands around a central pill. On Pill, drag islands along the bar to reorder them.
+Set Place on the screen to Left, Bottom or Right for the dock, or Top or Bottom for Pill. Set Hide by itself to Never, When in the way or Always; push the pointer to the screen edge to bring it back.
+
+## Dock: pin, folders, previews and menus
+~ Bar
+Right-click an app in the dock to keep it pinned, open a new window, hide it or show its folder. Scroll the wheel over an app to flip through its windows, or drag files onto it to open them.
+Folders and Recycle Bin are in the dock by default so you can drag folders in as stacks, grids or lists; turn this off under Bar. Turn on Minimise windows into their app to fold windows into their icon instead of live dock previews.
+
+## The island in the menu bar
+~ Island
+In Mac style, Island in the menu bar is on by default to show playback, timers, downloads, upcoming events and device alerts at the top centre. Choose Shape between Part of the bar and Pill, or turn on Black for a solid island.
+Pointing opens it by default (or click); turn off Open by pointing if you prefer clicking only. Drop files onto the island for its shelf or to send to a phone. It also holds a mirror; the camera runs only while open.
+
+## Clock, calendar and world clock
+~ Feeds
+Click the clock to open Notification Centre with your calendar and events. Under General choose 24 h, 12 h or Automatic for the clock; Week starts on Monday is on by default and can be turned off there.
+To show a second time zone, enter a major city under City in Weather and accounts and enable the World clock island under Bar. Time zones come from Windows with no network request.
+
+## Weather
+~ Feeds
+Open Weather and accounts, type your town under Town and click Choose. Pick °C or °F under Units.
+Weather data comes from Open-Meteo and stays off until you choose a town. Remove the town to stop checking weather.
+
+## Background icons near the clock
+~ Bar
+Press Win+B or click the overflow arrow beside the clock to reach tray icons from apps running in the background. You can open their menus and navigate them with the keyboard.
+When Rancor quits, those icons return straight to Windows Explorer’s notification area.
+
+## Menus of the app in front
+~ Bar
+In Mac style, the top menu bar displays the menus of the active app. Classic desktop programs expose their full native menus, submenus and disabled states.
+Apps that draw custom menus get shortcut-driven File, Edit and View menus instead. Windows keeps prompts and elevated apps off limits, so Rancor cannot inspect or send keys to them.
+
+# Panels
+
+## Home panel
+~ Home
+In Pill style, click the home icon or press Win+W to open Home panel with cards for music, timer and focus, clipboard history, to-dos, notifications and today’s schedule. Click a card to expand it in place and press Esc to go back.
+Toggle each card under What the pill opens in Home panel settings. Turn on Lyrics there to fetch synced song lines from LRCLIB by title and artist; it stays off until enabled.
+
+## Quick settings
+Press Win+A or click the status controls on the bar to toggle Wi-Fi, Bluetooth, night light, quiet mode, screenshot, colour picker and cast, and to drag volume and brightness sliders.
+Click the network, Bluetooth or sound rows to pick a Wi-Fi network, paired device or audio output directly. Power modes switch between Efficiency, Balanced and Performance.
+
+## Notification Centre
+~ Alerts
+Press Win+N or click the clock in Mac style to open Notification Centre. Notifications stack by app above widgets for media, calendar, weather, batteries, world clock, screen time, to-dos and clipboard.
+Turn on Do not disturb to hold new alerts quietly, or set a schedule with Quiet every night. Offer login codes is on by default so one-time codes from messages copy in one click; switch it off under Notifications. Windows must allow notification access for alerts to appear.
+
+## Start and search
+~ Search
+Press Win and type to find apps, files, open windows, settings, notes and clipboard items. Type sums like 48*1.19, units like 10 km in miles, dates like days until 24 dec, or plain commands such as make this smaller than 2 MB or quiet until 3.
+Use arrow keys to move, Enter to open, Ctrl+Enter for administrator and Ctrl+Shift+C to copy a path. Turn on Convert currencies to fetch daily European Central Bank rates; it is off by default.
+
+## Profiles
+~ Profiles
+Press Win+F1 to F4 to switch profiles for work, gaming or coding, swapping the dock, appearance, open apps and quiet rules. Press the same key again to revert everything the profile changed.
+Each profile can trigger automatically from a game, monitor, Wi-Fi network or schedule. Its panel shows relevant info such as upcoming meetings, local ports and git branches, or games and system load.
+
+# Windows
+
+## Window layout and edges
+~ Tiles
+Pull windows to the edges is on by default: drag to sides for halves, corners for quarters or the bottom for thirds; hold Alt to move freely. Win + arrow keys is also on; press again for thirds. Turn either off under Window layout.
+Save the current arrangement under Layouts in Window layout. Optional switches add Red, yellow and green buttons, Mark the window in front, Dim the rest and Title bars like the panels.
+
+## All windows and desktops
+~ Keys
+Press Win+Tab, swipe up with three fingers or use a hot corner to fan every open window live across the screen, with virtual desktops along the top. Click a window or use arrows and Enter to switch, Space to peek closer and the corner button to close.
+Drag a window onto a desktop strip to move it. Alt+Tab opens a live window switcher where typing filters the list and Del closes the chosen window.
+
+## Ring and drop shelf
+~ Ring
+Press Win+Q to open the tool ring around the pointer; flick toward one or press its letter. Win and the right button snaps the window under the pointer into halves, corners, thirds or another monitor.
+Shake what you drag summons a temporary shelf that stores file paths, not copies; drag them out wherever you want them. All three are on by default and can be turned off under Ring and shelf.
+
+## Rancor's own desktop
+~ Desktop
+Turn on Rancor's own desktop under Desktop for icons that stay put, Space for Quick Look and a glass menu. Turn on Stacks to group files by kind, clicking a stack to fan it out.
+Choose a video under Live wallpaper to play silently behind windows; it pauses when covered and skips battery unless Also on battery is on. Add widgets from the same page and drag them into place. Quitting Rancor restores the Windows desktop icons.
+
+# Tools
+
+## Screenshots and scrolling screenshots
+~ Alerts
+Press Win+Shift+S or Print Screen to freeze every monitor, open menus included. Drag an area, click a window or capture the whole screen; hold Space to move the box, Shift for a square, or choose a scrolling screenshot to stitch a long page automatically.
+Copy text runs OCR locally on your PC. Screenshots is on by default so captures wait briefly in the pill, and Keep screenshots in Pictures saves them to Pictures in Screenshots; both can be turned off under Notifications.
+
+## Recording the screen
+~ Alerts
+Press Win+Shift+R to record an area, window or full screen with system audio and optional microphone; press it again or click stop in the island to finish. Videos save under Videos in Screen recordings.
+Zoom on clicks is on by default under Films of the screen. Turn on Show the keys (only shortcuts and special keys, never typed text) or The camera in a corner if you want them. A gaming profile can also keep the last 30 seconds on Win+Shift+G.
+
+## Clipboard history
+~ Privacy
+Press Win+V to open everything you copied: text, links, colours, files and images. Type to search, Enter to paste back into the previous window, or pin entries to keep them.
+Clipboard history is on from the start; turn it off with Remember what I copy under Privacy. Passwords flagged by password managers are skipped, and entries stay local on your PC.
+
+## Quick notes
+~ Keys
+Press Win+Shift+N to pop open quick notes over any window. Start a line with a dash for bullets or empty square brackets for a checklist, pin important notes and search them right from Start.
+Notes save automatically on your PC inside Rancor’s data folder and can sync across computers if you pick a shared folder under General.
+
+## Drawing on the screen
+~ Keys
+Press Win+Shift+D to draw arrows, boxes and notes directly over any window, presentation or call. It works as a transparent layer above everything on screen.
+Clear your strokes or press Esc to close the overlay and return straight to what was underneath.
+
+## The infinite board
+~ Keys
+Press Win+Shift+B to open an endless canvas saved in the open Excalidraw format under Documents in Boards, so files open in both apps. Draw a rough line, box, oval or diamond and hold still for a moment to snap it neat.
+Arrows stay anchored as shapes move. Dropped files and links become clickable cards; programs only reveal their folder instead of running, so shared boards cannot launch apps.
+
+## Marked text bar
+~ Input
+Select text in most browsers, editors or documents to reveal a small bar to copy, search, translate or save it as a note. It never appears in password fields, and the menu button excludes an app permanently.
+A small bar at the text you mark is on by default; turn it off under Mouse and keyboard. Nothing leaves your PC until you press Search or Translate, which open in your browser. Games and some custom apps do not expose selected text.
+
+## Click letters, text shortcuts and emoji
+~ Input
+Press Win+F to place short key labels on clickable controls in the front window; type the letters to click, or hold Shift to right-click. Some apps and most games do not expose controls, and browsers take a moment the first time.
+Press Win + . to search and insert emoji and symbols; turn it off under Mouse and keyboard if you prefer. On the same page, add Text shortcuts so a short word expands after a space.
+
+# Files
+
+## Browsing, views and Quick Look
+~ Files
+Press Win+E to open Files with icon, list and column views, tabs, coloured tags and drag-and-drop. Tags stay attached after renames and moves on the same drive without modifying your files.
+Select any item and press Space for Quick Look without launching another app. Open folders in Files and Open and save with Files are on by default under General, and can be turned off there.
+
+## Preview, PDFs, pictures and video cuts
+~ Files
+Press Space or open a file in Preview to view images, video, audio, PDFs, Markdown and code. Draw with pen, highlighter, arrow, box, oval, text, crop or blur; choose Safe to share to cover detected faces and numbers (always double-check yourself).
+In PDFs, merge, split, reorder, rotate, fill forms, sign, lock or run local OCR. For video, drag Start of the clip and End of the clip to trim, or click Zoom in here on screen recordings. Originals stay safe when saving copies.
+
+## Rules for folders
+~ Files
+Under Files and rules, pick Ready ones… or For a folder… to set up automatic rules such as moving old screenshots to the Recycle Bin or sorting Downloads by kind. Rules stay off until you switch them on.
+Each rule previews which files match before running. Folders, shortcuts and hidden items are left alone, and anything moved by a rule can be undone for a week under Done in the last week.
+
+## Converting files with Alt and drag
+~ Ring
+Hold Alt while dragging files to open a ring of local conversions, or choose Quick actions in Files. Convert, trim, join or shrink video and audio to a target size, turn HEIC or WebP images, build contact sheets or read QR codes.
+Cutting out subjects and blurring faces ask before downloading two free models once. Everything runs on your PC and preserves the original file.
+
+# Apps
+
+## App centre
+Open App centre from Start or search to browse, install, update and uninstall Windows apps using winget. One button updates all installed apps at once.
+It stays quiet and asks for nothing online until you turn it on inside the app. After moving from another PC, it lists your old apps so you can reinstall the ones you choose.
+
+## Photos
+Open Photos to browse all your picture folders by day, month, year and place. Large collections of thousands of photos scroll smoothly using cached thumbnails.
+Location names are looked up offline from a bundled city table, so your photos and coordinates never touch the network.
+
+## Calendar
+Open Calendar for day, week, month and year views, dragging events to reschedule. Connect iCloud, Nextcloud, Fastmail or other CalDAV accounts for two-way sync, or paste private .ics links for Google and Outlook calendars (read-only).
+Account passwords stay locked with your Windows account key. Rancor connects only to the accounts and links you add.
+
+## Clock
+Open Clock for alarms, timers, stopwatch and world clock. Alarms register with Windows Task Scheduler, so they still ring when Rancor is closed and wake the computer if Windows allows it.
+You can also start a quick timer straight from Start by typing timer 10.
+
+## Calculator
+Open Calculator for everyday maths, scientific functions, programmer whole-number modes, unit conversions and currencies.
+Quick sums and unit conversions also work directly inside Start search without opening the app.
+
+## Text
+Open Text for plain text, Markdown and source code in tabs. Large files open right away without freezing.
+Unsaved text is preserved automatically even after a crash or power cut, and Rancor warns instead of silently overwriting a file changed outside Text.
+
+## Terminal
+Open Terminal for tabs, search, PowerShell, Command Prompt, WSL distributions and the agents’ room. Built on Ghostty’s terminal engine, it renders editors, git and interactive tools accurately.
+Turn on Win+` under Shortcuts for a drop-down terminal at the top edge. Command lines in Rancor's Terminal is on by default under General, routing Open in Terminal here; switch it off there if you prefer Windows Terminal.
+
+## Player
+Open Player for music and videos from your folders with albums, playlists, a queue, subtitles and gapless playback between songs.
+Local lyrics files sitting beside a track load automatically. Video playback depends on the codecs installed in Windows.
+
+## Voice memos
+Open Voice memos to record from your microphone, system audio or both at once. Recordings save directly to Documents in Sound recordings as you speak, so a power cut cannot erase them.
+Trim clips right inside the app after recording finishes.
+
+## Camera
+Open Camera to snap photos or record video with a countdown timer, mirror view and framing lines.
+The camera turns on only while its window is visible and shuts off immediately as soon as you close it.
+
+## Assistant
+~ Agents
+Open Assistant from Start, search or Win+Shift+A (also the Copilot key). It stays off until you choose a model: Claude with a key or Claude Code, any OpenAI-compatible server, or local Ollama.
+It finds files, answers questions and runs tasks through the same safety gate as agents. Read lookups run directly, while anything that changes something shows its plan and waits for Go ahead; press Win+Esc to stop it.
+
+# Phone and computers
+
+## iPhone
+~ Phone
+Under iPhone, turn on An iPhone next to this computer and pair over Bluetooth; nothing needs installing on the phone. See notifications, accept or decline calls, check battery and music, and read or reply to messages.
+On the iPhone, tap the info icon in Bluetooth settings and enable Share System Notifications and Show Notifications. Call audio, group chats and images stay on the phone. Turn on A page for the phone to share files over Wi-Fi.
+
+## Android
+~ Friends
+Under Android and computers, turn on An Android phone and other computers, install free KDE Connect on your phone, and click Look for new ones on the same network. Confirm the matching code once on both devices.
+Reply to texts, check calls, battery and media, share files and clipboard, ring the phone or use it as a touchpad and keyboard. Everything travels encrypted inside your local network. This link is new and barely tested on other phones.
+
+## Second computer with one mouse
+~ Friends
+Under Android and computers, turn on An Android phone and other computers and pair two PCs running Rancor. One clipboard is on once paired; turn on One pointer and keyboard to push the pointer past the screen edge onto the second PC.
+Press Ctrl+Alt+Esc to pull the pointer back instantly. Remote input cannot touch sign-in screens or elevated windows. This link is new and barely tested on other PCs.
+
+## Moving to another computer
+~ Move
+Open Another computer, choose what to pack and click Pack it to save your settings, user folders and app list into a plain folder named Rancor move. On the new PC, choose Something from another computer to restore settings, copy missing files and reinstall apps via App centre.
+Under A stick for a new computer, plug in a Windows setup stick made with Microsoft’s tool to add Rancor for first sign-in. This setup-stick option has not been tried on a real new PC yet.
+
+# Agents and add-ons
+
+## Agents on this computer
+~ Agents
+Under Agents, turn on Allow agents to request desktop access and click Connect beside Claude Code or Codex (others use rancor.exe --mcp). Agents read windows as text and act only in programs you allow.
+On your desktop they ask before sending, buying or deleting; passwords, sign-ins and UAC prompts are blocked. Press Win+Esc to stop every agent. Allow changing computer settings is on by default (volume, brightness, quiet, timers, profiles).
+
+## The separate Linux room
+~ Agents
+Click Set up under Agents to create an isolated Ubuntu WSL instance for heavier agent jobs. Your Windows drives stay unmounted and root escalation is blocked; only folders you explicitly add with Open a folder in it are visible there.
+Inside the room, agents work without per-action prompts and have internet access. The island shows a live view of their screen so you can watch or take over. Rancor snapshots the room before agents start so you can roll back up to five states.
+
+## T3 Code
+~ Agents
+With the Linux room ready, start T3 Code in the room from the Agents page, then click Pair to attach it as a second machine inside T3 Code on Windows. First launch downloads the runtime and you sign in to Claude or Codex there once.
+You can also turn on T3 Code alerts under Notifications so the pill notifies you when an agent thread needs an answer. Plan limits from T3 Code are read passively from local caches by default under AI limits.
+
+## Add-ons
+~ AddOns
+Under Add-ons, click Add… to install a single JavaScript add-on file or Write one… to open a starter template in Text. Each add-on can add a widget, a ring item or a search keyword.
+Before running, Rancor displays its permission card for your approval. Every add-on runs inside a sandboxed Windows AppContainer with no file access, strict memory and CPU limits, and network access only to the HTTPS hosts you approved.
+
+# Settings and care
+
+## Windows settings inside Rancor
+~ Every
+Rancor groups Windows controls right inside Settings: Wi-Fi, Bluetooth, VPN and proxy, Sound, Screens, Wallpaper, Lock screen, Battery and power, Storage, Windows updates, Startup apps, Installed apps, Default apps, Printers, Accessibility, Account and sign-in, and Language, date and region.
+Open Everything in Windows for a searchable list of every Windows settings page. Windows-only flows such as sign-in, VPN passwords and installing updates open Windows’ own dialog.
+
+## Start picture and reopening windows
+~ Startup
+Under Start with Windows, turn on A picture until everything is there to show your wallpaper behind ribbed glass after sign-in until the bar and dock are ready, avoiding taskbar flicker. Turn on Open again what was open to reopen apps and window positions after a restart.
+Games, installers and elevated apps are skipped. Hold Shift at sign-in to bypass Rancor for one session; after two failed starts in a row it skips automatically.
+
+## Syncing between computers
+~ General
+Under General, find The same on every computer and click Choose… next to A folder they all have to pick a shared folder (such as OneDrive, Dropbox, Syncthing or a network drive). Pick which parts sync: settings, pinned apps, notes, or to-dos and events.
+Each PC writes its own file so edits do not collide; newer timestamps win, and conflicting notes keep both copies. API keys, displays, paired devices and agent permissions stay local to each PC.
+
+## Privacy and what goes online
+~ Privacy
+Every online feature is off until turned on: weather, lyrics, calendars, currency rates, GitHub, iPhone Bluetooth, Wi-Fi phone page, PC/Android links, App centre, add-on hosts, agents and assistant. Only the GitHub update check runs every six hours by default; turn it off under About.
+Conversions, OCR and cutouts stay on your PC; files leave only when you send them or share them with an agent or assistant. There is no account and no tracking.
+
+## Uninstalling Rancor
+~ About
+To stop using Rancor briefly, click Quit under About or in Rancor’s menu; the Windows taskbar returns straight away. To remove it for good, uninstall Rancor under Installed apps in Windows Settings.
+The uninstaller asks whether to delete your settings, notes and lists in your user folder too. Because Rancor relies on undocumented Windows internals, major OS updates can break something; running rancor --restore always brings back the taskbar.

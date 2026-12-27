@@ -143,7 +143,7 @@ impl App {
         match r {
             Ok(()) if self.shows(Live::Drives) => self.flash(Flash::Out(name), 4500),
             Ok(()) => self.say(tr("Can be pulled out"), &name),
-            Err(_) => self.say(&tr("{} is still in use").replace("{}", &name), tr("Close what is open on it and try again")),
+            Err(_) => self.say(&tr("{} is still in use").replace("{}", &name), tr("Close apps using it and retry")),
         }
     }
 
@@ -209,7 +209,7 @@ impl App {
         self.set(|now| *now = c);
         self.after(Tick::Save, 400);
         self.dirty |= topic::ALL;
-        self.say(tr("Your settings are back"), tr("What was there before is kept in before.rancor"));
+        self.say(tr("Your settings are back"), tr("Previous setup saved in before.rancor"));
     }
 
     // Typing a path.

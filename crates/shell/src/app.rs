@@ -1744,7 +1744,7 @@ impl App {
                         }
                     })
                 }
-                Err(_) => self.say(tr("This folder stays closed"), tr("Choose the folder of the project itself")),
+                Err(_) => self.say(tr("This folder stays closed"), tr("Pick the project folder itself")),
             },
             Msg::Step(v) => self.working(Some(v)),
             Msg::MoveTo(p, f) => self.move_to(p, f),
@@ -1984,7 +1984,7 @@ impl App {
             reduced: !sys.animations,
         };
         self.st.glass = cfg.look.glass.settled(self.modest || self.st.battery.is_some_and(|b| b.saver));
-        self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        self.st.pal = Palette::of(sys.stark, dark, accent, cfg.look.tint);
         self.frames();
     }
     /// What is around the windows of other programs.
@@ -1992,16 +1992,17 @@ impl App {
         if self.run.trial {
             return;
         }
-        let (t, pal) = (&self.st.cfg.tiles, &self.st.pal);
+        let (t, pal, own) = (&self.st.cfg.tiles, &self.st.pal, self.st.look.stark.is_none());
         frames::wear(frames::Look {
-            active: t.border.then(|| pal.accent.bits()),
+            // A contrast theme has colours of its own for them.
+            active: (t.border && own).then(|| pal.accent.bits()),
             corners: match t.corners {
                 Corners::Auto => frames::Corners::Default,
                 Corners::Round => frames::Corners::Round,
                 Corners::Small => frames::Corners::Small,
                 Corners::Square => frames::Corners::Square,
             },
-            title: t.titles.then_some(if pal.dark { (0x1e1e20, 0xf5f5f7) } else { (0xf2f2f4, 0x1d1d1f) }),
+            title: (t.titles && own).then_some(if pal.dark { (0x1e1e20, 0xf5f5f7) } else { (0xf2f2f4, 0x1d1d1f) }),
         });
     }
     /// Without transparency in Windows there is nothing to blur.

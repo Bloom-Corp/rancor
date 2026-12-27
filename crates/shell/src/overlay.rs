@@ -973,6 +973,7 @@ impl Overlay {
         if v != self.region {
             win::region(self.input, &v);
             self.region = v;
+            win::rolls(self.input, [&self.pop, &self.sheet, &self.menu, &self.sub].into_iter().flatten().map(|s| px(s.rect, k)).collect());
         }
     }
 

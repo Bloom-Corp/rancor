@@ -63,6 +63,12 @@ impl App {
                     m.from = at.from;
                 }
             }
+            Act::Topic(i) => {
+                // From a search it comes first; in the list it opens where it is.
+                let there = matches!(self.shown.panel.as_ref().map(|p| &p.what), Some(What::Settings(Page::Help))) && self.st.draft(Field::Settings).trim().is_empty();
+                self.st.topic = if there && self.st.topic.is_some_and(|t| t.0 == i) { None } else { Some((i, !there)) };
+                self.open(What::Settings(Page::Help), Some(at.monitor), None)
+            }
             Act::Leaf(on) => {
                 let (v, i) = &mut self.st.trail;
                 let to = if on { *i + 1 } else { i.wrapping_sub(1) };
@@ -666,7 +672,7 @@ impl App {
             Act::AddOn(m) => self.addon_act(m),
             Act::ClaudeSetup => {
                 match crate::install::claude_setup() {
-                    Ok(()) => self.say("Claude Code", tr("Connected. The limits appear after its next answer.")),
+                    Ok(()) => self.say("Claude Code", tr("Connected. Limits will show after the next reply.")),
                     Err(e) => self.say(tr("That did not work"), &e),
                 }
                 self.st.claude_ready = crate::install::claude_ready();
@@ -1087,7 +1093,7 @@ impl App {
                         c.input.shorts.push((a.clone(), b.clone()));
                     });
                 }
-                None => self.say(tr("Write a short word, an equals sign and the long text"), ""),
+                None => self.say(tr("Enter a shortcut, an equals sign and the expanded text"), ""),
             },
             Field::Todo | Field::Agenda => {
                 let today = self.st.today();
@@ -1134,7 +1140,7 @@ impl App {
             Field::Calendar => {
                 let url = text.replacen("webcal://", "https://", 1);
                 if url.starts_with("http://") {
-                    self.say(tr("Only addresses that start with https:// work"), "");
+                    self.say(tr("Only https:// addresses are allowed"), "");
                 } else if url.starts_with("https://") {
                     clear(self);
                     self.set_field(None);
@@ -1149,7 +1155,7 @@ impl App {
                 // Explorer copies paths in quotes.
                 let from = text.trim().trim_matches('"').to_string();
                 if from.starts_with("http://") {
-                    self.say(tr("Only addresses that start with https:// work"), "");
+                    self.say(tr("Only https:// addresses are allowed"), "");
                 } else if from.starts_with("https://") || std::path::Path::new(&from).is_file() {
                     clear(self);
                     self.set_field(None);

@@ -34,7 +34,7 @@ pub fn draw(ui: &mut Ui, step: u8) {
     if step == 0 {
         ui.text(tr("Tear off the taskbar."), a.cut_top(42.0), 30.0, 700, c.text);
         a.cut_top(4.0);
-        ui.para(tr("Music, search, timers, windows and files, all in one piece of glass. Make it yours in four quick steps."), a, 15.0, c.dim);
+        ui.para(tr("Music, search, timers, windows and files in glass. Set it up in four quick steps."), a, 15.0, c.dim);
         ui.button(foot.cut_right(168.0), None, tr("Make it mine"), Kind::Primary, Act::Open(What::Welcome(1)));
         ui.button(foot.cut_right(150.0).inset(6.0, 0.0), None, tr("Skip"), Kind::Quiet, Act::Close);
         ui.text(tr("No account. No tracking."), foot, 13.0, 400, c.dim);
@@ -53,7 +53,7 @@ pub fn draw(ui: &mut Ui, step: u8) {
     }
     match step {
         1 => {
-            head(ui, &mut a, tr("Pick your shape."), tr("Look around while you choose: your screen changes with you."));
+            head(ui, &mut a, tr("Pick your shape."), tr("Your screen updates live as you pick each option."));
             let mac = st.mac();
             let cells = a.cut_top(238.0).columns(2, 16.0);
             for (r, style, name, sub) in [(cells[0], Style::Pill, tr("Pill"), tr("One row of islands around the pill")), (cells[1], Style::Mac, "Mac", tr("A menu bar and a dock"))] {
@@ -72,7 +72,7 @@ pub fn draw(ui: &mut Ui, step: u8) {
             }
         }
         2 => {
-            head(ui, &mut a, tr("Pour your glass."), tr("Clear or tinted, it keeps its text readable."));
+            head(ui, &mut a, tr("Pour your glass."), tr("Clear or tinted, text stays easy to read."));
             let now = st.glass;
             let cells = a.cut_top(146.0).columns(4, 12.0);
             for (r, kind, name) in
@@ -92,14 +92,14 @@ pub fn draw(ui: &mut Ui, step: u8) {
             ui.segments(a.cut_top(42.0), &[(tr("Dark"), Theme::Dark), (tr("Light"), Theme::Light), (tr("Like Windows"), Theme::Auto)].map(|(n, x)| (n.into(), t == x, set(x))));
         }
         3 => {
-            head(ui, &mut a, tr("Let it take over."), tr("Everything here can be undone with one click."));
+            head(ui, &mut a, tr("Pick replacements."), tr("Every change can be undone in one click."));
             let g = &st.cfg.general;
             type Row<'a> = (&'a str, &'a str, bool, Act);
             let all = st.cfg.is_everywhere();
             let rows: [Row; 4] = [
                 (tr("Rancor everywhere"), tr("All of these, the desktop, folders, dialogs and the lock screen"), all, Act::Everywhere(!all)),
-                (tr("Replace the taskbar"), tr("Quit at any time and your taskbar comes back"), g.replace_taskbar, Act::Set(Rc::new(|c| c.general.replace_taskbar ^= true))),
-                (tr("Windows key and Alt+Tab"), tr("Open Start and the window switcher from here"), g.win_key && g.alt_tab, {
+                (tr("Replace the taskbar"), tr("Quit anytime to restore the Windows taskbar"), g.replace_taskbar, Act::Set(Rc::new(|c| c.general.replace_taskbar ^= true))),
+                (tr("Windows key and Alt+Tab"), tr("Use Rancor’s Start and window switcher instead"), g.win_key && g.alt_tab, {
                     let on = !(g.win_key && g.alt_tab);
                     Act::Set(Rc::new(move |c| (c.general.win_key, c.general.alt_tab) = (on, on)))
                 }),
@@ -115,16 +115,16 @@ pub fn draw(ui: &mut Ui, step: u8) {
             }
         }
         _ => {
-            head(ui, &mut a, tr("Eight moves, and it is yours."), tr("The rest finds you. All keys are in the settings."));
+            head(ui, &mut a, tr("Eight quick actions, all here."), tr("Full list lives under Shortcuts in Settings."));
             let keys: [(&[&str], &str); 8] = [
                 (&["Win"], tr("Search everything")),
                 (&["Win", "Tab"], tr("All windows at once")),
                 (&["Win", "N"], tr("Notification Centre")),
                 (&["Win", "V"], tr("What you copied")),
-                (&["Win", "Shift", "S"], tr("Catch the screen and draw on it")),
+                (&["Win", "Shift", "S"], tr("Capture the screen and mark it up")),
                 (&["Win", "Q"], tr("Tools around the pointer")),
                 (&["Win", "F1"], tr("Ready for work, games or code")),
-                (&[tr("Shake")], tr("A shelf for what you are dragging")),
+                (&[tr("Shake")], tr("Holding shelf for dragged files")),
             ];
             let two = a.columns(2, 12.0);
             for (i, (caps, what)) in keys.into_iter().enumerate() {

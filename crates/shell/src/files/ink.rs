@@ -505,18 +505,7 @@ impl Ink {
     }
     /// What the tool does, in words.
     pub fn says(&self) -> &'static str {
-        match self.tool {
-            Tool::Select => tr("Choose and move"),
-            Tool::Pen => tr("Pen"),
-            Tool::Marker => tr("Highlighter"),
-            Tool::Arrow => tr("Arrow"),
-            Tool::Line => tr("Line"),
-            Tool::Box => tr("Rectangle"),
-            Tool::Oval => tr("Oval"),
-            Tool::Text => tr("Text"),
-            Tool::Hide => tr("Blur something out"),
-            Tool::Crop => tr("Crop"),
-        }
+        named(self.tool)
     }
 
     pub fn paint(&mut self, s: &Stage, c: &Palette) -> Result<()> {
@@ -610,8 +599,8 @@ impl Ink {
         let c = *c;
         self.bar.paint(s, b, |p, v| {
             let q = if two { 20.0 } else { ROW / 2.0 };
-            p.fill(b, q, if c.dark { rgb(0x29292d).alpha(0.97) } else { Color::WHITE.alpha(0.97) });
-            p.stroke_gradient(b.inset(0.5, 0.5), q, 1.0, &[(0.0, c.text.alpha(0.2)), (1.0, c.text.alpha(0.09))], false);
+            p.fill(b, q, c.sheet(rgb(0x29292d).alpha(0.97), Color::WHITE.alpha(0.97)));
+            p.stroke_gradient(b.inset(0.5, 0.5), q, 1.0, &c.hair(), false);
             let line = |p: &Painter, x: f32, y: f32| p.fill(rect(x + gap / 2.0 - 0.5, y + 13.0, 1.0, ROW - 26.0), 0.0, c.line);
             let (mut x, mut y) = (b.x + 7.0, b.y);
             for t in TOOLS {
@@ -620,7 +609,7 @@ impl Ink {
                 if on {
                     p.fill(r, 17.0, c.accent);
                 }
-                icon(p, t, r, if on { Color::WHITE } else { c.text });
+                icon(p, t, r, if on { c.on() } else { c.text });
                 spot(v, r, if on { -1.0 } else { 17.0 }, Act::Ink(Do::Tool(t)));
                 x += 34.0;
             }
@@ -646,7 +635,7 @@ impl Ink {
                 }
                 p.circle(cx, cy, 7.0, rgb(hex));
                 p.oval(rect(cx - 7.0, cy - 7.0, 14.0, 14.0), 1.0, c.text.alpha(0.2));
-                spot(v, r, -1.0, Act::Ink(Do::Color(i)));
+                spot(v, r, if i == color { kit::CHOSEN } else { kit::CHOICE }, Act::Ink(Do::Color(i)));
                 x += 25.0;
             }
             line(p, x, y);
@@ -712,5 +701,27 @@ pub fn icon(p: &Painter, t: Tool, r: Rect, c: Color) {
             }
         }
         Tool::Crop => p.icon(g::CROP, r, 15.0, c),
+    }
+}
+/// A tool, in words.
+/// What the colours and the widths are called.
+pub fn tone(i: usize) -> &'static str {
+    [tr("Red"), tr("Orange"), tr("Yellow"), tr("Green"), tr("Blue"), tr("Purple"), tr("Black"), tr("White")][i.min(7)]
+}
+pub fn width(i: usize) -> &'static str {
+    [tr("Thin"), tr("Medium"), tr("Thick")][i.min(2)]
+}
+pub fn named(t: Tool) -> &'static str {
+    match t {
+        Tool::Select => tr("Choose and move"),
+        Tool::Pen => tr("Pen"),
+        Tool::Marker => tr("Highlighter"),
+        Tool::Arrow => tr("Arrow"),
+        Tool::Line => tr("Line"),
+        Tool::Box => tr("Rectangle"),
+        Tool::Oval => tr("Oval"),
+        Tool::Text => tr("Text"),
+        Tool::Hide => tr("Blur something out"),
+        Tool::Crop => tr("Crop"),
     }
 }

@@ -147,13 +147,13 @@ pub fn page(computer: &str) -> String {
         ("{send}", tr("Send to the computer")),
         ("{pick}", tr("Photos, videos and files")),
         ("{here}", tr("For you")),
-        ("{none}", tr("What you send from the computer shows up here")),
+        ("{none}", tr("Files sent from your PC appear here")),
         ("{write}", tr("Text or a link")),
         ("{copy}", tr("Put it on the clipboard")),
         ("{take}", tr("Copy the text from the computer")),
         ("{sent}", tr("Sent")),
         ("{lost}", tr("The computer does not answer")),
-        ("{home}", tr("Tip: Share, then Add to Home Screen, and it is always at hand.")),
+        ("{home}", tr("Tip: Share › Add to Home Screen for quick access.")),
     ];
     for (k, t) in texts {
         p = p.replace(k, &safe(t));

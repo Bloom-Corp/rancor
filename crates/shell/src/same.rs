@@ -198,7 +198,7 @@ impl App {
             Sm::Turn(p) => self.set(|c| c.same.turn(p)),
             Sm::Stop => {
                 self.set(|c| c.same.folder.clear());
-                self.say(tr("This computer goes its own way again"), tr("Everything stays as it is now"));
+                self.say(tr("Sync stopped; using local settings"), tr("Everything stays as it is now"));
             }
         }
         self.dirty |= topic::VIEW;

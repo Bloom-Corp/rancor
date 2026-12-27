@@ -259,7 +259,7 @@ pub fn body(ui: &mut Ui) {
                 a.cut_left(9.0);
                 let plus = a.cut_right(20.0).center(20.0, 20.0);
                 ui.p.circle(plus.cx(), plus.cy(), 10.0, c.good);
-                ui.p.icon(g::ADD, plus, 10.0, Color::WHITE);
+                ui.p.icon(g::ADD, plus, 10.0, if c.stark { c.solid } else { Color::WHITE });
                 ui.text(name, a, 13.0, 400, c.text);
                 ui.spot(r, &format!("{}: {name}", tr("Add")), 14.0, Act::Set(Rc::new(move |c| c.centre.widgets.push(p))));
             }
@@ -355,7 +355,7 @@ fn arrange(ui: &mut Ui, r: Rect, p: Piece) {
     let list = &ui.st.cfg.centre.widgets;
     let at = list.iter().position(|x| *x == p).unwrap_or(0);
     let last = list.len() - 1;
-    ui.p.fill(r, 18.0, if c.dark { Color::BLACK.alpha(0.28) } else { Color::WHITE.alpha(0.4) });
+    ui.p.fill(r, 18.0, c.sheet(Color::BLACK.alpha(0.28), Color::WHITE.alpha(0.4)));
     let ink = |ui: &mut Ui, q: Rect, glyph: char, name: &str, back: Color, act: Act| {
         ui.p.circle(q.cx(), q.cy(), 13.0, back);
         ui.p.icon(glyph, q, 11.0, Color::WHITE);
@@ -612,7 +612,7 @@ mod tests {
     use super::*;
     use rancor_compose::Gfx;
     fn state() -> State {
-        let look = rancor_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false };
+        let look = rancor_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, stark: None };
         State::new(Default::default(), look)
     }
     fn note(id: u32, app: &str) -> Note {

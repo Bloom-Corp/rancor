@@ -2,7 +2,7 @@ name: site
 on:
   push:
     branches: [main]
-    paths: [site/**, .github/workflows/site.yml]
+    paths: [site/**, crates/core/src/help.txt, tools/help.js, .github/workflows/site.yml]
   workflow_dispatch:
 
 permissions:
@@ -21,6 +21,7 @@ jobs:
       url: ${{ steps.put.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - run: node tools/help.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

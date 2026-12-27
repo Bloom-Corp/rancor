@@ -44,8 +44,8 @@ pub fn may() -> bool {
             let _ = std::fs::write(tries(), (tried() + 1).to_string());
             return true;
         }
-        Go::Held => tr("Rancor stayed out because Shift was held down. Start it now?"),
-        Go::Failed => tr("Rancor ended twice right after starting, so it stays out this time. Start it anyway?"),
+        Go::Held => tr("Rancor skipped launch because Shift was held. Start now?"),
+        Go::Failed => tr("Rancor exited twice right after launch and stayed off. Start anyway?"),
     };
     through();
     if quiet {

@@ -255,8 +255,8 @@ impl Browser {
                 let both = room > 150.0;
                 field = bar(x, if both { room } else { right - x });
                 if !writing {
-                    p.fill(field, 9.0, if c.dark { Color::WHITE.alpha(0.075) } else { Color::WHITE.alpha(0.85) });
-                    p.stroke(field.inset(0.5, 0.5), 8.5, 1.0, if c.dark { Color::WHITE.alpha(0.12) } else { Color::BLACK.alpha(0.10) });
+                    p.fill(field, 9.0, c.sheet(Color::WHITE.alpha(0.075), Color::WHITE.alpha(0.85)));
+                    p.stroke(field.inset(0.5, 0.5), 8.5, 1.0, c.mark(0.12, 0.10));
                     let (t, col) = if name.is_empty() { (tr("Name"), c.faint) } else { (name.as_str(), c.text) };
                     p.text(t, field.inset(10.0, 0.0), style(13.0, 400, col, Align::Left));
                     spot(s, field, -1.0, Do::Name);

@@ -132,11 +132,11 @@ pub fn is_setup() -> bool {
 pub fn set_up() -> Done {
     let there = home().join("rancor.exe").exists();
     let text = if there {
-        tr("Rancor is installed already. Replace it with this version? Your settings stay.").to_string()
+        tr("Rancor is already installed. Replace it now? Your settings stay.").to_string()
     } else {
         [
             tr("Rancor takes the place of the Windows taskbar, the Start menu and Alt+Tab."),
-            tr("It is installed for you only, and the taskbar comes back when you quit it. You can remove it under Installed apps."),
+            tr("Installs for your user only. Quitting restores the taskbar; uninstall in Installed apps."),
             tr("Install it now?"),
         ]
         .join("\n\n")
@@ -230,7 +230,7 @@ pub fn refresh() {
 /// Undo all of it. Settings and lists are deleted only when the user says so.
 pub fn uninstall() -> Done {
     let ask = |text: &str, kind| unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) };
-    if ask(tr("Remove Rancor from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
+    if ask(tr("Uninstall Rancor from this PC?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
         return Ok(());
     }
     let to = home().join("rancor.exe");
@@ -253,7 +253,7 @@ pub fn uninstall() -> Done {
     defaults::forget();
     defaults::boards_back();
     rancor_platform::saver::picture::back();
-    if tidy::changed() && ask(tr("Should Windows show its ads and suggestions again, as before the clean-up?"), MB_YESNO | MB_ICONQUESTION) == IDYES {
+    if tidy::changed() && ask(tr("Restore Windows ads and suggestions from before clean-up?"), MB_YESNO | MB_ICONQUESTION) == IDYES {
         tidy::set(&tidy::Junk::ALL, tidy::To::Back);
     }
     set_autostart(false)?;
@@ -268,12 +268,12 @@ pub fn uninstall() -> Done {
     }
     util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);
     // It is a Linux of its own, with whatever agents have made in it. Its disk is not a file like others.
-    if std::env::var_os("RANCOR_HOME").is_none() && rancor_platform::room::there() && ask(tr("Remove the room of the agents too, with everything in it?"), MB_YESNO | MB_ICONQUESTION) == IDYES {
+    if std::env::var_os("RANCOR_HOME").is_none() && rancor_platform::room::there() && ask(tr("Delete the agents’ Linux room and everything inside?"), MB_YESNO | MB_ICONQUESTION) == IDYES {
         rancor_platform::room::remove();
     }
     // A folder chosen by a variable may hold more than our files.
     let ours = std::env::var_os("RANCOR_HOME").is_none() && util::data_dir().exists();
-    if ours && ask(tr("Delete your settings, notes and lists too?"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES {
+    if ours && ask(tr("Delete settings, notes and lists too?"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES {
         for e in std::fs::read_dir(util::data_dir()).into_iter().flatten().flatten().map(|e| e.path()) {
             // The disk of a room that stays belongs to WSL.
             if e.is_dir() && !(e.ends_with("room") && rancor_platform::room::there()) {
@@ -284,7 +284,7 @@ pub fn uninstall() -> Done {
         }
         let _ = std::fs::remove_dir(util::data_dir());
     }
-    ask(tr("Rancor has been removed."), MB_OK | MB_ICONINFORMATION);
+    ask(tr("Rancor is uninstalled."), MB_OK | MB_ICONINFORMATION);
     if exe() == to {
         // A running program cannot delete itself, so a command does it a moment later:
         // this one file, and its folder if nothing else is in it.
@@ -491,7 +491,7 @@ pub fn knows_us(t: Tool) -> Option<bool> {
     Some(t.homes().iter().all(|h| t.told(h)))
 }
 pub fn tell_agent(t: Tool, on: bool) -> Result<Option<bool>, String> {
-    let program = t.program().ok_or(tr("It was not found on this computer"))?;
+    let program = t.program().ok_or(tr("Not found on this PC"))?;
     let me = util::short_path(&exe());
     for h in t.homes() {
         if t.told(&h) == on {

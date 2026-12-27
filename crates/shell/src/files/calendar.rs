@@ -252,6 +252,9 @@ fn bell_name(m: Option<i64>) -> String {
 /// How an event of a colour looks: what is behind it, and its letters.
 fn tints(c: &Palette, color: u32, past: bool) -> (Color, Color) {
     let k = rgb(color);
+    if c.stark {
+        return (c.solid.mix(k, 0.2), c.text);
+    }
     let ink = if c.dark { k.mix(Color::WHITE, 0.62) } else { k.mix(Color::BLACK, 0.52) };
     let bg = if c.dark { rgb(0x202024).mix(k, 0.30) } else { Color::WHITE.mix(k, 0.17) };
     if past {
@@ -806,7 +809,7 @@ impl Calendar {
             tell::<Calendar>(&link, h, move |b, e, f| {
                 b.syncing = false;
                 if agenda::accounts().iter().any(|a| a.trouble == agenda::CLASH) {
-                    f.say(tr("It was changed elsewhere too. What the server has stays"));
+                    f.say(tr("Changed elsewhere too; kept the server version"));
                 }
                 if any || b.accounts != agenda::accounts() {
                     b.load();
@@ -876,6 +879,14 @@ impl Calendar {
             });
         });
     }
+    /// What an event is called; for those who cannot see where it stands also when it is.
+    fn called(&self, s: &Seen, h24: bool) -> String {
+        if !crate::uia::heard() {
+            return s.ev.title.clone();
+        }
+        let title = if s.ev.title.is_empty() { tr("Without a title") } else { &s.ev.title };
+        format!("{title}, {}", self.when(&s.ev, h24))
+    }
     /// The words for when it is.
     fn when(&self, v: &Event, h24: bool) -> String {
         let (a, b) = grid::days(v.start, v.end);
@@ -923,7 +934,7 @@ impl Calendar {
                 t.right(&at, rect(r.x, r.y, r.w - 3.0, r.h), 10.5, 400, c.dim);
             }
         }
-        t.place(r, &title, r.h * 0.28, Open(i));
+        t.place(r, &self.called(s, t.h24), r.h * 0.28, Open(i));
     }
     fn paint_head(&self, t: &mut Sheet, a: Rect) {
         let c = t.c;
@@ -998,7 +1009,7 @@ impl Calendar {
             for i in 0..n {
                 let x = GUTTER + i as f32 * col;
                 if n > 1 && past_day(i) {
-                    p.fill(rect(x, 0.0, col, high), 0.0, if c.dark { Color::WHITE.alpha(0.018) } else { Color::BLACK.alpha(0.018) });
+                    p.fill(rect(x, 0.0, col, high), 0.0, c.mark(0.018, 0.018));
                 }
                 if i > 0 {
                     p.fill(rect(x - 0.5, 0.0, 1.0, high), 0.0, line);
@@ -1020,7 +1031,7 @@ impl Calendar {
             let past = s.ev.end <= now && s.ev.start < now;
             let away = matches!(moving, Some((Hit::Event(k, _), _)) if k == i);
             self.block(t, s, r, past, if away { 0.35 } else { 1.0 }, (s.ev.start, s.ev.end));
-            t.place(r, &s.ev.title, 6.0, Open(i));
+            t.place(r, &self.called(s, t.h24), 6.0, Open(i));
         }
         if let Some((hit, (a, b))) = moving {
             let i = ((a.div_euclid(DAY) - from.days()) as f32).clamp(0.0, n as f32 - 1.0);
@@ -1057,7 +1068,7 @@ impl Calendar {
         let title = if s.ev.title.is_empty() { tr("Without a title").to_string() } else { s.ev.title.clone() };
         let place = s.ev.place.clone();
         let times = if b > a { date::range(date::minutes(a), date::minutes(b), h24) } else { clock(a) };
-        let back = if c.dark { rgb(0x1c1c20) } else { Color::WHITE };
+        let back = c.sheet(rgb(0x1c1c20), Color::WHITE);
         t.draw(r, move |p| {
             // Lines do not show through it.
             p.fill(r, 6.0, back.alpha(see));
@@ -1107,12 +1118,12 @@ impl Calendar {
                 let d = from.add(i as i64);
                 let r = rect((i % 7) as f32 * cw, (i / 7) as f32 * rh, cw, rh);
                 if d.weekday() > 4 {
-                    p.fill(r, 0.0, if c.dark { Color::WHITE.alpha(0.018) } else { Color::BLACK.alpha(0.018) });
+                    p.fill(r, 0.0, c.mark(0.018, 0.018));
                 }
                 if mark.is_some_and(|(a, b)| d >= a && d < b) {
                     p.fill(r.inset(2.0, 2.0), 8.0, c.accent.alpha(0.16));
                 } else if d == day && d != today {
-                    p.fill(rect(r.right() - 32.0, r.y + 4.0, 26.0, 22.0), 11.0, if c.dark { Color::WHITE.alpha(0.12) } else { Color::BLACK.alpha(0.08) });
+                    p.fill(rect(r.right() - 32.0, r.y + 4.0, 26.0, 22.0), 11.0, c.mark(0.12, 0.08));
                 }
                 p.fill(rect(r.x, r.y, r.w, 1.0), 0.0, c.line);
                 if i % 7 > 0 {
@@ -1215,7 +1226,7 @@ impl Calendar {
         let c = t.c;
         if self.hits.is_empty() {
             let s = t.typed(FIND).trim().is_empty();
-            return t.empty(g::SEARCH, if s { tr("Find an event") } else { nothing() }, tr("Its title, its place and its notes are searched, about a year back and ahead"));
+            return t.empty(g::SEARCH, if s { tr("Find an event") } else { nothing() }, tr("Searches titles, locations and notes, roughly a year each way"));
         }
         let col = t.column(680.0);
         let mut y = 4.0;
@@ -1236,7 +1247,7 @@ impl Calendar {
             t.text(&s.ev.title, rect(r.x + 28.0, r.y + if s.ev.place.is_empty() { 0.0 } else { 6.0 }, r.w - 120.0, if s.ev.place.is_empty() { r.h } else { 18.0 }), 13.5, 600, c.text);
             t.text(&s.ev.place, rect(r.x + 28.0, r.y + 24.0, r.w - 120.0, 16.0), 12.0, 400, c.dim);
             t.right(&at, rect(r.x, r.y, r.w - 14.0, r.h), 12.5, 400, c.dim);
-            t.place(r, &s.ev.title, 14.0, Open(i));
+            t.place(r, &self.called(s, t.h24), 14.0, Open(i));
             y += 52.0;
         }
         t.reach(y);
@@ -1314,7 +1325,7 @@ impl Calendar {
             }
         }
         if d.wrong {
-            t.text(tr("A time looks like 9:30 or 14"), rect(x + 2.0, y - 6.0, w, 18.0), 12.0, 400, c.bad);
+            t.text(tr("Use times like 9:30 or 14"), rect(x + 2.0, y - 6.0, w, 18.0), 12.0, 400, c.bad);
             y += 18.0;
         }
         // One that stands instead of another belongs to a series already.
@@ -1375,10 +1386,10 @@ impl Calendar {
         t.field(rect(x, y, w, 34.0), PASS, tr("Password"), Some(g::LOCK), 13.5);
         y += 44.0;
         let help = match service {
-            0 => tr("Not the password of your Apple account: iCloud wants one made only for this. Sign in there, open Sign-In and Security, then App-Specific Passwords."),
-            1 => tr("Fastmail wants a password made only for this, with the calendars allowed."),
-            2 => tr("Best is a password made only for this: in Nextcloud under Settings, Security."),
-            _ => tr("Any server with CalDAV will do. The password is kept locked by Windows, and goes to this server only."),
+            0 => tr("Use an app-specific password, not your Apple ID password: Sign-In and Security › App-Specific Passwords."),
+            1 => tr("Use a Fastmail app password with calendar access enabled."),
+            2 => tr("Use a dedicated app password from Nextcloud Settings › Security."),
+            _ => tr("Works with any CalDAV server. Passwords are encrypted by Windows and sent only there."),
         };
         y += t.para(help, (x + 2.0, y), w - 4.0, 12.5, 400, c.dim) + 10.0;
         if !SERVICES[service].2.is_empty() {
@@ -1387,15 +1398,15 @@ impl Calendar {
         }
         if let Some(why) = why {
             let s = match why {
-                Why::Password => tr("The name or the password is not right.").to_string(),
+                Why::Password => tr("Incorrect username or password.").to_string(),
                 Why::Nothing => tr("There are no calendars at this address.").into(),
-                Why::Net(s) => format!("{} {s}", tr("The server does not answer as it should.")),
+                Why::Net(s) => format!("{} {s}", tr("Unexpected response from the server.")),
             };
             y += t.para(&s, (x + 2.0, y), w - 4.0, 12.5, 500, c.bad) + 12.0;
         }
         t.line(x, y, w);
         y += 10.0;
-        y += t.para(tr("Google and Outlook let others only look, through a private link."), (x + 2.0, y), w - 140.0, 12.0, 400, c.dim).max(30.0) + 16.0;
+        y += t.para(tr("Google and Outlook calendars are read-only via a private link."), (x + 2.0, y), w - 140.0, 12.0, 400, c.dim).max(30.0) + 16.0;
         t.small_right(x + w, y - 46.0, Some(g::LINK), tr("Use a link"), Look::Plain, Link);
         t.button(rect(x + w - 210.0, y, 96.0, 32.0), None, tr("Cancel"), Look::Plain, Shut);
         t.button(rect(x + w - 106.0, y, 106.0, 32.0), None, if busy { tr("A moment…") } else { tr("Sign in") }, Look::Strong, SignIn);
@@ -1632,10 +1643,17 @@ impl Body for Calendar {
                 t.field(rect(x, y, w, 34.0), URL, "https://…/basic.ics", Some(g::LINK), 13.5);
                 y += 44.0;
                 if *wrong {
-                    t.text(tr("That is not the address of a calendar"), rect(x + 2.0, y, w, 18.0), 12.5, 500, c.bad);
+                    t.text(tr("Not a valid calendar address"), rect(x + 2.0, y, w, 18.0), 12.5, 500, c.bad);
                     y += 24.0;
                 }
-                y += t.para(tr("Google: settings of the calendar, “Secret address in iCal format”. Outlook: settings, Shared calendars, Publish, then the ICS link. Whoever has such a link can read the calendar, so keep it to yourself."), (x + 2.0, y), w - 4.0, 12.5, 400, c.dim) + 18.0;
+                y += t.para(
+                    tr("Google: Calendar settings › “Secret address in iCal format”. Outlook: Settings › Shared calendars › Publish (ICS link). Keep this private link safe."),
+                    (x + 2.0, y),
+                    w - 4.0,
+                    12.5,
+                    400,
+                    c.dim,
+                ) + 18.0;
                 t.button(rect(x + w - 200.0, y, 96.0, 32.0), None, tr("Cancel"), Look::Plain, Shut);
                 t.button(rect(x + w - 96.0, y, 96.0, 32.0), None, tr("Add"), Look::Strong, AddLink);
                 t.reach(y + 32.0 + 20.0);
@@ -2034,7 +2052,7 @@ impl Body for Calendar {
                     (Hit::Event(i, _), Some((a, b))) => {
                         let s = self.seen[i].clone();
                         if self.books[s.book].fixed {
-                            f.say(tr("This calendar can only be looked at"));
+                            f.say(tr("This calendar is read-only"));
                         } else if (a, b) != (s.ev.start, s.ev.end) {
                             let mut n = self.draft(&s);
                             (n.start, n.end) = (a, b);

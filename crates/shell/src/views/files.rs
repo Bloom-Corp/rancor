@@ -22,7 +22,7 @@ fn sight(st: &State, n: usize, r: &Rule) -> String {
     let more = match s.trouble {
         Some(Trouble::Gone) if r.then == Then::Folder && r.to.is_empty() => tr("Choose where to").to_string(),
         Some(Trouble::Gone) => tr("This folder is not there").into(),
-        Some(Trouble::NoBin) => tr("This folder has no bin, so nothing is deleted there").into(),
+        Some(Trouble::NoBin) => tr("No Recycle Bin on this folder; nothing will be deleted").into(),
         None if !s.files.is_empty() => {
             let some = s.files.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
             format!("{} {}: {some}{}", if r.on { tr("Now") } else { tr("Would take") }, files(s.files.len()), if s.files.len() > 3 { "…" } else { "" })
@@ -49,7 +49,7 @@ pub(super) fn page(l: &mut List) {
             .filter(|r| !all.iter().any(|a| (&a.folder, a.of, a.then) == (&r.folder, r.of, r.then)))
             .map(|r| (format!("{}: {}", title(&r), what(&r)), false, Act::NewRule(r)))
             .collect();
-        let sub = if all.is_empty() { tr("What happens by itself to files in a folder. You see what it would do before it is on") } else { "" };
+        let sub = if all.is_empty() { tr("Automatic folder rules; previews matches before you enable them") } else { "" };
         l.buttons(tr("Another rule"), sub, &[(tr("Ready ones…"), Act::Choose(Rc::new(more))), (tr("For a folder…"), Act::RuleFolder(None, false))]);
     }
     if let Some(r) = all.get(at) {
@@ -57,7 +57,7 @@ pub(super) fn page(l: &mut List) {
         l.button(tr("Folder"), &crate::rules::place(&r.folder), tr("Choose…"), Act::RuleFolder(Some(at), false));
         l.menu(tr("Which files"), "", &Of::ALL.map(|o| (o.name().to_string(), r.of == o, change(at, move |r| r.of = o))));
         let ages: Vec<_> = AGES.into_iter().map(|d| (capital(&age(d)), r.days == d, change(at, move |r| r.days = d))).collect();
-        l.menu(tr("When"), tr("Counted from the day a file came there or was last changed"), &ages);
+        l.menu(tr("When"), tr("Counted since the file was added or last modified"), &ages);
         l.menu(tr("What happens"), "", &Then::ALL.map(|t| (t.name().to_string(), r.then == t, change(at, move |r| r.then = t))));
         if r.then == Then::Folder {
             l.button(tr("Into the folder"), &r.to, tr("Choose…"), Act::RuleFolder(Some(at), true));
@@ -80,7 +80,7 @@ pub(super) fn page(l: &mut List) {
                 }
             })),
         );
-        l.note(tr("Folders, shortcuts and hidden files stay where they are. What a rule does can be put back for a week."));
+        l.note(tr("Folders, shortcuts and hidden files are skipped. Actions can be undone for a week."));
     }
     if !st.diary.deeds.is_empty() {
         l.section(tr("Done in the last week"));
@@ -93,12 +93,12 @@ pub(super) fn page(l: &mut List) {
     l.section(tr("Kept for the tools"));
     let (model, sign) = st.kept;
     if model {
-        l.button(tr("The model that cuts things out of pictures"), &crate::files::kit::size(rancor_platform::cutout::SIZE as u64), tr("Remove"), Act::Forget(true));
+        l.button(tr("Cutout and face-blur models"), &crate::files::kit::size(rancor_platform::cutout::SIZE as u64), tr("Remove"), Act::Forget(true));
     } else {
-        l.value(tr("The model that cuts things out of pictures"), tr("Not here. It comes when you need it"));
+        l.value(tr("Cutout and face-blur models"), tr("Not downloaded; fetches on use"));
     }
     if sign {
-        l.button(tr("Your signature"), tr("Only this Windows account can read it"), tr("Remove"), Act::Forget(false));
+        l.button(tr("Your signature"), tr("Encrypted for your Windows account only"), tr("Remove"), Act::Forget(false));
     } else {
         l.value(tr("Your signature"), tr("Not drawn yet"));
     }

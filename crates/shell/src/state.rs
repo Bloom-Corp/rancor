@@ -182,10 +182,11 @@ pub enum Page {
     Ai,
     Feeds,
     Privacy,
+    Help,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 44] = [
+    pub const ALL: [Page; 45] = [
         Page::Wifi,
         Page::Bluetooth,
         Page::Links,
@@ -229,6 +230,7 @@ impl Page {
         Page::Ai,
         Page::Feeds,
         Page::Privacy,
+        Page::Help,
         Page::About,
     ];
     /// Which part of the settings of Windows it needs.
@@ -486,6 +488,8 @@ pub enum Act {
     Choose(Rc<Vec<(String, bool, Act)>>),
     /// To the page of the settings before or after this one.
     Leaf(bool),
+    /// Open this topic of the help, or close it if it is open.
+    Topic(usize),
     Result(usize),
     Session(Session),
     Wifi(bool),
@@ -1043,6 +1047,8 @@ pub struct State {
     pub lines: HashMap<isize, Vec<Option<(usize, rancor_core::menubar::Line)>>>,
     /// The pages of the settings one after another, and which of them is open.
     pub trail: (Vec<Page>, usize),
+    /// The topic of the help that is open, and whether it was looked for, so that it stands above all others.
+    pub topic: Option<(usize, bool)>,
     /// The slider under the finger.
     /// The cover of the song is on its way, so what is painted now leaves its place empty.
     pub flying: std::cell::Cell<bool>,
@@ -1194,6 +1200,7 @@ impl State {
             lit: (None, None),
             lines: HashMap::new(),
             trail: Default::default(),
+            topic: None,
             sliding: None,
             flying: Default::default(),
             testing: None,
@@ -1219,7 +1226,7 @@ impl State {
     /// made of the same as the bar, so then all of that is black too.
     pub fn inky(&self, w: &What) -> bool {
         let isle = matches!(w, What::Island(Island::Pill | Island::Second) | What::Live | What::Code | What::Shot);
-        self.island() && self.cfg.island.ink && (isle || self.notch() && matches!(w, What::Island(i) if *i != Island::Apps))
+        self.look.stark.is_none() && self.island() && self.cfg.island.ink && (isle || self.notch() && matches!(w, What::Island(i) if *i != Island::Apps))
     }
     /// The colours for something.
     pub fn pal_of(&self, w: &What) -> Palette {
@@ -1467,7 +1474,7 @@ mod tests {
     use super::*;
     #[test]
     fn a_holiday_lasts_all_day() {
-        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false });
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, stark: None });
         let d = Date::new(2026, 12, 24);
         st.events = vec![Event { title: "Holiday".into(), place: String::new(), start: d.at(0), end: d.add(2).at(0), all_day: true, ..Default::default() }];
         for day in [d, d.add(1)] {

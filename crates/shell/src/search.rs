@@ -213,7 +213,7 @@ pub fn plain(st: &State, q: &str) -> Option<Hit> {
     let with = |glyph: char, says: String, d: Do| {
         let files = these(st);
         if files.is_empty() {
-            return hit(&says, tr("Copy the files first, or choose them in Explorer"), IconRef::Glyph(glyph), tr("Command"), Act::None, 980);
+            return hit(&says, tr("Copy or select the files in Explorer first"), IconRef::Glyph(glyph), tr("Command"), Act::None, 980);
         }
         hit(&says, &called(&files), IconRef::Glyph(glyph), tr("Command"), Act::With(d, files), 980)
     };
@@ -454,6 +454,11 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(h);
         }
     }
+    for (i, n) in rancor_core::help::find(q).into_iter().filter(|_| q.chars().count() > 3).take(3) {
+        // A question of several words is rather for the help than one word is.
+        let s = n + if q.contains(' ') { 420 } else { 150 };
+        v.push(hit(rancor_core::help::topics()[i].title, tr("Help"), IconRef::Glyph(g::HELP), tr("Help"), Act::Topic(i), s));
+    }
     for (name, page) in crate::views::windows::EVERY.iter().flat_map(|g| g.1) {
         let url = format!("ms-settings:{page}");
         if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)).filter(|_| !PAGES.iter().any(|p| p.1 == url)) {
@@ -508,7 +513,7 @@ pub fn sort(v: &mut Vec<Hit>) {
 mod tests {
     use super::*;
     fn state() -> State {
-        let look = rancor_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false };
+        let look = rancor_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, stark: None };
         let mut st = State::new(Default::default(), look);
         st.apps = ["Notepad", "Notion", "Steam", "Calculator"].iter().map(|n| rancor_platform::apps::App { id: n.to_lowercase(), name: n.to_string(), ..Default::default() }).collect();
         st

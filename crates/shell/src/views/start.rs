@@ -99,7 +99,7 @@ pub fn draw(ui: &mut Ui) {
 }
 /// Where the typing goes. Without a box: all of the panel answers to it.
 fn field(ui: &mut Ui, r: Rect) {
-    let hint = if ui.st.running { tr("Type a program, a folder or an address of Windows") } else { tr("Search apps, files and the web") };
+    let hint = if ui.st.running { tr("Type a program, folder or Windows path") } else { tr("Search apps, files and the web") };
     let s = ui.spot(r, hint, 14.0, Act::Field(Field::Search));
     s.role = Role::Field;
     s.glow = None;
@@ -136,7 +136,7 @@ pub fn body(ui: &mut Ui) {
     ui.text(tr("Pinned"), a.cut_top(30.0).inset(6.0, 0.0), 13.0, 600, c.dim);
     let pins = shown(st);
     if pins.is_empty() {
-        ui.text(tr("Right-click an app to pin it here"), a.cut_top(TILE).inset(6.0, 0.0), 13.0, 400, c.faint);
+        ui.text(tr("Right-click any app to pin it here"), a.cut_top(TILE).inset(6.0, 0.0), 13.0, 400, c.faint);
     }
     for row in pins.chunks(COLS) {
         for (id, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {

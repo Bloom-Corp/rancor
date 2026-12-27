@@ -157,8 +157,8 @@ fn reason(w: &Why) -> String {
     match w {
         Why::Stopped => tr("Stopped").into(),
         Why::NoNetwork => tr("It could not be downloaded").into(),
-        Why::NotForUs => tr("There is no version for this computer").into(),
-        Why::Forbidden => tr("Whoever manages this computer does not allow it").into(),
+        Why::NotForUs => tr("No compatible build for this PC").into(),
+        Why::Forbidden => tr("Blocked by your PC’s administrator").into(),
         Why::Other(s, n) => format!("{} (0x{n:X})", s.trim().trim_end_matches('.')),
     }
 }
@@ -588,7 +588,11 @@ impl Body for Centre {
     fn page(&self, _: &Env, t: &mut Sheet) {
         let c: Palette = t.c;
         if !self.k.on {
-            t.empty(g::DOWNLOAD, tr("Every program in one place"), tr("The App centre asks Microsoft's free list of programs (winget), and the makers' own sites for their pictures. Nothing about you is sent. Programs come straight from their makers, and Windows checks them"));
+            t.empty(
+                g::DOWNLOAD,
+                tr("Every program in one place"),
+                tr("Uses winget and developer sites for icons; no personal data is sent. Apps install straight from their publishers and are checked by Windows"),
+            );
             let r = rect(t.area.cx() - 70.0, t.y + 12.0, 140.0, 34.0);
             return t.button(r, None, tr("Turn on"), Look::Strong, On);
         }
@@ -599,7 +603,7 @@ impl Body for Centre {
         let (x, w) = (col.x, col.w);
         let of = |p: &&Pick| (p.id.to_string(), p.name.to_string(), about(p).to_string());
         if let Some(s) = self.broken.as_ref().filter(|_| !self.looked) {
-            t.empty(g::OFFLINE, tr("Windows' installer does not answer"), &format!("{} {s}", tr("It is called App Installer and comes with Windows. Perhaps there is no network.")));
+            t.empty(g::OFFLINE, tr("Windows' installer does not answer"), &format!("{} {s}", tr("Called App Installer, included with Windows. Check your connection.")));
             let r = rect(t.area.cx() - 70.0, t.y + 12.0, 140.0, 34.0);
             return t.button(r, None, tr("Try again"), Look::Strong, Again);
         }
@@ -662,7 +666,7 @@ impl Body for Centre {
             }
             Tab::Found => match &self.found {
                 None => t.center(tr("Searching…"), rect(t.area.x, 60.0, t.area.w, 24.0), 14.0, 400, c.dim),
-                Some(v) if v.is_empty() => t.empty(g::SEARCH, super::room::nothing(), tr("Try the name of the maker, or fewer letters")),
+                Some(v) if v.is_empty() => t.empty(g::SEARCH, super::room::nothing(), tr("Try the publisher’s name or fewer letters")),
                 Some(v) => {
                     let v: Vec<_> = v
                         .iter()
@@ -731,7 +735,7 @@ impl Body for Centre {
         let mut y = a.y + 90.0;
         t.center(&tr("Remove {}?").replace("{}", &name), rect(a.x + 16.0, y, a.w - 32.0, 24.0), 16.0, 650, c.text);
         y += 28.0;
-        let s = tr("The program goes; what you made with it stays. It may ask something itself");
+        let s = tr("Removes the app; your files stay. Its uninstaller may ask questions");
         let h = t.sh.measure(s, 12.5, 400, Some(a.w - 48.0)).1;
         t.put(s, rect(a.x + 24.0, y, a.w - 48.0, h + 2.0), rancor_compose::TextStyle { size: 12.5, weight: 400, align: rancor_compose::Align::Center, color: c.dim, wrap: true });
         y += h + 20.0;
@@ -847,7 +851,7 @@ impl Body for Centre {
         // Windows goes on with what has begun, but nobody would hear how it ended.
         let busy = !self.going.is_empty();
         if busy {
-            f.say(tr("It closes when this is done; stop it first, or wait a moment"));
+            f.say(tr("Closes when finished; stop it first or wait a moment"));
         }
         !busy
     }

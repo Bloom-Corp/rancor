@@ -278,7 +278,7 @@ impl App {
         if ok {
             self.flash(Flash::Copied(tr("Undone").into()), 1600);
         } else {
-            self.say(tr("Not all of it could be put back"), tr("The bin was emptied, or something else has that name now"));
+            self.say(tr("Some items could not be restored"), tr("Recycle Bin was emptied or another file took that name"));
         }
         self.keep_diary();
         self.show_rules();

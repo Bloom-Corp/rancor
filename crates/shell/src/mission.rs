@@ -103,11 +103,7 @@ fn px(r: Rect, k: f32) -> Rect {
     r.scale(k)
 }
 fn plate(c: &Palette) -> Color {
-    if c.dark {
-        Color::BLACK.alpha(0.62)
-    } else {
-        Color::WHITE.alpha(0.86)
-    }
+    c.sheet(Color::BLACK.alpha(0.62), Color::WHITE.alpha(0.86))
 }
 fn desk_name(d: &Desk, i: usize) -> String {
     if d.name.is_empty() {
@@ -231,7 +227,7 @@ impl Board {
                 _ => None,
             };
             let p0 = |p: &mut Painter| {
-                p.fill(rect(0.0, 0.0, w, top + HIGH), 0.0, if c.dark { Color::BLACK.alpha(0.44) } else { Color::WHITE.alpha(0.58) });
+                p.fill(rect(0.0, 0.0, w, top + HIGH), 0.0, c.sheet(Color::BLACK.alpha(0.44), Color::WHITE.alpha(0.58)));
                 p.fill(rect(0.0, top + HIGH - 1.0, w, 1.0), 0.0, ink.alpha(0.12));
                 for (i, t) in tiles.iter().enumerate() {
                     let here = i == desks.at;

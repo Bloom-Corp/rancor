@@ -6,7 +6,8 @@ use super::room::{tell, Body, Face, TOP};
 use super::sheet::{Look, Sheet, Tabbed};
 use super::win::{self, Button, Cursor, Ev};
 use super::{Env, Which, Wish};
-use crate::ui::g;
+use crate::ui::{g, Role};
+use crate::uia;
 use crate::win::{capture, held};
 use rancor_compose::parts::Caret;
 use rancor_compose::{Align, Cells, Layer, Painter};
@@ -725,6 +726,7 @@ impl Text {
     }
     fn letters(&mut self, e: &Env, f: &Face) {
         if let Ok(c) = Cells::new(&e.gfx.shared, &self.k.font, self.k.size, 400, 1.12, f.s.scale) {
+            f.pace.set(Some(c.h / 40.0));
             self.cells = c;
         }
         self.dirty = true;
@@ -822,7 +824,7 @@ impl Text {
         let spot = self.draw_text(p, e, f, off);
         let all = f.room();
         let y = all.bottom() - FOOT + off;
-        p.fill(rect(all.x, y, all.w, FOOT), 0.0, if c.dark { rgb(0x232327) } else { rgb(0xf3f3f5) });
+        p.fill(rect(all.x, y, all.w, FOOT), 0.0, c.sheet(rgb(0x232327), rgb(0xf3f3f5)));
         p.fill(rect(all.x, y, all.w, 1.0), 0.0, c.line);
         p.text(&self.place(), rect(all.x + 16.0, y + 1.0, 260.0, FOOT - 1.0), style(12.0, 450, c.dim, Align::Left));
         spot
@@ -1343,6 +1345,15 @@ impl Text {
 impl super::sheet::Acts for Act {}
 impl Body for Text {
     type Act = Act;
+    fn aloud(&self, f: &Face) -> Option<(uia::Group, Option<usize>)> {
+        let mut t = uia::Thing::new(f.room().scale(f.s.scale), Some(self.title()).filter(|t| !t.is_empty()).unwrap_or(tr("Text").into()), Role::Field);
+        t.text = Some(self.leaf().doc.text("\n"));
+        Some((uia::Group { things: vec![t], ..Default::default() }, Some(0)))
+    }
+    fn asked(&mut self, _: &mut Env, _: &mut Face, _: usize, _: &uia::Ask) -> bool {
+        // The keys are there already.
+        true
+    }
     const WHICH: Which = Which::Text;
     const SIZE: (f32, f32) = (940.0, 680.0);
     const LEAST: (f32, f32) = (420.0, 260.0);
@@ -1363,6 +1374,7 @@ impl Body for Text {
             }
         });
         let cells = Cells::new(&e.gfx.shared, &k.font, k.size, 400, 1.12, f.s.scale)?;
+        f.pace.set(Some(cells.h / 40.0));
         let old = k.pages.clone();
         let mut me = Text {
             here: k.here,
@@ -1472,7 +1484,7 @@ impl Body for Text {
             let r = rect(a.x + 16.0, y - 54.0, (a.w - 32.0).min(560.0), 42.0);
             t.draw(r, move |p| {
                 p.fill(r.offset(0.0, 2.0), 14.0, Color::BLACK.alpha(0.16));
-                p.fill(r, 14.0, if c.dark { rgb(0x38383d) } else { Color::WHITE });
+                p.fill(r, 14.0, c.sheet(rgb(0x38383d), Color::WHITE));
                 p.stroke(r.inset(0.5, 0.5), 14.0, 1.0, c.line);
             });
             t.text(tr("Another program has changed this file."), rect(r.x + 16.0, r.y, r.w - 260.0, r.h), 13.0, 500, c.text);
@@ -1484,7 +1496,7 @@ impl Body for Text {
         let r = rect(a.right() - w - 16.0, a.y + 10.0, w, if v.swap { 84.0 } else { 44.0 });
         t.draw(r, move |p| {
             p.fill(r.inset(-1.0, -1.0).offset(0.0, 2.0), 23.0, Color::BLACK.alpha(0.16));
-            p.fill(r, 22.0, if c.dark { rgb(0x333338) } else { rgb(0xffffff) });
+            p.fill(r, 22.0, c.sheet(rgb(0x333338), rgb(0xffffff)));
             p.stroke(r.inset(0.5, 0.5), 21.5, 1.0, c.line);
         });
         t.icon(g::SEARCH, rect(r.x + 14.0, r.y, 16.0, 44.0), 13.0, c.dim);
@@ -1543,7 +1555,7 @@ impl Body for Text {
             }
             Panel::Lost => {
                 head(t, tr("Some letters would be lost"));
-                y += t.para(tr("ANSI has no sign for all the letters in this text. UTF-8 has."), (x, y), w, 13.0, 400, c.dim) + 20.0;
+                y += t.para(tr("ANSI cannot encode every character here; use UTF-8."), (x, y), w, 13.0, 400, c.dim) + 20.0;
                 let b = t.small_right(a.right() - 24.0, y, None, tr("Save as UTF-8"), Look::Strong, Act::Code(Code::Utf8));
                 t.small_right(b.x - 10.0, y, None, tr("Cancel"), Look::Plain, Done);
             }

@@ -2,6 +2,8 @@
 //! minimised like any other, but everything in it is ours.
 use rancor_compose::Gfx;
 use rancor_core::Rect;
+pub use rancor_platform::touch::May;
+use rancor_platform::touch::{self, Did};
 use rancor_platform::util::{hwnd, id};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -45,6 +47,8 @@ pub enum Ev {
     Wheel(i32, i32, i32),
     /// The same to the sides: a wheel that tilts, or two fingers.
     Side(i32),
+    /// Two fingers went apart or together, by how much.
+    Pinch(f32, i32, i32),
     Key(u16),
     /// A key was let go; only those who asked for Alt hear of it.
     Up(u16),
@@ -65,6 +69,8 @@ pub enum Ev {
     /// Things from elsewhere, or our own, over the window: where, and whether they would be moved.
     Drag(Option<(i32, i32)>),
     Drop(Vec<String>, bool, i32, i32),
+    /// Asked for by a screen reader, and of what.
+    Read(usize, crate::uia::Ask),
 }
 
 /// What the window has to know at once when Windows asks what is under the pointer. In pixels.
@@ -75,6 +81,10 @@ pub struct Hold {
     pub spots: Vec<Rect>,
     /// The button that makes it big; Windows shows its layouts there.
     pub big: Rect,
+    /// What fingers do in it. Nothing said: they roll.
+    pub fingers: Option<May>,
+    /// How far one step of the wheel goes here, where that is not usual.
+    pub pace: Option<f32>,
 }
 
 thread_local! {
@@ -87,12 +97,16 @@ thread_local! {
     static WITH_ALT: RefCell<Vec<isize>> = const { RefCell::new(vec![]) };
     static SHAPE: Cell<Cursor> = const { Cell::new(Cursor::Arrow) };
     static HIGH: Cell<u16> = const { Cell::new(0) };
+    static REST: [Cell<f32>; 2] = const { [Cell::new(0.0), Cell::new(0.0)] };
     static COUNT: Cell<u32> = const { Cell::new(0) };
 }
 pub fn hold(h: isize, v: Hold) {
     HOLDS.with_borrow_mut(|m| m.insert(h, v));
 }
 /// It wants to hear of every key together with Alt.
+pub fn has_alt(h: isize) -> bool {
+    WITH_ALT.with_borrow(|v| v.contains(&h))
+}
 pub fn with_alt(h: isize) {
     WITH_ALT.with_borrow_mut(|v| v.push(h));
 }
@@ -213,6 +227,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
         if let Some(r) = rancor_platform::folder::menu_message(m, w, l) {
             return r;
         }
+        if m == WM_GETOBJECT {
+            return crate::uia::answer_for(h, w, l).unwrap_or_else(|| DefWindowProcW(h, m, w, l));
+        }
         let big = w.0 as u32 == HTMAXBUTTON;
         if me == DESK.load(Relaxed) {
             match m {
@@ -318,6 +335,30 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             WM_MOUSEWHEEL => {
                 let (x, y) = client();
                 send(Ev::Wheel((w.0 >> 16) as i16 as i32, x, y));
+            }
+            WM_GESTURENOTIFY => {
+                let may = HOLDS.with_borrow(|m| m.get(&me).and_then(|o| o.fingers)).unwrap_or(if me == DESK.load(Relaxed) { May::Pull } else { May::Roll });
+                REST.with(|r| r.iter().for_each(|r| r.set(0.0)));
+                touch::begins(h, l, |_, _| may);
+                return DefWindowProcW(h, m, w, l);
+            }
+            WM_GESTURE => {
+                let Some(did) = touch::goes(h, l) else { return DefWindowProcW(h, m, w, l) };
+                let pace = HOLDS.with_borrow(|m| m.get(&me).and_then(|o| o.pace)).unwrap_or(0.9) * GetDpiForWindow(h) as f32 / 96.0;
+                match did {
+                    Some(Did::Roll { by, at }) => REST.with(|r| {
+                        let n = [by.0, by.1].map(|v| v as f32);
+                        let (side, up) = (touch::steps(n[0], pace, &r[0]), touch::steps(n[1], pace, &r[1]));
+                        if up != 0 {
+                            send(Ev::Wheel(up, at.0, at.1));
+                        }
+                        if side != 0 {
+                            send(Ev::Side(-side));
+                        }
+                    }),
+                    Some(Did::Pinch { by, at }) => send(Ev::Pinch(by, at.0, at.1)),
+                    None => {}
+                }
             }
             WM_MOUSEHWHEEL => send(Ev::Side((w.0 >> 16) as i16 as i32)),
             WM_SETCURSOR if (l.0 & 0xffff) as u32 == HTCLIENT => {
@@ -795,6 +836,7 @@ impl Stage {
     }
 }
 pub fn destroy(h: isize) {
+    crate::uia::forget(h);
     unsafe {
         let _ = DestroyWindow(hwnd(h));
     }

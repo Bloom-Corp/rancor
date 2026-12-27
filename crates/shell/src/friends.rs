@@ -297,7 +297,7 @@ impl App {
                 let name = self.friend_named(&id);
                 self.friend_gone(&id);
                 self.set(|c| c.link.friends.retain(|x| x.id != id));
-                self.say(&name, tr("It does not want to be connected to this computer any more"));
+                self.say(&name, tr("Device disconnected itself from this PC"));
             }
             Event::At(id, at) => self.set(|c| c.link.friends.iter_mut().filter(|x| x.id == id).for_each(|x| x.at.clone_from(&at))),
             Event::Here(w) => {
@@ -325,7 +325,7 @@ impl App {
                     None => {
                         self.friend_quiet();
                         let name = self.friend_named(&id);
-                        self.say(&name, tr("A file did not get here in one piece"));
+                        self.say(&name, tr("File transfer was incomplete"));
                     }
                 }
             }

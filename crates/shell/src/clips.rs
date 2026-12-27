@@ -283,7 +283,7 @@ impl App {
         }
         if to == 0 || !wins::exists(to) || wins::elevated(wins::pid(util::hwnd(to))) && !wins::elevated(std::process::id()) {
             clipboard::write(self.link_host(), &clipboard::Clip::Text(text));
-            return self.say(tr("Copied"), tr("Ctrl+V puts it where you want it"));
+            return self.say(tr("Copied"), tr("Press Ctrl+V to paste manually"));
         }
         wins::activate(to);
         self.pasting = Some(Pasting { what: None, text: Some(text), to, since: Instant::now(), there: None });
@@ -300,7 +300,7 @@ impl App {
             wins::activate(p.to);
         }
         if p.since.elapsed() > Duration::from_secs(3) || !wins::exists(p.to) {
-            return self.say(tr("Copied"), tr("Ctrl+V puts it where you want it"));
+            return self.say(tr("Copied"), tr("Press Ctrl+V to paste manually"));
         }
         if wins::foreground() != p.to {
             p.there = None;
@@ -482,7 +482,7 @@ impl App {
                 None => {
                     let mut ui = Ui::new(p, st, crate::ui::Ctx { apps: 0, monitor, w, h });
                     let c = ui.c;
-                    ui.p.fill(a, 13.0, if c.dark { rancor_core::color::rgb(0x26262b) } else { rancor_core::color::rgb(0xf6f6f8) });
+                    ui.p.fill(a, 13.0, c.sheet(rancor_core::color::rgb(0x26262b), rancor_core::color::rgb(0xf6f6f8)));
                     let mut r = a.inset(7.0, 7.0);
                     clips::tile(&ui, &item, r.cut_left(30.0), 9.0);
                     r.cut_left(9.0);

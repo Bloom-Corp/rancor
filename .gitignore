@@ -2,3 +2,4 @@
 *.pdb
 /out/
 /vendor/
+/site/help.html

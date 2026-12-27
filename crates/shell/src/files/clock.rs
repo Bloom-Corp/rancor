@@ -110,7 +110,7 @@ impl Clock {
         util::thread("alarm", move || match due {
             Some((at, days)) => {
                 if !alarm::set(id, at, days) {
-                    tell::<Clock>(&link, h, |_, _, f| f.say(tr("Windows does not take the alarm. It rings only while this window is open")));
+                    tell::<Clock>(&link, h, |_, _, f| f.say(tr("Windows rejected the alarm. It will ring only while open")));
                 }
             }
             None => alarm::forget(id),
@@ -331,12 +331,12 @@ impl Body for Clock {
                 if self.all.places.is_empty() {
                     t.y = 0.0;
                     t.area.y += 90.0;
-                    t.empty(g::GLOBE, tr("No other places yet"), tr("Add a city and see at once whether it is a good time to call there"));
+                    t.empty(g::GLOBE, tr("No other places yet"), tr("Add a city to check the local time before calling"));
                 }
             }
             Tab::Alarms => {
                 if self.all.alarms.is_empty() {
-                    t.empty(g::BELL, tr("No alarms"), tr("They also ring when this window is closed, and wake the computer from sleep if Windows allows it"));
+                    t.empty(g::BELL, tr("No alarms"), tr("Rings even when closed, and wakes the PC if Windows allows"));
                     let r = rect(t.area.cx() - 80.0, t.y + 8.0, 160.0, 32.0);
                     t.button(r, Some(g::ADD), tr("Add an alarm"), Look::Strong, Add);
                     return;

@@ -232,7 +232,7 @@ impl App {
         }
         match s {
             Said::Sticks(v) => self.st.moving.sticks = v,
-            Said::Found(None) => self.say(tr("Nothing from Rancor in there"), tr("Choose the folder that was packed on the other computer")),
+            Said::Found(None) => self.say(tr("Nothing from Rancor in there"), tr("Select the folder packed on the other PC")),
             Said::Found(Some(f)) => self.st.moving.found = Some(*f),
             Said::Packed(Err(e)) => self.say(tr("That did not work"), &e),
             Said::Packed(Ok((at, s, apps))) => {
@@ -248,7 +248,7 @@ impl App {
             Said::Put(s) => self.say(&ended(&s), &told(&s)),
             Said::Stick(r) => {
                 match r {
-                    Ok(true) => self.say(tr("The stick is ready"), tr("Start the new computer from it. Windows asks which disk to use, and Rancor is there after the first sign-in")),
+                    Ok(true) => self.say(tr("The stick is ready"), tr("Boot the new PC from it; Windows asks which disk to use, and Rancor starts at first sign-in")),
                     Ok(false) => self.say(tr("The stick is as it was"), ""),
                     Err(e) => self.say(tr("That did not work"), &e),
                 }
@@ -279,7 +279,7 @@ fn told(s: &Sum) -> String {
         v.push(format!("{} {}", n(s.same), tr("there already")));
     }
     if s.left > 0 {
-        v.push(format!("{} {}", n(s.left), tr("left behind: only in the cloud, or in use")));
+        v.push(format!("{} {}", n(s.left), tr("skipped: cloud-only or in use")));
     }
     v.join(", ")
 }

@@ -56,7 +56,7 @@ fn links_page(l: &mut List) {
         l.item(g::SHIELD, *on, name, sub, if *on { tr("Disconnect") } else { tr("Connect") }, to(links::Do::Vpn(name.clone(), !on)));
     }
     if k.vpns.is_empty() {
-        l.note(tr("No VPN is set up in Windows. Programs with a VPN of their own are not listed here."));
+        l.note(tr("No VPN set up in Windows. Standalone VPN apps are not listed."));
     }
     windows(l, tr("Add or change a VPN"), tr("Windows keeps its password"), "network-vpn");
     if let Some(h) = &k.hotspot {
@@ -85,7 +85,7 @@ fn links_page(l: &mut List) {
         for n in &k.known {
             l.item(g::WIFI[4], *n == st.net.name, n, "", tr("Forget"), to(links::Do::Forget(n.clone())));
         }
-        l.note(tr("The computer joins these by itself when they are near. For one that is forgotten it asks for the password again."));
+        l.note(tr("Joins automatically when in range. Forgotten networks ask for the password again."));
     }
     l.section(tr("More in Windows"));
     windows(l, tr("Adapters"), "", "network-advancedsettings");
@@ -103,7 +103,7 @@ fn updates_page(l: &mut List) {
     }
     match &k.waiting {
         _ if busy && k.waiting.is_none() => l.value(tr("Asking Windows for updates…"), tr("up to a minute")),
-        None => l.button(tr("Windows did not say what waits"), tr("Is the computer online?"), tr("Ask again"), to(updates::Do::Look)),
+        None => l.button(tr("Windows did not say what waits"), tr("Check if you are online"), tr("Ask again"), to(updates::Do::Look)),
         Some(v) if v.is_empty() => l.button(tr("Windows is up to date"), "", if busy { tr("One moment…") } else { tr("Look again") }, to(updates::Do::Look)),
         Some(v) => {
             l.section(tr("These wait"));
@@ -112,7 +112,7 @@ fn updates_page(l: &mut List) {
                 let sub: Vec<&str> = [if u.extra { tr("Can be left out") } else { "" }, if u.here { tr("Is here already") } else { &size }].into_iter().filter(|s| !s.is_empty()).collect();
                 l.item(g::DOWNLOAD, !u.extra, &u.title, &sub.join(" · "), "", Act::None);
             }
-            l.button(tr("Install them"), tr("Windows does that itself, in its own window"), tr("Install…"), Act::Url("ms-settings:windowsupdate-action".into()));
+            l.button(tr("Install them"), tr("Handled directly in Windows’ own window"), tr("Install…"), Act::Url("ms-settings:windowsupdate-action".into()));
         }
     }
     l.section(tr("When"));
@@ -133,7 +133,7 @@ fn updates_page(l: &mut List) {
     // Windows allows eighteen hours.
     let v: Vec<_> = (1..=18).map(|n| (a + n) % 24).map(|h| (hour(h), h == b, to(updates::Do::Hours(a, h)))).collect();
     l.menu(tr("until"), "", &v);
-    l.note(tr("Windows asks for an administrator the first time. After that it stays quiet for a few minutes."));
+    l.note(tr("Windows asks for admin permission once, then skips prompts for a few minutes."));
     if !k.came.is_empty() {
         l.section(tr("What came"));
         for (t, when, ok) in k.came.iter().take(8) {
@@ -144,7 +144,7 @@ fn updates_page(l: &mut List) {
     windows(l, tr("Remove an update"), "", "windowsupdate-history");
     windows(l, tr("Optional updates"), "", "windowsupdate-optionalupdates");
     windows(l, tr("Early versions of Windows"), "", "windowsinsider");
-    windows(l, tr("Recovery"), tr("Go back to an earlier version, or start anew"), "recovery");
+    windows(l, tr("Recovery"), tr("Roll back Windows or reset this PC"), "recovery");
 }
 fn day(t: i64, st: &State) -> String {
     let d = date::Date::of(t);
@@ -177,8 +177,8 @@ fn printers_page(l: &mut List) {
         l.note(if st.asking == Some(Side::Printers) { tr("One moment…") } else { tr("There is no printer yet.") });
     }
     l.section(tr("Printers"));
-    l.switch(tr("Take the one that was used last"), tr("Windows changes the printer by itself then"), k.by_itself, to(printers::Do::ByItself(!k.by_itself)));
-    windows(l, tr("Add a printer or scanner"), tr("Windows finds those that are switched on"), "printers");
+    l.switch(tr("Default to the last-used printer"), tr("Windows auto-switches default printer"), k.by_itself, to(printers::Do::ByItself(!k.by_itself)));
+    windows(l, tr("Add a printer or scanner"), tr("Windows searches for powered-on printers"), "printers");
 }
 
 fn ease_page(l: &mut List) {
@@ -186,25 +186,25 @@ fn ease_page(l: &mut List) {
     let e = &st.knobs.ease;
     let to = |d: ease::Do| Act::Knob(Do::Ease(d));
     l.section(tr("See"));
-    l.slide(tr("Size of text"), &tr("{} · open programs take it when they are started again").replace("{}", &format!("{}%", e.text)), (e.text.max(100) - 100) as f32 / 125.0, None, Slide::Text);
+    l.slide(tr("Size of text"), &tr("{} · open apps apply this after restarting").replace("{}", &format!("{}%", e.text)), (e.text.max(100) - 100) as f32 / 125.0, None, Slide::Text);
     l.slide(tr("Size of the pointer"), "", (e.pointer.max(1) - 1) as f32 / 14.0, None, Slide::Arrow);
-    l.slide(tr("Width of the line where you type"), "", (e.caret.max(1) - 1) as f32 / 19.0, None, Slide::Caret);
+    l.slide(tr("Text cursor thickness"), "", (e.caret.max(1) - 1) as f32 / 19.0, None, Slide::Caret);
     l.toggle(tr("Shake to find the pointer"), "", st.cfg.input.seek, |c| c.input.seek ^= true);
-    l.switch(tr("Bars at the side of a page always there"), "", e.bars, to(ease::Do::Bars(!e.bars)));
+    l.switch(tr("Always show scrollbars"), "", e.bars, to(ease::Do::Bars(!e.bars)));
     l.switch(tr("Things move"), tr("Windows and Rancor both follow it"), e.animations, Act::System(Sys::Animations(!e.animations)));
-    l.switch(tr("Glass in Windows"), tr("Off is one colour, easier to read on"), e.transparency, Act::System(Sys::Transparency(!e.transparency)));
+    l.switch(tr("Glass in Windows"), tr("Off uses solid colour, easier to read"), e.transparency, Act::System(Sys::Transparency(!e.transparency)));
     l.button(tr("Magnifier"), "Win + +", tr("Open"), to(ease::Do::Start(Tool::Magnifier)));
     l.button(tr("Narrator"), tr("Reads aloud what is on the screen"), tr("Start"), to(ease::Do::Start(Tool::Narrator)));
     windows(l, tr("Contrast themes"), "", "easeofaccess-highcontrast");
     windows(l, tr("Colour filters"), tr("For those who see colours differently"), "easeofaccess-colorfilter");
     l.section(tr("Hear"));
-    l.button(tr("Captions"), tr("What is said in any film or call, written below. Win + Ctrl + L"), tr("Start"), to(ease::Do::Start(Tool::Captions)));
+    l.button(tr("Captions"), tr("Live captions for videos and calls (Win+Ctrl+L)"), tr("Start"), to(ease::Do::Start(Tool::Captions)));
     l.switch(tr("The screen flashes with a sound"), "", e.flash, to(ease::Do::Flash(!e.flash)));
     let v: Vec<_> = [5, 7, 15, 30, 60, 300].into_iter().map(|s| (date::exact(s as i64), s == e.messages, to(ease::Do::Messages(s)))).collect();
     l.menu(tr("Messages of Windows stay for"), "", &v);
     windows(l, tr("Both ears the same"), "", "easeofaccess-audio");
     l.section(tr("Type"));
-    l.switch(tr("Keys one after the other"), tr("Ctrl, then C, instead of both together"), e.sticky, to(ease::Do::Sticky(!e.sticky)));
+    l.switch(tr("Keys one after the other"), tr("Ctrl, then C, instead of both held"), e.sticky, to(ease::Do::Sticky(!e.sticky)));
     l.switch(tr("Leave out short presses"), tr("For hands that shake"), e.filter, to(ease::Do::Filter(!e.filter)));
     l.switch(tr("A sound with Caps Lock"), "", e.beeps, to(ease::Do::Beeps(!e.beeps)));
     l.switch(tr("Shift five times asks for these"), tr("Off is better for games"), e.shortcuts, to(ease::Do::Shortcuts(!e.shortcuts)));
@@ -247,7 +247,7 @@ fn rights_page(l: &mut List) {
             l.section(tr("Personal things"));
         }
         if r.barred {
-            l.button(tr("Switched off for everybody on this computer"), "", tr("Open settings"), Act::Url(format!("ms-settings:{}", r.what.page())));
+            l.button(tr("Turned off for all users on this PC"), "", tr("Open settings"), Act::Url(format!("ms-settings:{}", r.what.page())));
             continue;
         }
         l.switch(if whole { tr("Programs may use it") } else { name }, "", r.on, to(rights::Do::All(r.what, !r.on)));
@@ -255,7 +255,7 @@ fn rights_page(l: &mut List) {
             continue;
         }
         if let Some(on) = r.desktop {
-            l.switch(tr("Also programs that are not from the Store"), tr("Windows has one switch for all of them"), on, to(rights::Do::Desktop(r.what, !on)));
+            l.switch(tr("Includes desktop apps outside the Store"), tr("Windows has one switch for all of them"), on, to(rights::Do::Desktop(r.what, !on)));
         }
         for a in &r.apps {
             let last = match a.last {
@@ -292,7 +292,7 @@ fn account_page(l: &mut List) {
     l.section(or(&k.name, &st.user));
     l.value(tr("Signs in as"), &k.login);
     l.value(tr("Kind"), if k.admin { tr("Administrator") } else { tr("Normal user") });
-    l.value(tr("Microsoft account"), or(&k.microsoft, tr("None. This account belongs to this computer alone")));
+    l.value(tr("Microsoft account"), or(&k.microsoft, tr("None; local account on this PC only")));
     windows(l, tr("Picture and name"), "", "yourinfo");
     l.section(tr("Sign-in"));
     windows(l, tr("PIN, fingerprint, face and password"), tr("Only Windows ever sees these"), "signinoptions");
@@ -300,7 +300,7 @@ fn account_page(l: &mut List) {
         .into_iter()
         .map(|(s, t)| (t.to_string(), s == k.asks, to(account::Do::Asks(s))))
         .collect();
-    l.menu(tr("Ask again after the screen was dark for"), "", &v);
+    l.menu(tr("Require sign-in after screen off for"), "", &v);
     l.switch(tr("Lock when I walk away"), tr("When the paired phone is out of reach"), k.walks, to(account::Do::Walks(!k.walks)));
     l.section(tr("More in Windows"));
     windows(l, tr("Mail and other accounts"), "", "emailandaccounts");
@@ -393,7 +393,7 @@ pub(super) fn several(l: &mut List, all: &[Display], name: impl Fn(&Display) -> 
         let now = beside(&main, &(d.id.clone(), d.at, d.size));
         let v = [(Beside::Left, tr("Left")), (Beside::Right, tr("Right")), (Beside::Above, tr("Above")), (Beside::Below, tr("Below"))]
             .map(|(b, s)| (s.to_string(), b == now, Act::System(Sys::Place(put(&spots, &d.id, b)))));
-        l.menu(&tr("{} stands").replace("{}", &name(d)), tr("Next to the main screen, so that the pointer goes over at the right side"), &v);
+        l.menu(&tr("{} stands").replace("{}", &name(d)), tr("Match physical layout so the pointer crosses cleanly"), &v);
         l.button(&tr("Make {} the main screen").replace("{}", &name(d)), tr("New windows open there"), tr("Make it so"), Act::System(Sys::Place(lead(&spots, &d.id))));
     }
 }
@@ -563,7 +563,7 @@ pub const EVERY: &[(&str, &[(&str, &str)])] = &[
     ),
 ];
 fn every(l: &mut List) {
-    l.note(tr("Most of this is in Rancor too. Whatever is not, or not yet, opens in Windows from here."));
+    l.note(tr("Most pages live in Rancor too; anything missing opens in Windows."));
     for (group, pages) in EVERY {
         l.section(tr(group));
         for (name, page) in *pages {

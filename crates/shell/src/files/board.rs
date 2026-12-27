@@ -5,8 +5,10 @@ use super::kit::{self, capsule, entry, spot, style, tick, Did, Entry, Lights, Me
 use super::win::{self, Button, Cursor, Ev, Stage};
 use super::{Env, Wish};
 use crate::craft;
-use crate::ui::g;
+use crate::ui::{g, Role};
+use crate::uia::{self, Group};
 use crate::win::{capture, held};
+use rancor_compose::painter::Heard;
 use rancor_compose::parts::{Caret, Frame, Frost};
 use rancor_compose::{Align, Bitmap, Layer, Painter};
 use rancor_core::board::{self as core, turned, Board, Dash, Fill, Font, Goal, Kind, Pen, State, Thing, NONE};
@@ -66,15 +68,15 @@ const Pen_: Tool = Tool::Pen;
 impl Tool {
     fn says(self) -> &'static str {
         match self {
-            Hand => tr("Move the page — H, or hold the space bar"),
+            Hand => tr("Pan canvas: H or hold Space"),
             Select => tr("Choose and move — V"),
             Card => tr("Card — N"),
             Box => tr("Rectangle — R"),
             Diamond => tr("Diamond — D"),
             Oval => tr("Oval — O"),
-            Arrow => tr("Arrow — A; it stays with the shapes it touches"),
+            Arrow => tr("Arrow: A (stays anchored to shapes)"),
             Line => tr("Line — L"),
-            Tool::Pen => tr("Pen — P; hold still at the end and the shape gets neat"),
+            Tool::Pen => tr("Pen: P (hold still to snap shapes)"),
             Text => tr("Text — T"),
             Eraser => tr("Eraser — E"),
         }
@@ -156,7 +158,7 @@ impl Act {
             Act::Size(_) => tr("Size of the text"),
             Act::Font(_) => tr("Typeface"),
             Act::Align(_) => tr("Which side the text keeps to"),
-            Act::Tip(_) => tr("What this end of the arrow looks like"),
+            Act::Tip(_) => tr("Arrowhead style for this end"),
             Act::Order(true) => tr("Bring to front — Ctrl+]"),
             Act::Order(false) => tr("Send to back — Ctrl+["),
             Act::Group(true) => tr("Group — Ctrl+G"),
@@ -302,6 +304,8 @@ pub struct Paper {
     /// Where the pen has stopped.
     still: At,
     word: Option<&'static str>,
+    /// What of that has been said aloud.
+    told: Option<&'static str>,
     dirty: bool,
     bars: bool,
     marks: bool,
@@ -408,6 +412,7 @@ impl Paper {
             aim: None,
             still: (0.0, 0.0),
             word: None,
+            told: None,
             dirty: true,
             bars: true,
             marks: true,
@@ -449,9 +454,9 @@ impl Paper {
         }
         self.page.Children()?.InsertAbove(&self.canvas.root, &self.dots.visual)?;
         kit::above(root, &self.page)?;
-        let t = if c.dark { rgb(0x1f1f22).alpha(0.62) } else { rgb(0xfafafc).alpha(0.70) };
+        let t = c.sheet(rgb(0x1f1f22).alpha(0.62), rgb(0xfafafc).alpha(0.70));
         self.frost = Frost::new(&e.gfx, 16.0 * self.s.scale, t, e.clear)?;
-        self.hover.color(&e.gfx, if c.dark { Color::WHITE.alpha(0.09) } else { Color::BLACK.alpha(0.06) })?;
+        self.hover.color(&e.gfx, c.mark(0.09, 0.06))?;
         kit::above(root, &self.frost.visual)?;
         for v in [&self.top.layer.visual, &self.tools.layer.visual, &self.looks.layer.visual] {
             kit::above(root, v)?;
@@ -462,8 +467,56 @@ impl Paper {
         (self.dirty, self.bars, self.marks) = (true, true, true);
         Ok(())
     }
+    /// What is in it, for those who cannot see it.
+    pub fn read(&self) -> super::Read {
+        let k = self.s.scale;
+        let mut v = vec![];
+        if let Some(m) = &self.menu {
+            let now = m.read(k, &mut v);
+            return (v, now);
+        }
+        let hues = [tr("Black"), tr("Red"), tr("Green"), tr("Blue"), tr("Orange"), tr("Purple"), tr("Grey")];
+        let more = |a: &Act| {
+            Some(match a {
+                Act::Ink(i) => hues[*i],
+                Act::Back(0) => tr("None"),
+                Act::Back(4) => tr("Yellow"),
+                Act::Back(i) => hues[*i],
+                Act::Wide(i) => super::ink::width(*i),
+                Act::Size(i) => [tr("Small"), tr("Medium"), tr("Large"), tr("Huge")][*i],
+                _ => return None,
+            })
+        };
+        let name = |a: &Act| Some(more(a).map_or(a.says().to_string(), |m| format!("{}, {m}", a.says())));
+        v.extend([self.top.read(k, name), self.tools.read(k, name), self.looks.read(k, name)]);
+        // What is written on the board, wherever it is.
+        let on = self.b.seen().filter(|t| !t.text.trim().is_empty()).take(2000).map(|t| {
+            let r = self.view.seen(t.bounds());
+            let shown = r.bottom() > TOP && r.y < self.s.hgt && r.right() > 0.0 && r.x < self.s.w;
+            (Heard { r: r.scale(k), text: t.text.clone(), head: false }, shown)
+        });
+        v.push(Group { name: self.name.clone(), r: rect(0.0, TOP, self.s.w, self.s.hgt - TOP).scale(k), heard: on.collect(), ..Default::default() });
+        if let Some(y) = &self.typing {
+            let mut t = uia::Thing::new(rect(0.0, TOP, self.s.w, self.s.hgt - TOP).scale(k), tr("Text"), Role::Field);
+            t.text = Some(y.t.text.clone());
+            v.push(Group { things: vec![t], ..Default::default() });
+            let n = v.len() - 1;
+            return (v, Some((n, 0)));
+        }
+        v.push(kit::read_lights(&self.lights, k));
+        (v, None)
+    }
+    pub fn stage(&self) -> &Stage {
+        &self.s
+    }
+    /// Whether a menu is open, and whether somebody types.
+    pub fn taken(&self) -> (bool, bool) {
+        (self.menu.is_some(), self.typing.is_some() || self.naming.is_some())
+    }
     pub fn restyle(&mut self, e: &Env) {
-        let _ = self.dress(e);
+        if let Err(e) = self.dress(e) {
+            eprintln!("{e}");
+        }
     }
 
     // Files.
@@ -492,7 +545,7 @@ impl Paper {
             } else if self.name.is_empty() {
                 self.fresh();
             } else {
-                (self.word, self.bars) = (Some(tr("This is no board, or it cannot be read")), true);
+                (self.word, self.bars) = (Some(tr("Not a valid board, or unreadable")), true);
             }
         }
     }
@@ -598,7 +651,7 @@ impl Paper {
             let new = Path::new(p).with_file_name(format!("{to}.{EXT}"));
             // Only the case of the letters may differ from a file that is there.
             if new.exists() && !to.eq_ignore_ascii_case(&self.name) || std::fs::rename(p, &new).is_err() {
-                self.word = Some(tr("There is a board with this name already"));
+                self.word = Some(tr("A board with that name already exists"));
                 return;
             }
             let new = new.to_string_lossy().into_owned();
@@ -1072,7 +1125,7 @@ impl Paper {
                 }
                 Some(Goal::Place(p)) if Path::new(&p).exists() => e.wishes.push(Wish::Window(p)),
                 g => {
-                    let word = if g.is_some() { tr("It is not there any more") } else { tr("Only pages and files of this computer open from here") };
+                    let word = if g.is_some() { tr("It is not there any more") } else { tr("Only web links and local files open from here") };
                     self.tell(word);
                 }
             },
@@ -1483,6 +1536,10 @@ impl Paper {
                 } else {
                     self.roll((0.0, d as f32), steps);
                 }
+            }
+            Ev::Pinch(by, x, y) => {
+                self.pointer = self.s.point(x, y);
+                self.zoom(self.goal().1 * by, self.pointer, false);
             }
             Ev::Side(d) => self.roll((-d as f32, 0.0), d % 120 == 0),
             Ev::Drag(at) => super::drag::answer(at.is_some(), false),
@@ -2309,6 +2366,10 @@ impl Paper {
     // How it looks.
 
     pub fn paint(&mut self, e: &mut Env) -> Result<()> {
+        if self.told != self.word {
+            self.told = self.word;
+            uia::say(self.h(), self.word.unwrap_or_default());
+        }
         if std::mem::take(&mut self.bars) {
             self.paint_bars(e)?;
         }
@@ -2400,7 +2461,7 @@ impl Paper {
         let gap = step * v.z;
         if self.dotted != (gap, v.size, e.pal.dark) {
             self.dotted = (gap, v.size, e.pal.dark);
-            let c = if e.pal.dark { Color::WHITE.alpha(0.11) } else { Color::BLACK.alpha(0.13) };
+            let c = e.pal.mark(0.11, 0.13);
             let (nx, ny) = ((v.size.0 / gap).ceil() as i32 + 1, (v.size.1 / gap).ceil() as i32 + 1);
             self.dots.paint(v.size.0 + gap, v.size.1 + gap, k, |p| {
                 for y in 0..ny {
@@ -2451,7 +2512,7 @@ impl Paper {
                 frame(q, t.angle)
             };
             for b in &badges {
-                p.circle(b.0, b.1, 10.0, if c.dark { Color::BLACK.alpha(0.35) } else { Color::WHITE.alpha(0.75) });
+                p.circle(b.0, b.1, 10.0, c.sheet(Color::BLACK.alpha(0.35), Color::WHITE.alpha(0.75)));
                 p.icon('\u{E8A7}', rect(b.0 - 10.0, b.1 - 10.0, 20.0, 20.0), 10.5, c.text);
             }
             if let Some(g) = &grip {
@@ -2545,7 +2606,7 @@ impl Paper {
         let saved = self.saved == self.b.turn || self.b.seen().next().is_none();
         let aim = self.aim.clone();
         let under = aim.as_deref().or(self.said).or(self.word).unwrap_or(if self.path.is_none() {
-            tr("Kept as soon as something is on it")
+            tr("Saves once you add something")
         } else if saved {
             tr("Saved")
         } else {
@@ -2570,7 +2631,7 @@ impl Paper {
                 p.stroke(f, 8.0, 1.5, c.accent);
                 let q = kit::edit(p, &c, t, f.inset(10.0, 2.0), 13.0);
                 p.fill(q, 0.5, c.accent);
-                spot(s, f, -1.0, Act::Name);
+                spot(s, f, kit::DARK, Act::Name);
             } else {
                 let two = !under.is_empty();
                 let nw = p.measure(&name, 13.0, 650).min(r.w) + 20.0;
@@ -2583,7 +2644,13 @@ impl Paper {
         })?;
         self.paint_tools(e)?;
         self.paint_looks(e)?;
-        let mut hold = win::Hold { bar: vec![rect(0.0, 0.0, w, TOP).scale(k)], spots: self.top.spots.iter().map(|s| s.r.scale(k)).collect(), big: self.lights.r[2].scale(k) };
+        let mut hold = win::Hold {
+            bar: vec![rect(0.0, 0.0, w, TOP).scale(k)],
+            spots: self.top.spots.iter().map(|s| s.r.scale(k)).collect(),
+            big: self.lights.r[2].scale(k),
+            fingers: Some(win::May::Two),
+            pace: Some(0.8),
+        };
         hold.spots.push(self.lights.all().inset(-4.0, -4.0).scale(k));
         if let Some(m) = &self.menu {
             hold.bar.clear();
@@ -2611,7 +2678,7 @@ impl Paper {
                 if on {
                     p.fill(r, 17.0, c.accent);
                 }
-                tool_icon(p, t, r, if on { Color::WHITE } else { c.text });
+                tool_icon(p, t, r, if on { c.on() } else { c.text });
                 spot(v, r, if on { -1.0 } else { 17.0 }, Act::Tool(t));
                 x += 34.0;
                 if t == Text {
@@ -2738,7 +2805,7 @@ impl Paper {
                                 p.circle(x, y, 7.0, if dark && all[0] == NONE { shade(hex, true).mix(shade(hex, false), 0.35) } else { shade(hex, dark) });
                                 p.oval(rect(x - 7.0, y - 7.0, 14.0, 14.0), 1.0, c.text.alpha(0.18));
                             }
-                            spot(v, q, -1.0, act(i));
+                            spot(v, q, if hex.eq_ignore_ascii_case(now) { kit::CHOSEN } else { kit::CHOICE }, act(i));
                         }
                     }
                     Row::Marks(all) => {
@@ -2747,7 +2814,7 @@ impl Paper {
                             if *on {
                                 p.fill(q, 7.0, c.accent.alpha(0.9));
                             }
-                            mark(p, act, q, if *on { Color::WHITE } else { c.text }, &tips);
+                            mark(p, act, q, if *on { c.on() } else { c.text }, &tips);
                             spot(v, q, if *on { -1.0 } else { 7.0 }, act.clone());
                         }
                     }
@@ -2789,8 +2856,8 @@ fn straight(from: At, to: At) -> At {
     (from.0 + c * len, from.1 + s * len)
 }
 fn panel(p: &Painter, c: &Palette, r: Rect, q: f32) {
-    p.fill(r, q, if c.dark { rgb(0x29292d).alpha(0.97) } else { Color::WHITE.alpha(0.97) });
-    p.stroke_gradient(r.inset(0.5, 0.5), q, 1.0, &[(0.0, c.text.alpha(0.2)), (1.0, c.text.alpha(0.09))], false);
+    p.fill(r, q, c.sheet(rgb(0x29292d).alpha(0.97), Color::WHITE.alpha(0.97)));
+    p.stroke_gradient(r.inset(0.5, 0.5), q, 1.0, &c.hair(), false);
 }
 fn tool_icon(p: &Painter, t: Tool, r: Rect, c: Color) {
     use super::ink;

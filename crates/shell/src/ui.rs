@@ -2,6 +2,7 @@
 //! anything that has to move is declared here and carried out by the compositor.
 use crate::state::*;
 use crate::views::mac::Pic;
+use rancor_compose::painter::Heard;
 use rancor_compose::{Align, Bitmap, Painter, TextStyle};
 use rancor_core::color::{rgb, Color, Palette};
 use rancor_core::{rect, Rect};
@@ -75,6 +76,7 @@ pub mod g {
     pub const BRUSH: char = '\u{E771}';
     pub const APPS: char = '\u{E71D}';
     pub const INFO: char = '\u{E946}';
+    pub const HELP: char = '\u{E897}';
     pub const LINK: char = '\u{E71B}';
     pub const SHIELD: char = '\u{EA18}';
     pub const PICTURE: char = '\u{E8B9}';
@@ -155,6 +157,8 @@ pub enum Role {
     Button,
     Toggle(bool),
     Radio(bool),
+    /// One of many in a list, such as a file: chosen first, then opened.
+    Item(bool),
     Slider,
     Field,
 }
@@ -310,6 +314,8 @@ pub struct Out {
     pub marquee: Option<(Rect, String, TextStyle)>,
     /// Text fields: where the text starts, how wide it is, its size.
     pub edits: Vec<(Field, Rect, f32)>,
+    /// What is written, while somebody has it read to them.
+    pub heard: Vec<Heard>,
 }
 
 pub struct Ui<'a, 'p> {
@@ -369,6 +375,9 @@ impl<'a, 'p> Ui<'a, 'p> {
     /// A thin piece of glass on the glass: a fill with light along its edge.
     pub fn pane(&self, r: Rect, radius: f32, col: Color) {
         self.p.fill(r, radius, col);
+        if self.c.stark {
+            return self.p.stroke(r.inset(0.5, 0.5), radius - 0.5, 1.0, self.c.line);
+        }
         let w = |a: f32| Color::WHITE.alpha(if self.c.dark { a } else { a * 3.2 });
         self.p.stroke_gradient(r, radius, 1.0, &[(0.0, w(0.20)), (0.35, w(0.06)), (0.7, w(0.03)), (1.0, w(0.11))], true);
     }

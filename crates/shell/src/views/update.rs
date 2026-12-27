@@ -93,7 +93,7 @@ pub fn draw(ui: &mut Ui) {
         let r = a.cut_bottom(ALONE);
         let mut r = rect(r.x, r.y + 14.0, r.w, r.h - 14.0);
         let itself = st.cfg.general.updates == Updates::Itself;
-        let label = tr("Install new ones by itself from now on");
+        let label = tr("Install future updates automatically");
         let to = if itself { Updates::Tell } else { Updates::Itself };
         ui.toggle(r.cut_right(46.0), itself, label, Act::Set(std::rc::Rc::new(move |c| c.general.updates = to)));
         ui.text(label, r, 13.0, 400, c.text);

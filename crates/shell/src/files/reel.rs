@@ -264,7 +264,7 @@ impl Reel {
             return tr("Pull the corners").into();
         }
         if self.chosen.is_some() {
-            return tr("Drag the frame, the wheel brings it closer, Delete takes it out").into();
+            return tr("Drag to move, scroll to zoom, Delete to remove").into();
         }
         let long = (self.until - self.from) / self.speed;
         format!("{} – {}  ·  {}", date::countdown(self.from as i64), date::countdown(self.until as i64), date::countdown(long.round() as i64))
@@ -315,9 +315,9 @@ impl Reel {
                 let e = rect(x, q.y, 9.0, q.h);
                 p.fill(e, 4.0, yellow);
                 p.fill(e.center(1.5, 10.0), 0.75, Color::BLACK.alpha(0.55));
-                spot(v, e.inset(-5.0, -4.0), -1.0, Act::End(last));
+                spot(v, e.inset(-5.0, -4.0), kit::DARK, Act::End(last));
             }
-            spot(v, rect(t.x - 4.0, b.y + 8.0, t.w + 8.0, 32.0), -1.0, Act::Seek);
+            spot(v, rect(t.x - 4.0, b.y + 8.0, t.w + 8.0, 32.0), kit::DARK, Act::Seek);
             let mut y = b.y + 48.0;
             if !self.zooms.is_empty() {
                 p.icon(g::SEARCH, rect(b.x + 60.0, y, 28.0, 24.0), 12.0, c.dim);
@@ -333,9 +333,9 @@ impl Reel {
                         p.text(&format!("{:.1}×", z.by), r, style(10.5, 600, Color::WHITE, Align::Center));
                     }
                     let side = 7.0f32.min(r.w / 4.0);
-                    spot(v, rect(r.x - 2.0, r.y, side + 2.0, r.h), -1.0, Act::Reel(Do::Take(i, -1)));
-                    spot(v, rect(r.right() - side, r.y, side + 2.0, r.h), -1.0, Act::Reel(Do::Take(i, 1)));
-                    spot(v, r, -1.0, Act::Reel(Do::Take(i, 0)));
+                    spot(v, rect(r.x - 2.0, r.y, side + 2.0, r.h), kit::DARK, Act::Reel(Do::Take(i, -1)));
+                    spot(v, rect(r.right() - side, r.y, side + 2.0, r.h), kit::DARK, Act::Reel(Do::Take(i, 1)));
+                    spot(v, r, if on { kit::CHOSEN } else { kit::CHOICE }, Act::Reel(Do::Take(i, 0)));
                 }
                 y += 30.0;
             }
@@ -351,7 +351,7 @@ impl Reel {
                 if *on {
                     p.fill(r, 18.0, c.accent);
                 }
-                p.icon(*icon, r, 15.0, if *on { Color::WHITE } else { c.text });
+                p.icon(*icon, r, 15.0, if *on { c.on() } else { c.text });
                 spot(v, r, if *on { -1.0 } else { 18.0 }, Act::Reel(*d));
                 x += 38.0;
             }

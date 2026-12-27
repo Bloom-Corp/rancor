@@ -369,7 +369,7 @@ impl Chat {
             Brain::Server => {
                 (m.url, m.model) = (f.text(URL).trim().trim_end_matches('/').into(), f.text(MODEL).trim().into());
                 if !chat::sound(&m.url) {
-                    s.wrong = tr("That is not an address that begins with https://").into();
+                    s.wrong = tr("Address must start with https://").into();
                     return;
                 }
             }
@@ -477,7 +477,7 @@ impl Chat {
         let y = (a.h * 0.24).max(16.0);
         t.center(tr("What can I do for you?"), rect(a.x, y, a.w, 34.0), 26.0, 650, c.text);
         let can = self.hands && !self.mind.talk_only;
-        let sub = if can { tr("Before anything is changed you see what it will be, and say yes or no.") } else { tr("It only talks at the moment. Under More you can let it use this computer.") };
+        let sub = if can { tr("Changes always show a preview and wait for your approval.") } else { tr("Chat-only right now. Enable desktop tools under More.") };
         t.center(sub, rect(a.x + 20.0, y + 40.0, a.w - 40.0, 20.0), 13.0, 400, c.dim);
         let v: [(char, &'static str); 4] = if can {
             [
@@ -513,20 +513,13 @@ impl Chat {
         let mut y = 12.0;
         t.text(tr("Who should think?"), rect(a.x, y, a.w, 34.0), 26.0, 650, c.text);
         y += 42.0;
-        y += t.para(
-            tr("The assistant answers questions and, if you let it, uses this computer for you. It is off until you choose here, and what you ask goes only where you choose."),
-            (a.x, y),
-            a.w,
-            13.5,
-            400,
-            c.dim,
-        ) + 20.0;
-        let mut kinds = vec![(Brain::Here, g::LAPTOP, tr("A model on this computer"), tr("Free, and nothing leaves the computer. It needs a good graphics card or patience."))];
+        y += t.para(tr("Answers questions and acts on this PC when allowed. Off until you pick a model; prompts go only there."), (a.x, y), a.w, 13.5, 400, c.dim) + 20.0;
+        let mut kinds = vec![(Brain::Here, g::LAPTOP, tr("A model on this computer"), tr("Free and fully local. Needs a capable GPU or some patience."))];
         if s.code {
-            kinds.push((Brain::Code, g::PROMPT, "Claude Code", tr("It is installed here. Rancor uses it with your account there and sees no password and no key.")));
+            kinds.push((Brain::Code, g::PROMPT, "Claude Code", tr("Detected locally. Uses your existing login; Rancor never sees your password or key.")));
         }
-        kinds.push((Brain::Claude, g::CHAT, "Claude", tr("With your own key from Anthropic. You pay them for what you use, and nobody else.")));
-        kinds.push((Brain::Server, g::GLOBE, tr("Another server"), tr("Your own, or any service that speaks the way OpenAI does. With a key, if it asks for one.")));
+        kinds.push((Brain::Claude, g::CHAT, "Claude", tr("Uses your own Anthropic API key; you pay Anthropic directly for usage.")));
+        kinds.push((Brain::Server, g::GLOBE, tr("Another server"), tr("Self-hosted or any OpenAI-compatible API, with optional key.")));
         for (k, glyph, name, sub) in kinds {
             let on = s.pick == k;
             let top = y;
@@ -558,7 +551,7 @@ impl Chat {
         let r = rect(a.x, y, a.w, 62.0);
         t.card(r);
         t.text(tr("It may use this computer"), rect(r.x + 18.0, r.y + 11.0, r.w - 170.0, 20.0), 14.0, 600, c.text);
-        let sub = if self.hands { tr("It shows what it is going to do and waits for your yes.") } else { tr("First agents have to be allowed in the settings.") };
+        let sub = if self.hands { tr("Shows planned changes and waits for your approval.") } else { tr("Enable agents in Settings first.") };
         t.text(sub, rect(r.x + 18.0, r.y + 32.0, r.w - 170.0, 18.0), 12.5, 400, c.dim);
         if self.hands {
             t.toggle(rect(r.right() - 62.0, r.y, 44.0, r.h), tr("It may use this computer"), !self.mind.talk_only, Hands);
@@ -569,7 +562,7 @@ impl Chat {
         if self.mind.on() {
             t.small((a.x, y), Some(g::POWER), tr("Switch the assistant off"), Look::Bad, Off);
             y += 34.0;
-            y += t.para(tr("The key is forgotten. What was said stays here until you delete it at the side."), (a.x, y + 6.0), a.w, 12.0, 400, c.faint) + 10.0;
+            y += t.para(tr("Removes the API key. Chats stay locally until you delete them."), (a.x, y + 6.0), a.w, 12.0, 400, c.faint) + 10.0;
         }
         t.reach(y + 10.0);
     }
@@ -585,9 +578,9 @@ impl Chat {
                     let say = if s.looking {
                         tr("Looking…")
                     } else if s.near.is_empty() {
-                        tr("No program with models is running. Ollama is free: install it, fetch a model with “ollama pull qwen3”, then look again. LM Studio works too, with its server switched on.")
+                        tr("No local model server running. Install Ollama and run “ollama pull qwen3”, or start LM Studio’s server, then retry.")
                     } else {
-                        tr("Ollama is running but has no model yet. Fetch one with “ollama pull qwen3” in a terminal, then look again.")
+                        tr("Ollama has no models yet. Run “ollama pull qwen3” in a terminal, then retry.")
                     };
                     y += t.para(say, (x, y), w, 12.5, 400, c.dim) + 12.0;
                     let r = t.small((x, y), Some(g::REFRESH), tr("Look again"), Look::Plain, Search);
@@ -602,7 +595,7 @@ impl Chat {
                 }
             }
             Brain::Code => {
-                y += t.para(tr("What you ask, and what it looks at for you, goes to Anthropic through your account and counts there as usual."), (x, y), w, 12.5, 400, c.dim) + 4.0;
+                y += t.para(tr("Prompts and read context go to Anthropic under your existing account limits."), (x, y), w, 12.5, 400, c.dim) + 4.0;
             }
             Brain::Claude => {
                 label(t, y, tr("Model"));
@@ -614,14 +607,7 @@ impl Chat {
                 t.field(rect(x, y + 22.0, w - 128.0, 34.0), KEY, if had { tr("Kept. Type another one to change it") } else { "sk-ant-…" }, Some(g::KEY), 13.0);
                 t.button(rect(x + w - 118.0, y + 22.0, 118.0, 34.0), None, tr("Get a key"), Look::Plain, Keys);
                 y += 66.0;
-                y += t.para(
-                    tr("The key is sealed by Windows and goes only to Anthropic. So does what you ask, and what the assistant looks at for you; they keep it for up to 30 days."),
-                    (x, y),
-                    w,
-                    12.0,
-                    400,
-                    c.faint,
-                ) + 4.0;
+                y += t.para(tr("Encrypted by Windows and sent only to Anthropic, along with prompts and read context (retained up to 30 days)."), (x, y), w, 12.0, 400, c.faint) + 4.0;
             }
             _ => {
                 for (id, name, hint) in [
@@ -633,7 +619,7 @@ impl Chat {
                     t.field(rect(x, y + 22.0, w, 34.0), id, hint, None, 13.0);
                     y += 66.0;
                 }
-                y += t.para(tr("What you ask, and what the assistant looks at for you, goes to that server."), (x, y), w, 12.0, 400, c.faint) + 4.0;
+                y += t.para(tr("Prompts and read context are sent to that server."), (x, y), w, 12.0, 400, c.faint) + 4.0;
             }
         }
         if !s.wrong.is_empty() {
@@ -870,14 +856,14 @@ impl Body for Chat {
         let r = rect(a.x + (a.w - w) / 2.0, a.y + 12.0, w, a.h - 40.0);
         let on = t.focus == Some(ASK);
         t.draw(r, move |p| {
-            p.fill(r, 20.0, if c.dark { Color::WHITE.alpha(0.07) } else { Color::WHITE.alpha(0.9) });
+            p.fill(r, 20.0, c.sheet(Color::WHITE.alpha(0.07), Color::WHITE.alpha(0.9)));
             if on {
                 p.stroke(r.inset(-0.5, -0.5), 20.5, 1.5, c.accent.alpha(0.55));
             } else {
                 p.stroke(r.inset(0.5, 0.5), 19.5, 1.0, c.line);
             }
         });
-        t.lines(rect(r.x + 18.0, r.y + 12.0, w - 72.0, r.h - 24.0), ASK, tr("Ask, or say what is to be done"), SIZE);
+        t.lines(rect(r.x + 18.0, r.y + 12.0, w - 72.0, r.h - 24.0), ASK, tr("Ask a question or give a task"), SIZE);
         let b = rect(r.right() - 38.0, r.bottom() - 38.0, 30.0, 30.0);
         let (live, some) = (self.live.is_some(), !self.draft.trim().is_empty());
         let (bg, fg) = if live || some { (c.accent, c.on_accent) } else { (c.track, c.dim) };
@@ -1051,7 +1037,7 @@ impl Body for Chat {
                 if self.mind.on() {
                     let _ = store::save(&mind_file(), &self.mind);
                     if self.setup.is_none() && !self.now.shown.is_empty() {
-                        f.say(tr("This counts from the next talk on"));
+                        f.say(tr("Applies starting with the next chat"));
                     }
                 }
             }

@@ -9,9 +9,11 @@ use super::scroll::Scroll;
 use super::win::{self, Button, Ev, Stage};
 use super::{art, Env, Wish};
 use crate::craft::{self, Craft};
-use crate::ui::g;
+use crate::ui::{g, Role};
+use crate::uia::{self, Group};
 use crate::win::{capture, held};
 use rancor_compose::glass::{fade, go, scale};
+use rancor_compose::painter::Heard;
 use rancor_compose::parts::{behind, Frame, Frost};
 use rancor_compose::{Align, Bitmap, Layer, Painter, Run, TextStyle};
 use rancor_core::color::{rgb, Color, Palette};
@@ -221,6 +223,10 @@ pub struct Look {
     stop: Arc<AtomicBool>,
     /// Something to say instead of the size of the picture.
     word: Option<&'static str>,
+    /// What of that has been said aloud.
+    told: Option<&'static str>,
+    /// What is written on the page, once somebody has it read to them.
+    heard: Vec<Heard>,
 }
 
 fn seconds(t: TimeSpan) -> f32 {
@@ -260,7 +266,9 @@ impl Look {
             saving: false,
             done: 0.0,
             stop: Default::default(),
+            heard: vec![],
             word: None,
+            told: None,
             item: item.clone(),
             owner,
             s,
@@ -284,12 +292,12 @@ impl Look {
         self.s.dark(c.dark);
         let root = &self.s.root;
         root.Children()?.RemoveAll()?;
-        let plate = if c.dark { rgb(0x1a1a1d).alpha(0.88) } else { rgb(0xfdfdfe).alpha(0.96) };
+        let plate = c.sheet(rgb(0x1a1a1d).alpha(0.88), rgb(0xfdfdfe).alpha(0.96));
         kit::above(root, &behind(&e.gfx, plate, e.clear)?)?;
         kit::above(root, &self.page)?;
-        let t = if c.dark { rgb(0x1f1f22).alpha(0.62) } else { rgb(0xfafafc).alpha(0.70) };
+        let t = c.sheet(rgb(0x1f1f22).alpha(0.62), rgb(0xfafafc).alpha(0.70));
         self.frost = Frost::new(&e.gfx, 16.0 * self.s.scale, t, e.clear)?;
-        self.hover.color(&e.gfx, if c.dark { Color::WHITE.alpha(0.08) } else { Color::BLACK.alpha(0.06) })?;
+        self.hover.color(&e.gfx, c.mark(0.08, 0.06))?;
         kit::above(root, &self.frost.visual)?;
         kit::above(root, &self.top.layer.visual)?;
         kit::above(root, &self.hover.visual)?;
@@ -298,8 +306,62 @@ impl Look {
         self.bars = true;
         Ok(())
     }
+    /// What is in it, for those who cannot see it.
+    pub fn read(&self) -> super::Read {
+        let k = self.s.scale;
+        let name = |a: &Act| match a {
+            Act::Ink(super::ink::Do::Tool(t)) => Some(super::ink::named(*t)),
+            Act::Ink(super::ink::Do::Color(i)) => Some(super::ink::tone(*i)),
+            Act::Ink(super::ink::Do::Width(i)) => Some(super::ink::width(*i)),
+            Act::Seek => Some(tr("Position")),
+            Act::End(last) => Some(if *last { tr("End of the clip") } else { tr("Start of the clip") }),
+            Act::Reel(super::reel::Do::Zoom) => Some(tr("Zoom in here")),
+            _ => None,
+        };
+        let mut v = vec![self.top.read(k, name)];
+        let page = rect(0.0, TOP, self.s.w, self.s.hgt - TOP).scale(k);
+        let words = |s: String| {
+            let mut t = uia::Thing::new(page, self.item.shown(), Role::Field);
+            t.text = Some(s);
+            Group { things: vec![t], ..Default::default() }
+        };
+        match &self.body {
+            Body::Text { lines, .. } => v.push(words(lines.join("\n"))),
+            Body::Rich { .. } => v.push(Group { r: page, heard: self.heard.iter().map(|h| (Heard { r: self.scroll.seen(h.r).scale(k), ..h.clone() }, true)).collect(), ..Default::default() }),
+            Body::Locked { .. } => {
+                let mut t = uia::Thing::new(page, tr("Password"), Role::Field);
+                (t.secret, t.text) = (true, Some(String::new()));
+                v.push(Group { things: vec![t], ..Default::default() });
+            }
+            Body::Pdf { bar, float, .. } => v.extend([bar.read(k, name), float.read(k, name)]),
+            Body::Media { bar, at, length, .. } => {
+                let mut g = bar.read(k, name);
+                // The line of the time is moved, not pressed.
+                for (t, _) in g.things.iter_mut().zip(&bar.spots).filter(|x| matches!(x.1.act, Act::Seek)) {
+                    (t.role, t.value) = (Role::Slider, if *length > 0.0 { (at / length).clamp(0.0, 1.0) } else { 0.0 });
+                }
+                v.push(g);
+            }
+            _ => {}
+        }
+        if let Some(i) = &self.ink {
+            v.push(i.bar.read(k, name));
+        }
+        v.push(kit::read_lights(&self.lights, k));
+        (v, None)
+    }
+    pub fn stage(&self) -> &Stage {
+        &self.s
+    }
+    /// Whether a menu is open, and whether somebody types or Tab goes from field to field.
+    pub fn taken(&self) -> (bool, bool) {
+        (false, matches!(&self.body, Body::Pdf { leaf, .. } if leaf.edit) || matches!(self.body, Body::Locked { .. }) || self.ink.as_ref().is_some_and(|i| i.writes()))
+    }
     pub fn restyle(&mut self, e: &Env) {
-        let _ = self.dress(e);
+        self.heard.clear();
+        if let Err(e) = self.dress(e) {
+            eprintln!("{e}");
+        }
         self.scroll.spoil();
     }
 
@@ -310,6 +372,7 @@ impl Look {
             let _ = player.Pause();
         }
         self.item = item.clone();
+        self.heard.clear();
         (self.ink, self.asking, self.saving, self.word) = (None, None, false, None);
         (self.words, self.marks, self.reel) = (Words::default(), None, None);
         self.stop.store(true, Relaxed);
@@ -764,7 +827,7 @@ impl Look {
         }
         if !only && craft::hand(&Craft::Order(order.clone()), std::slice::from_ref(&path)) {
             let _ = self.stop_editing();
-            self.word = Some(tr("It is being made. The bar shows how far it is"));
+            self.word = Some(tr("Processing. Check the progress bar"));
             return;
         }
         let (h, step) = self.begin_saving(e);
@@ -912,11 +975,7 @@ impl Look {
                 let Some(l) = a.look.as_mut().filter(|l| l.is(h, t)) else { return };
                 let Some(i) = l.ink.as_mut() else { return };
                 i.propose(&v.iter().map(|x| x.1).collect::<Vec<_>>());
-                l.word = Some(if v.is_empty() {
-                    tr("Nothing found. Look yourself as well: cover what should not be seen")
-                } else {
-                    tr("Covered what was found. It may have missed something, so look yourself as well")
-                });
+                l.word = Some(if v.is_empty() { tr("Nothing detected. Review manually and cover anything sensitive") } else { tr("Covered detected items. It may miss some, so review manually") });
                 (l.dirty, l.bars) = (true, true);
             });
         });
@@ -1423,6 +1482,12 @@ impl Look {
                 }
             }
             Ev::Drag(at) => super::drag::answer(at.is_some() && self.leafing().is_some(), false),
+            Ev::Pinch(by, x, y) => {
+                if let Body::Picture { zoom, .. } = &self.body {
+                    let to = *zoom * by;
+                    return self.zoom(to, self.s.point(x, y), None);
+                }
+            }
             Ev::Wheel(d, x, y) => {
                 let at = self.s.point(x, y);
                 if self.reel.as_mut().is_some_and(|r| r.wheel(d)) {
@@ -1724,6 +1789,10 @@ impl Look {
             return Ok(());
         }
         let (k, c) = (self.s.scale, e.pal);
+        if self.told != self.word {
+            self.told = self.word;
+            uia::say(self.h(), self.word.unwrap_or_default());
+        }
         if std::mem::take(&mut self.bars) {
             self.paint_top(e)?;
         }
@@ -1756,7 +1825,16 @@ impl Look {
                     }
                 })?;
             }
-            Body::Rich { laid, .. } => self.scroll.paint(|p| laid.iter().filter(|l| p.sees(l.r)).for_each(|l| draw_block(p, &c, l)))?,
+            Body::Rich { laid, .. } => {
+                let heard = &mut self.heard;
+                self.scroll.paint(|p| {
+                    for h in p.hear(uia::heard(), |p| laid.iter().filter(|l| p.sees(l.r)).for_each(|l| draw_block(p, &c, l))) {
+                        if !heard.contains(&h) {
+                            heard.push(h);
+                        }
+                    }
+                })?
+            }
             Body::Pdf { leaf, .. } => self.scroll.paint(|p| leaf.paint(p, &c))?,
             _ => {}
         }
@@ -1899,7 +1977,7 @@ impl Look {
                     let x = t.x + t.w * if length > 0.0 { (at / length).clamp(0.0, 1.0) } else { 0.0 };
                     p.fill(rect(t.x, t.y, (x - t.x).max(5.0), t.h), 2.5, c.text.alpha(0.9));
                     p.circle(x.max(t.x + 5.0), b.cy(), 6.5, Color::WHITE);
-                    spot(s, rect(t.x - 4.0, b.y + 6.0, t.w + 8.0, b.h - 12.0), -1.0, Act::Seek);
+                    spot(s, rect(t.x - 4.0, b.y + 6.0, t.w + 8.0, b.h - 12.0), kit::DARK, Act::Seek);
                 })?;
             }
             Body::Facts { icon, weight } => {
@@ -2013,7 +2091,7 @@ impl Look {
                 let side = (w - x).max(left.right()) + 12.0;
                 let r = rect(side, 0.0, w - 2.0 * side, TOP);
                 let head = match (asking && !saving, drawing) {
-                    (true, true) => tr("Save what you drew?"),
+                    (true, true) => tr("Save annotations?"),
                     (true, _) => tr("Save what you changed?"),
                     _ => &name,
                 };
@@ -2073,7 +2151,13 @@ impl Look {
             }
             p.fill(rect(0.0, TOP - 1.0, w, 1.0), 0.0, c.line);
         })?;
-        let mut h = win::Hold { bar: vec![rect(0.0, 0.0, w, TOP).scale(k)], spots: self.top.spots.iter().map(|s| s.r.scale(k)).collect(), big: self.lights.r[2].scale(k) };
+        let mut h = win::Hold { bar: vec![rect(0.0, 0.0, w, TOP).scale(k)], spots: self.top.spots.iter().map(|s| s.r.scale(k)).collect(), big: self.lights.r[2].scale(k), ..Default::default() };
+        // A picture is pulled about, and drawn on; so is what a film or a page is cut with.
+        h.fingers = match &self.body {
+            Body::Picture { .. } => Some(win::May::Two),
+            _ if self.ink.is_some() || self.reel.is_some() => Some(win::May::Pull),
+            _ => None,
+        };
         h.spots.push(self.lights.all().inset(-4.0, -4.0).scale(k));
         win::hold(self.h(), h);
         Ok(())
@@ -2217,7 +2301,7 @@ pub(super) fn tint(t: Tint, c: &Palette) -> Color {
         Tint::Comment => (0x7f8c98, 0x707f8c),
         Tint::Name => (0x78c2b3, 0x3e6d8a),
     };
-    rgb(if c.dark { d } else { l })
+    c.ink(rgb(if c.dark { d } else { l }))
 }
 /// The colours of a part of a line that begins at byte `from` of it.
 fn tinted(s: &str, from: usize, tints: &[(Range<usize>, Tint)], c: &Palette) -> Vec<Run> {

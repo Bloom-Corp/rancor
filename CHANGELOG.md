@@ -2,6 +2,25 @@
 
 Each version section below doubles as its release notes when Rancor offers an update. Versions through 0.4.0 are the history of [Smooth](https://github.com/fursonek/smooth), the project Rancor grew out of.
 
+## 0.15.0
+
+### New
+
+- **Help inside the app and on the site.** Short plain-text notes on shortcuts, settings, built-in apps, privacy and limits, available in English and Polish under *Settings → Help*, in Start search, and online at https://bloom-corp.github.io/rancor/help.html.
+- **Everything by keyboard.** Navigate Files, previews and the board with Tab, Shift+Tab or F6 (even while typing), move inside groups and sliders with arrows, press with Enter or Space, close with Esc and open menus with the menu key or Shift+F10. Small apps use Tab, Text uses F6 and Terminal uses Ctrl+F6.
+- **Screen readers.** Narrator and NVDA read Rancor’s panels, Files, previews and all eleven built-in apps with names, states and notices. Text on PDF pages in Preview is not read yet.
+- **Contrast themes.** When a Windows contrast theme is active, Rancor switches automatically to theme colours with clear outlines and no translucency.
+- **Windows on ARM build.** Added a build for Windows on ARM computers, including the Terminal engine compiled for ARM. It has not been tested by hand on real ARM hardware yet.
+- **Touch screens.** One finger scrolls vertically with momentum in Files, previews, small apps, panels and Settings, while sideways drags files and sliders. Tap clicks, long press right-clicks, two fingers pan and zoom pictures and boards, and one finger drags icons on Rancor’s desktop. Tested only with simulated touch so far, not yet by hand on a real touch screen.
+
+### Better
+
+- Files sent to a second computer now also arrive when that computer is on cable and Wi-Fi at the same time; previously the transfer could be refused because it called back from its other address.
+- A phone or second computer that was away is found again more reliably: Rancor now calls up to three times, three seconds apart, instead of once, then stays quiet.
+- Clearer, more natural wording across the app’s settings, menus and notices in both English and Polish.
+- In the built-in Terminal, touchpad scrolling now moves programs such as editors and pagers at the right speed instead of counting every tiny step as a full notch.
+- An open Files window now updates its colours right away after switching between light and dark mode.
+
 ## 0.14.0
 
 ### New

@@ -222,7 +222,7 @@ impl App {
                 if let Some(w) = f.map(|f| f.win) {
                     win::destroy(w);
                 }
-                let sub = if why == os::camera::Why::Denied { tr("Windows does not let apps use the camera") } else { "" };
+                let sub = if why == os::camera::Why::Denied { tr("Windows blocks camera access for apps") } else { "" };
                 self.say(tr("There is no camera"), sub);
             }
             _ => {}
@@ -318,7 +318,7 @@ impl App {
                     self.say(tr("That did not work"), "");
                 }
             }
-            None => self.say(tr("Nothing was kept"), tr("A profile can keep the last 30 seconds. See Settings, Profiles")),
+            None => self.say(tr("Nothing was kept"), tr("Profiles can buffer the last 30 seconds (Settings › Profiles)")),
         }
     }
     pub fn kept(&mut self, turn: u32, k: Kept) {

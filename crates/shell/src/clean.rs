@@ -56,9 +56,9 @@ impl Clean {
             p.icon(g::KEYBOARD, rect(x - 30.0, y - 32.0, 60.0, 44.0), 30.0, c.text);
             p.text(&format!("{}:{:02}", left / 60, left % 60), rect(x - 30.0, y + 10.0, 60.0, 18.0), style(12.5, 600, c.dim, Align::Center));
             p.text(tr("The keyboard is asleep"), rect(r.x + 20.0, r.y + 150.0, r.w - 40.0, 28.0), style(20.0, 700, c.text, Align::Center));
-            p.text(tr("Wipe the keys. Nothing you press does anything."), rect(r.x + 20.0, r.y + 182.0, r.w - 40.0, 20.0), style(13.5, 400, c.dim, Align::Center));
+            p.text(tr("Keyboard locked. Key presses are ignored."), rect(r.x + 20.0, r.y + 182.0, r.w - 40.0, 20.0), style(13.5, 400, c.dim, Align::Center));
             // The two keys that wake it up.
-            let t = tr("Both Shift keys, or a click, wake it up");
+            let t = tr("Press both Shift keys or click to unlock");
             let w = p.measure(t, 13.0, 600) + 40.0;
             let q = rect(r.cx() - w / 2.0, r.bottom() - 62.0, w, 36.0);
             p.fill(q, 18.0, c.text.alpha(0.09));
@@ -72,7 +72,7 @@ impl App {
             return;
         }
         if self.deaf() {
-            return self.say(tr("This needs the keys of Rancor"), tr("It works when Rancor runs instead of the taskbar"));
+            return self.say(tr("This needs the keys of Rancor"), tr("Available when Rancor replaces the taskbar"));
         }
         // It may be the only thing the keys are needed for.
         self.listen_to_keys();

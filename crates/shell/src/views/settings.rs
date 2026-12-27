@@ -53,7 +53,7 @@ fn tint(p: Page) -> Color {
         Page::Ai => 0xbf5af2,
         Page::Agents => 0x5e5ce6,
         Page::AddOns => 0xff9f0a,
-        Page::Privacy => 0x0a84ff,
+        Page::Privacy | Page::Help => 0x0a84ff,
     })
 }
 pub fn page(p: Page) -> (char, &'static str) {
@@ -101,6 +101,7 @@ pub fn page(p: Page) -> (char, &'static str) {
         Page::Ai => (g::BOLT, tr("AI limits")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
+        Page::Help => (g::HELP, tr("Help")),
         Page::About => (g::INFO, tr("About")),
     }
 }
@@ -158,7 +159,8 @@ pub fn rail(ui: &mut Ui, p: Page) {
         for (x, what) in found {
             let r = nav.cut_top(HIT).inset(0.0, 1.0);
             let (gl, name) = page(x);
-            ui.spot(r, &format!("{what}, {name}"), 9.0, Act::Open(What::Settings(x)));
+            let topic = if x == Page::Help { rancor_core::help::topics().iter().position(|t| t.title == what) } else { None };
+            ui.spot(r, &format!("{what}, {name}"), 9.0, topic.map_or(Act::Open(What::Settings(x)), Act::Topic));
             let mut q = r.inset(10.0, 0.0);
             tile(ui, q.cut_left(20.0).center(20.0, 20.0), gl, tint(x));
             q.cut_left(10.0);
@@ -211,12 +213,13 @@ fn tile(ui: &Ui, r: Rect, glyph: char, col: Color) {
 /// Pages and settings with these letters in their names.
 pub fn find(ui: &mut Ui, wanted: &str) -> Vec<(Page, String)> {
     let mut out: Vec<(Page, String)> = Page::ALL.into_iter().filter(|p| page(*p).1.to_lowercase().contains(wanted)).map(|p| (p, String::new())).collect();
-    for p in Page::ALL {
+    for p in Page::ALL.into_iter().filter(|p| *p != Page::Help) {
         let mut l = List::new(ui, rect(0.0, 0.0, 600.0, 1e5), true, Some(vec![]));
         rows(&mut l, p);
         out.extend(l.names.unwrap_or_default().into_iter().filter(|n| n.to_lowercase().contains(wanted)).map(|n| (p, n)));
     }
-    out.truncate(16);
+    out.truncate(12);
+    out.extend(rancor_core::help::find(wanted).into_iter().take(6).map(|(i, _)| (Page::Help, rancor_core::help::topics()[i].title.to_string())));
     out
 }
 
@@ -377,6 +380,37 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
             self.ui.p.icon(g::CHECK, rect(q.right() - 20.0, q.y, 20.0, q.h), 13.0, c.accent);
         }
         self.all(q, title, act).role = Role::Radio(on);
+    }
+    /// A topic of the help, and under it what it says if it is open.
+    fn topic(&mut self, i: usize, open: bool) {
+        let t = &rancor_core::help::topics()[i];
+        if let Some(q) = self.row(t.title, "", 20.0) {
+            let (x, y, c) = (q.right() - 8.0, q.cy(), self.ui.c.dim);
+            let d = if open { 2.5 } else { -2.5 };
+            self.ui.p.line((x - 9.0, y + d), (x - 4.5, y - d), 1.5, c);
+            self.ui.p.line((x - 4.5, y - d), (x, y + d), 1.5, c);
+            self.all(q, t.title, Act::Topic(i)).value = open as u8 as f32;
+        }
+        if !open {
+            return;
+        }
+        let w = self.a.w - 2.0 * SIDE - 24.0;
+        let high: Vec<f32> = t.text.iter().map(|s| self.ui.p.shared().measure(s, 13.0, 400, Some(w)).1).collect();
+        let page = t.page.and_then(|n| Page::ALL.into_iter().find(|p| format!("{p:?}") == n));
+        let r = self.take(high.iter().map(|h| h + 8.0).sum::<f32>() + if page.is_some() { 48.0 } else { 6.0 }, None, "");
+        if self.dry {
+            return;
+        }
+        let mut y = r.y - 2.0;
+        for (s, h) in t.text.iter().zip(high) {
+            self.ui.para(s, rect(r.x + SIDE, y, w, h), 13.0, self.ui.c.dim);
+            y += h + 8.0;
+        }
+        if let Some(p) = page {
+            let label = self::page(p).1;
+            let w = self.ui.p.measure(label, 13.0, 600) + 28.0;
+            self.ui.button(rect(r.x + SIDE, y + 2.0, w, 28.0), None, label, Kind::Normal, Act::Open(What::Settings(p)));
+        }
     }
     /// A row that leads somewhere else.
     pub fn link(&mut self, title: &str, sub: &str, act: Act) {
@@ -584,11 +618,11 @@ fn themes(l: &mut List) {
         }
         l.buttons(&d.name, &what.join(" · "), &[(tr("Remove"), Act::DressForget(n)), (tr("Apply"), Act::Wear(Some(n), false))]);
     }
-    l.field(tr("Keep how it looks now"), tr("Wallpaper, colours, pointer and sounds. Type a name and press Enter"), Field::Dress, tr("Name"));
+    l.field(tr("Keep how it looks now"), tr("Saves wallpaper, colours, pointer and sounds; type a name, press Enter"), Field::Dress, tr("Name"));
     let town = st.cfg.weather.town.as_ref().map(|t| t.name.as_str());
     let when = match town {
         Some(n) => format!("{} · {n}", tr("At sunrise and sunset")),
-        None => tr("At 7 in the morning and 7 in the evening; with a town for the weather, at sunrise and sunset").to_string(),
+        None => tr("7:00 and 19:00, or sunrise and sunset once a weather town is set").to_string(),
     };
     l.toggle(tr("Change with day and night"), &when, t.sun, |c| c.themes.sun ^= true);
     if t.sun {
@@ -609,19 +643,14 @@ fn same(l: &mut List) {
     let s = &st.cfg.same;
     l.section(tr("The same on every computer"));
     if s.folder.is_empty() {
-        l.button(
-            tr("A folder they all have"),
-            tr("On a network drive, or one that OneDrive, Dropbox or Syncthing keeps the same. Nothing that is set on either side gets lost"),
-            tr("Choose…"),
-            Act::Same(Sm::Choose),
-        );
+        l.button(tr("A folder they all have"), tr("Network drive or folder synced by OneDrive, Dropbox or Syncthing; edits on both PCs are kept"), tr("Choose…"), Act::Same(Sm::Choose));
         return;
     }
-    let sub = if st.same.lost { tr("It cannot be reached right now. Changes are kept until it is there again").to_string() } else { s.folder.clone() };
+    let sub = if st.same.lost { tr("Currently unreachable; changes wait until it returns").to_string() } else { s.folder.clone() };
     l.buttons(tr("Folder"), &sub, &[(tr("Show"), Act::Same(Sm::Show)), (tr("Change…"), Act::Same(Sm::Choose)), (tr("Stop"), Act::Same(Sm::Stop))]);
     for (p, name, sub) in [
-        (Part::Settings, tr("Settings"), tr("Also profiles and arrangements of windows. Not what belongs to one computer: sizes, folders, the phone, what agents may do")),
-        (Part::Apps, tr("Apps in the dock and in Start"), tr("Those that are not installed here are left out")),
+        (Part::Settings, tr("Settings"), tr("Includes profiles and layouts; skips per-PC sizes, folders, phone and agent rights")),
+        (Part::Apps, tr("Apps in the dock and in Start"), tr("Apps not installed on this PC are skipped")),
         (Part::Notes, tr("Notes"), ""),
         (Part::Plans, tr("To-dos and events"), ""),
     ] {
@@ -631,9 +660,9 @@ fn same(l: &mut List) {
         l.value(name, &super::home::ago(st, *at));
     }
     l.note(if st.same.others.is_empty() {
-        tr("No other computer yet. Choose the same folder there. Whoever can open that folder can read what is in it")
+        tr("No paired PC yet. Pick this folder on the other PC; anyone with folder access can read it")
     } else {
-        tr("Whoever can open that folder can read what is in it")
+        tr("Anyone with access to this folder can read its contents")
     });
 }
 
@@ -663,8 +692,8 @@ fn rows(l: &mut List, p: Page) {
         p if p.of_windows() => super::system::rows(l, p),
         Page::General => {
             let all = cfg.is_everywhere();
-            l.switch(tr("Rancor everywhere"), tr("The bar, the keys, the desktop, folders, dialogs and the lock screen, from the first moment on"), all, Act::Everywhere(!all));
-            l.note(tr("Switched off, everything is as it was before. Each part also has its own switch."));
+            l.switch(tr("Rancor everywhere"), tr("Bar, shortcuts, desktop, folders, dialogs and lock screen from sign-in"), all, Act::Everywhere(!all));
+            l.note(tr("Turning off restores prior settings. Each option keeps its own switch."));
             l.section(tr("Basics"));
             l.pick(tr("Language"), "", picks!(cfg.general.language, general.language; tr("Automatic") => Lang::Auto, "English" => Lang::En, "Polski" => Lang::Pl));
             l.field(tr("What to call you"), "", Field::Name, st.user.split(' ').next().unwrap_or(""));
@@ -673,25 +702,23 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Week starts on Monday"), "", cfg.general.week_starts_monday, |c| c.general.week_starts_monday ^= true);
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
-            l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
-            l.toggle(tr("Text in pictures"), tr("Preview finds it, and it can be selected and copied. Nothing leaves this computer"), cfg.general.words, |c| c.general.words ^= true);
-            l.toggle(tr("Open folders in Files"), tr("From the dock, the menus and search; otherwise in Explorer"), cfg.general.files, |c| c.general.files ^= true);
+            l.toggle(tr("Replace the taskbar"), tr("Hides the Windows taskbar while running"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
+            l.toggle(tr("Text in pictures"), tr("Select and copy text inside Preview locally. Nothing leaves this PC"), cfg.general.words, |c| c.general.words ^= true);
+            l.toggle(tr("Open folders in Files"), tr("From dock, menus and search; otherwise uses Explorer"), cfg.general.files, |c| c.general.files ^= true);
             l.toggle(tr("Rancor's apps in Start"), tr("Photos, calendar, clock, calculator, text, terminal, player, voice memos, camera and the app centre"), cfg.general.apps, |c| {
                 c.general.apps ^= true
             });
-            l.toggle(tr("Command lines in Rancor's Terminal"), tr("“Open in Terminal” in Files and the menus; otherwise the terminal of Windows"), cfg.general.terminal, |c| {
-                c.general.terminal ^= true
-            });
-            l.toggle(tr("Open and save with Files"), tr("When a program asks for a file. Those that run as administrator keep the Windows dialog"), cfg.general.pickers, |c| c.general.pickers ^= true);
+            l.toggle(tr("Command lines in Rancor's Terminal"), tr("Routes “Open in Terminal” here instead of Windows Terminal"), cfg.general.terminal, |c| c.general.terminal ^= true);
+            l.toggle(tr("Open and save with Files"), tr("Replaces open and save dialogs; elevated apps keep the Windows one"), cfg.general.pickers, |c| c.general.pickers ^= true);
             l.section(tr("One file for all of it"));
             l.buttons(
                 tr("Settings, to-dos, events, notes and layouts"),
-                tr("For another computer, or to be safe. Addresses of your calendars are in it too"),
+                tr("For moving PCs or backups; includes your calendar URLs"),
                 &[(tr("Load…"), Act::Backup(false)), (tr("Save…"), Act::Backup(true))],
             );
             same(l);
             l.section(tr("Games"));
-            l.toggle(tr("Step aside for games"), tr("Hides everything and lets go of the keyboard while a game is full screen"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
+            l.toggle(tr("Step aside for games"), tr("Hides Rancor and releases shortcuts during full-screen games"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
         }
         Page::Look => {
             themes(&mut *l);
@@ -700,28 +727,28 @@ fn rows(l: &mut List, p: Page) {
             l.pick(
                 tr("Material"),
                 match (cfg.look.glass, st.glass) {
-                    (Glass::Auto, Glass::Live) => tr("Liquid Glass: this computer is fast enough for it"),
-                    (Glass::Auto, _) => tr("Frosted, to go easy on this computer"),
-                    (Glass::Live, _) => tr("Everything behind it shines through, as it moves"),
-                    (Glass::Wallpaper, _) => tr("The wallpaper shines through. Light work for any computer"),
-                    (Glass::Ribbed, _) => tr("The wallpaper behind upright ribs, as in an old door. Light work as well"),
-                    _ => tr("One colour, the least work of all"),
+                    (Glass::Auto, Glass::Live) => tr("Liquid Glass: your PC handles live blur smoothly"),
+                    (Glass::Auto, _) => tr("Frosted: lighter on this PC’s graphics"),
+                    (Glass::Live, _) => tr("Live blur of everything moving behind panels"),
+                    (Glass::Wallpaper, _) => tr("Blurred wallpaper behind panels; light on any PC"),
+                    (Glass::Ribbed, _) => tr("Wallpaper behind vertical ribbed glass; light on any PC"),
+                    _ => tr("Solid colour, lightest option of all"),
                 },
                 picks!(cfg.look.glass, look.glass; tr("Automatic") => Glass::Auto, "Liquid Glass" => Glass::Live, tr("Frosted") => Glass::Wallpaper, tr("Ribbed") => Glass::Ribbed, tr("Solid") => Glass::Solid),
             );
             l.slide(tr("Tint"), tr("From clear to tinted; text stays readable"), (cfg.look.tint - TINT.0) / (TINT.1 - TINT.0), None, Slide::Tint);
             accent(l);
-            l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
+            l.field(tr("Typeface"), tr("Installed font name; leave blank for system default"), Field::Font, "Segoe UI");
             l.section(tr("Motion"));
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
             l.toggle(tr("Scroll long titles"), "", cfg.look.marquee, |c| c.look.marquee ^= true);
             l.toggle(tr("Colour from the album cover"), "", cfg.look.album_colour, |c| c.look.album_colour ^= true);
             if !st.look.animations {
-                l.note(tr("Animation effects are switched off in Windows, so everything appears at once here too."));
+                l.note(tr("Windows animations are off, so transitions appear instantly here too."));
             }
             l.section("Windows");
-            l.switch(tr("Dark programs"), tr("The Windows theme, which most programs follow"), st.sys.dark_apps, Act::System(Do::Dark(!st.sys.dark_apps)));
+            l.switch(tr("Dark programs"), tr("Windows app theme followed by most programs"), st.sys.dark_apps, Act::System(Do::Dark(!st.sys.dark_apps)));
             let (all, now) = &st.sys.pointers;
             if !all.is_empty() {
                 l.menu(tr("Pointer"), "", &all.iter().map(|n| (n.clone(), n == now, Act::System(Do::Pointers(n.clone())))).collect::<Vec<_>>());
@@ -750,12 +777,12 @@ fn rows(l: &mut List, p: Page) {
                     l.slide(tr("How much"), "", (cfg.bar.growth - GROWTH.0) / (GROWTH.1 - GROWTH.0), None, Slide::Growth);
                 }
                 l.pick(tr("Place on the screen"), "", picks!(cfg.bar.side, bar.side; tr("Left") => Edge::Left, tr("Bottom") => Edge::Bottom, tr("Right") => Edge::Right));
-                l.toggle(tr("Minimise windows into their app"), tr("Otherwise each of them has a small live picture in the dock"), cfg.bar.minimise, |c| c.bar.minimise ^= true);
-                l.toggle(tr("Apps used lately"), tr("Up to three that are closed stay at hand"), cfg.bar.recents, |c| c.bar.recents ^= true);
-                l.toggle(tr("Dots for open apps"), tr("A paler one is for what goes on without a window"), cfg.bar.dots, |c| c.bar.dots ^= true);
-                l.toggle(tr("Icons hop"), tr("While an app starts, when it wants something, and when a download is there"), cfg.bar.hops, |c| c.bar.hops ^= true);
+                l.toggle(tr("Minimise windows into their app"), tr("Otherwise shows a live thumbnail in the dock"), cfg.bar.minimise, |c| c.bar.minimise ^= true);
+                l.toggle(tr("Apps used lately"), tr("Keeps up to three recently closed apps handy"), cfg.bar.recents, |c| c.bar.recents ^= true);
+                l.toggle(tr("Dots for open apps"), tr("Dimmer dot marks apps running with no window"), cfg.bar.dots, |c| c.bar.dots ^= true);
+                l.toggle(tr("Icons hop"), tr("Bounces on launch, attention alerts or finished downloads"), cfg.bar.hops, |c| c.bar.hops ^= true);
                 l.section(tr("Folders in the dock"));
-                l.toggle(tr("Folders and Recycle Bin"), tr("Drag folders and files there to add them, and far out to remove them"), cfg.bar.places, |c| c.bar.places ^= true);
+                l.toggle(tr("Folders and Recycle Bin"), tr("Drag items onto the dock to add, or far away to remove"), cfg.bar.places, |c| c.bar.places ^= true);
                 for k in cfg.bar.stacks.iter().filter(|_| cfg.bar.places) {
                     let gone = k.path.clone();
                     l.button(&super::stack::name(st, &k.path), &st.folder(&k.path), tr("Remove"), Act::Set(Rc::new(move |c| c.bar.stacks.retain(|s| s.path != gone))));
@@ -776,28 +803,28 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
             l.pick(
                 tr("Hide by itself"),
-                tr("Touch the edge of the screen to bring it back"),
+                tr("Move to the screen edge to reveal it"),
                 picks!(cfg.bar.hide, bar.hide; tr("Never") => Hide::Never, tr("When in the way") => Hide::Covered, tr("Always") => Hide::Always),
             );
             match cfg.bar.hide {
                 _ if mac => {
-                    l.toggle(tr("Keep space for the bar"), tr("Maximised windows end at the menu bar and the dock"), cfg.bar.reserve_space, |c| c.bar.reserve_space ^= true);
-                    l.note(tr("Only the dock hides, the menu bar stays."));
+                    l.toggle(tr("Keep space for the bar"), tr("Maximised windows stop at the menu bar and dock"), cfg.bar.reserve_space, |c| c.bar.reserve_space ^= true);
+                    l.note(tr("Only the dock hides; menu bar stays."));
                 }
                 Hide::Never => l.toggle(tr("Keep space for the bar"), tr("Maximised windows end above it"), cfg.bar.reserve_space, |c| c.bar.reserve_space ^= true),
-                Hide::Covered => l.note(tr("The bar leaves while a window reaches it. The pill still comes out for notifications, codes and the volume.")),
-                Hide::Always => l.note(tr("The pill still comes out for notifications, codes and the volume.")),
+                Hide::Covered => l.note(tr("Hides when a window touches it. The pill still appears for alerts, codes and volume.")),
+                Hide::Always => l.note(tr("The pill still appears for alerts, codes and volume.")),
             }
             l.section(if mac { tr("In the menu bar") } else { tr("Islands") });
             if !mac {
-                l.note(tr("Drag islands along the bar to arrange them."));
+                l.note(tr("Drag islands along the bar to reorder them."));
             }
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed()) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
             l.section(tr("Corners of the screen"));
-            l.note(tr("Push the pointer into a corner and this happens."));
+            l.note(tr("Move the pointer into a screen corner to trigger."));
             for (i, name) in [tr("Upper left"), tr("Upper right"), tr("Lower left"), tr("Lower right")].into_iter().enumerate() {
                 let on = cfg.bar.corners[i];
                 let items: Vec<Pick> = Corner::ALL
@@ -831,38 +858,38 @@ fn rows(l: &mut List, p: Page) {
             use rancor_core::config::{Live, Outline};
             let i = &cfg.island;
             if !st.mac() {
-                l.note(tr("The island lives in the menu bar. Choose the style with a menu bar and a dock to have it."));
+                l.note(tr("Available in Mac style. Switch to the menu bar and dock layout to use it."));
             }
-            l.toggle(tr("Island in the menu bar"), tr("What goes on right now, in the middle of the upper edge"), i.on, |c| c.island.on ^= true);
+            l.toggle(tr("Island in the menu bar"), tr("Live status area centred at the top of the screen"), i.on, |c| c.island.on ^= true);
             if !i.on {
                 return;
             }
             l.pick(tr("Shape"), "", picks!(i.shape, island.shape; tr("Part of the bar") => Outline::Notch, tr("Pill") => Outline::Pill));
-            let sub = if i.shape == Outline::Pill { tr("Otherwise it is made of glass, like the rest") } else { tr("The whole menu bar with it. Otherwise both are made of glass") };
+            let sub = if i.shape == Outline::Pill { tr("Otherwise uses glass like other panels") } else { tr("Whole menu bar included; otherwise both use glass") };
             l.toggle(tr("Black"), sub, i.ink, |c| c.island.ink ^= true);
             l.toggle(tr("Open by pointing"), tr("Otherwise it takes a click"), i.peek, |c| c.island.peek ^= true);
-            l.toggle(tr("Two at a time"), tr("A second thing gets a small island next to the first"), i.second, |c| c.island.second ^= true);
+            l.toggle(tr("Two at a time"), tr("Shows a second active item beside the first"), i.second, |c| c.island.second ^= true);
             l.toggle(tr("Keep the title of the song"), tr("Otherwise it comes up when a song begins"), i.words, |c| c.island.words ^= true);
             l.toggle(tr("Stay when nothing goes on"), "", i.rest, |c| c.island.rest ^= true);
             l.section(tr("What it shows"));
             for x in Live::ALL.into_iter().filter(|x| !matches!(x, Live::Film | Live::Hands)) {
                 let on = !i.off.contains(&x);
                 let sub = match x {
-                    Live::Downloads => tr("Files that a browser saves in Downloads"),
+                    Live::Downloads => tr("Browser downloads saved to Downloads"),
                     Live::Events => tr("What begins within the hour"),
                     Live::Agents => tr("Threads of T3 Code"),
-                    Live::Privacy => tr("Who has begun to listen or to look"),
-                    Live::Drives => tr("Plugged in, and when they can be pulled out"),
+                    Live::Privacy => tr("Shows apps using mic or camera"),
+                    Live::Drives => tr("Shows plug-in and safe-eject alerts"),
                     _ => "",
                 };
                 l.switch(super::live::name(x), sub, on, Act::Set(Rc::new(move |c| if on { c.island.off.push(x) } else { c.island.off.retain(|o| *o != x) })));
             }
-            l.note(tr("Volume, headphones, notifications, codes and screenshots show up in it as well. Drop files on it and they wait there. It also has a mirror; the camera is on only while you look into it. Right-click it to hide something until it is over."));
+            l.note(tr("Also shows volume, headphones, alerts, codes and captures, plus a file shelf and mirror (camera runs only while open). Right-click an item to hide it."));
         }
         Page::Home => {
             l.section(tr("What the pill opens"));
             l.toggle(tr("Music"), "", cfg.home.media, |c| c.home.media ^= true);
-            l.toggle(tr("Lyrics"), tr("The line being sung, instead of the title. Asks LRCLIB for them by the title of the song"), cfg.home.lyrics, |c| c.home.lyrics ^= true);
+            l.toggle(tr("Lyrics"), tr("Shows synced lyrics via LRCLIB using song title and artist"), cfg.home.lyrics, |c| c.home.lyrics ^= true);
             l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
             l.toggle(tr("Stash"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);
             l.toggle(tr("To do"), "", cfg.home.todo, |c| c.home.todo ^= true);
@@ -879,13 +906,13 @@ fn rows(l: &mut List, p: Page) {
                 picks!(cfg.search.engine, search.engine; "Google" => Engine::Google, "DuckDuckGo" => Engine::DuckDuckGo, "Bing" => Engine::Bing, "Brave" => Engine::Brave),
             );
             l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
-            l.toggle(tr("Convert currencies"), tr("Fetches the rates of the European Central Bank a few times a day"), cfg.search.rates, |c| c.search.rates ^= true);
+            l.toggle(tr("Convert currencies"), tr("Fetches European Central Bank rates a few times a day"), cfg.search.rates, |c| c.search.rates ^= true);
             l.section(tr("Start"));
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
-            l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
+            l.toggle(tr("Show all apps"), tr("Off shows only pinned apps; search still finds all apps"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
             l.section(tr("Good to know"));
-            l.note(tr("“10 km in miles”, “72 f”, “255 in hex” and “days until 24 dec” are answered at once, “awake 2h” keeps the computer awake."));
-            l.note(tr("Type a sum to calculate it, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
+            l.note(tr("Instant answers for “10 km in miles”, “72 f”, “255 in hex”, “days until 24 dec”; “awake 2h” prevents sleep."));
+            l.note(tr("Type maths to calculate, “timer 10” for a countdown, or “yt”, “gh”, “wiki”, “maps” plus words to search."));
         }
         Page::Phone => super::messages::page(l),
         Page::Friends => super::friends::page(l),
@@ -894,7 +921,7 @@ fn rows(l: &mut List, p: Page) {
         Page::Files => super::files::page(l),
         Page::Alerts => {
             l.section(tr("Notifications"));
-            l.toggle(tr("Do not disturb"), tr("New ones wait quietly in the home panel"), cfg.alerts.do_not_disturb, |c| c.alerts.do_not_disturb ^= true);
+            l.toggle(tr("Do not disturb"), tr("New alerts wait quietly in Home panel"), cfg.alerts.do_not_disturb, |c| c.alerts.do_not_disturb ^= true);
             l.toggle(tr("Quiet every night"), "", cfg.alerts.night, |c| c.alerts.night ^= true);
             if cfg.alerts.night {
                 let times = |hours: [u16; 6], now: u16, put: fn(&mut Config, u16)| -> Vec<(String, bool, Act)> {
@@ -905,21 +932,19 @@ fn rows(l: &mut List, p: Page) {
             }
             l.toggle(tr("Show in the pill"), "", cfg.alerts.in_pill, |c| c.alerts.in_pill ^= true);
             l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; "4 s" => 4, "6 s" => 6, "10 s" => 10, "20 s" => 20));
-            l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
-            l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
+            l.toggle(tr("Offer login codes"), tr("Copy one-time codes from messages in one click"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
+            l.toggle(tr("Screenshots"), tr("Wait briefly in the pill so you can drag them anywhere"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
             if cfg.general.shots {
-                l.toggle(tr("Keep screenshots in Pictures"), tr("In the folder Screenshots. Otherwise they stay only among what you copied"), cfg.general.shots_folder, |c| {
-                    c.general.shots_folder ^= true
-                });
+                l.toggle(tr("Keep screenshots in Pictures"), tr("Saved to Pictures › Screenshots; otherwise clipboard only"), cfg.general.shots_folder, |c| c.general.shots_folder ^= true);
             }
             l.section(tr("Films of the screen"));
-            l.toggle(tr("Zoom on clicks"), tr("The film opens afterwards with the zooms in it. Each can be moved or taken out"), cfg.general.film_zoom, |c| c.general.film_zoom ^= true);
-            l.toggle(tr("Show the keys"), tr("Shortcuts and keys like Enter. What you type is never shown"), cfg.general.film_keys, |c| c.general.film_keys ^= true);
+            l.toggle(tr("Zoom on clicks"), tr("Adds zooms on clicks; move or remove them afterwards in Preview"), cfg.general.film_zoom, |c| c.general.film_zoom ^= true);
+            l.toggle(tr("Show the keys"), tr("Shows shortcuts and special keys only; never typed text"), cfg.general.film_keys, |c| c.general.film_keys ^= true);
             l.toggle(tr("The camera in a corner"), tr("Drag it where it is not in the way"), cfg.general.film_face, |c| c.general.film_face ^= true);
             l.section("T3 Code");
             l.pick(
                 tr("Agents"),
-                if st.found.t3.is_some() { tr("The pill tells, a click opens the thread") } else { tr("T3 Code is not on this computer") },
+                if st.found.t3.is_some() { tr("Pill alerts you; click to open thread") } else { tr("T3 Code is not installed here") },
                 picks!(cfg.alerts.agents, alerts.agents; tr("Off") => Agents::Off, tr("When needed") => Agents::Needed, tr("Also when done") => Agents::All),
             );
             l.section(tr("From other programs"));
@@ -939,17 +964,17 @@ fn rows(l: &mut List, p: Page) {
         Page::Desktop => {
             let d = &cfg.desktop;
             l.section(tr("Icons"));
-            l.toggle(tr("Rancor's own desktop"), tr("Icons that stay in place, stacks, Quick Look and a glass menu. Those of Windows rest meanwhile"), d.on, |c| c.desktop.on ^= true);
+            l.toggle(tr("Rancor's own desktop"), tr("Fixed icons, stacks, Quick Look and a glass menu. Windows icons stay hidden meanwhile"), d.on, |c| c.desktop.on ^= true);
             if d.on {
-                l.toggle(tr("Stacks"), tr("Files of a kind lie on each other, a click spreads them out"), d.stacks, |c| c.desktop.stacks ^= true);
+                l.toggle(tr("Stacks"), tr("Groups similar files together; click a stack to fan them out"), d.stacks, |c| c.desktop.stacks ^= true);
                 l.pick(tr("Begin at"), "", picks!(d.right, desktop.right; tr("The right") => true, tr("The left") => false));
                 l.pick(tr("Icon size"), "", picks!(d.size, desktop.size; tr("Small") => 48, tr("Normal") => 64, tr("Large") => 88));
                 l.section(tr("Live wallpaper"));
                 if d.live.is_empty() {
-                    l.button(tr("A video as the wallpaper"), tr("It rests while windows cover it, and makes no sound"), tr("Choose…"), Act::ChooseFilm);
+                    l.button(tr("A video as the wallpaper"), tr("Pauses when covered by windows and stays silent"), tr("Choose…"), Act::ChooseFilm);
                 } else {
                     let off = Act::Set(Rc::new(|c: &mut Config| c.desktop.live.clear()));
-                    l.buttons(&rancor_platform::util::file_stem(&d.live), tr("It rests while windows cover it, and makes no sound"), &[(tr("Remove"), off), (tr("Choose…"), Act::ChooseFilm)]);
+                    l.buttons(&rancor_platform::util::file_stem(&d.live), tr("Pauses when covered by windows and stays silent"), &[(tr("Remove"), off), (tr("Choose…"), Act::ChooseFilm)]);
                     l.toggle(tr("Also on battery"), tr("Moving pictures use power"), d.live_on_battery, |c| c.desktop.live_on_battery ^= true);
                 }
             }
@@ -969,25 +994,25 @@ fn rows(l: &mut List, p: Page) {
                     })),
                 );
             }
-            l.note(tr("Pull a widget to where you want it. The right button removes it."));
-            l.note(tr("Your files stay where they are, in the folder Desktop. When Rancor ends, the icons of Windows are back."));
+            l.note(tr("Drag a widget to place it. Right-click to remove it."));
+            l.note(tr("Your files stay in Desktop. Windows icons return when Rancor quits."));
         }
         Page::Tiles => {
             let t = &cfg.tiles;
             l.section(tr("Side by side"));
-            l.toggle(tr("Pull windows to the edges"), tr("Sides for halves, corners for quarters, the bottom for thirds. Alt moves freely"), t.edges, |c| c.tiles.edges ^= true);
-            l.toggle(tr("Win + arrow keys"), tr("Again for a third and two thirds, with Shift to the next screen"), t.keys, |c| c.tiles.keys ^= true);
+            l.toggle(tr("Pull windows to the edges"), tr("Sides snap halves, corners quarters, bottom thirds; Alt drags freely"), t.edges, |c| c.tiles.edges ^= true);
+            l.toggle(tr("Win + arrow keys"), tr("Press again for thirds; add Shift to move between screens"), t.keys, |c| c.tiles.keys ^= true);
             l.pick(tr("Space between windows"), "", picks!(t.gap, tiles.gap; tr("None") => 0, tr("Small") => 4, tr("Normal") => 8, tr("Large") => 14));
             l.section(tr("Layouts"));
             for (n, a) in st.layouts.iter().enumerate() {
                 let what = plural(a.seats.len() as u64, "window", "windows", ["okno", "okna", "okien"]);
                 l.buttons(&a.name, &what, &[(tr("Remove"), Act::LayoutForget(n)), (tr("Open"), Act::Layout(n))]);
             }
-            l.field(tr("Keep the windows as they are now"), tr("Type a name and press Enter. Later, search for it or choose it here"), Field::Layout, tr("Name"));
+            l.field(tr("Save current window layout"), tr("Name it and press Enter. Recall it from search or right here"), Field::Layout, tr("Name"));
             l.section(tr("Around windows"));
-            l.toggle(tr("Red, yellow and green buttons"), tr("Over those of the window in front, in the colour of its title bar"), t.lights, |c| c.tiles.lights ^= true);
-            l.toggle(tr("Mark the window in front"), tr("With a line in the accent colour"), t.border, |c| c.tiles.border ^= true);
-            l.toggle(tr("Dim the rest"), tr("Everything but the window in front gets darker"), t.dim, |c| c.tiles.dim ^= true);
+            l.toggle(tr("Red, yellow and green buttons"), tr("Covers the front window’s buttons, matched to its title bar"), t.lights, |c| c.tiles.lights ^= true);
+            l.toggle(tr("Mark the window in front"), tr("Outline in the accent colour"), t.border, |c| c.tiles.border ^= true);
+            l.toggle(tr("Dim the rest"), tr("Darkens everything behind the active window"), t.dim, |c| c.tiles.dim ^= true);
             if t.dim {
                 l.pick(tr("How dark"), "", picks!(t.dim_by, tiles.dim_by; tr("A little") => 20, tr("Normal") => 35, tr("A lot") => 55));
             }
@@ -996,40 +1021,37 @@ fn rows(l: &mut List, p: Page) {
                 "",
                 picks!(t.corners, tiles.corners; tr("Like Windows") => Corners::Auto, tr("Round") => Corners::Round, tr("Slightly round") => Corners::Small, tr("Square") => Corners::Square),
             );
-            l.toggle(tr("Title bars like the panels"), tr("In programs that let Windows draw their title bar"), t.titles, |c| c.tiles.titles ^= true);
-            l.note(tr("Nothing in other programs is changed. When Rancor ends, all of this is as Windows does it."));
+            l.toggle(tr("Title bars like the panels"), tr("Applies to apps using Windows-drawn title bars"), t.titles, |c| c.tiles.titles ^= true);
+            l.note(tr("Other apps are not modified. Quitting Rancor restores standard Windows behaviour."));
         }
         Page::Keys => {
             l.section(tr("Taken over from Windows"));
             l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+B, Win+N, Win+S"), cfg.general.win_key, |c| c.general.win_key ^= true);
             l.toggle("Alt+Tab", tr("Live window switcher; type to filter, Del closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true);
-            l.toggle("Ctrl+Shift+Esc", tr("The Activity Monitor instead of the Task Manager"), cfg.general.activity_key, |c| c.general.activity_key ^= true);
-            l.toggle("Win+Tab", tr("All windows next to each other, and the desktops above them"), cfg.general.overview, |c| c.general.overview ^= true);
-            l.toggle("Win+Shift+S", tr("A picture of an area, a window or the screen, or the text there; Print Screen does it too"), cfg.general.shots, |c| c.general.shots ^= true);
-            l.toggle(tr("Volume keys"), tr("The pill shows the volume instead of the Windows bubble"), cfg.general.media_keys, |c| c.general.media_keys ^= true);
-            l.toggle(
-                "Win+V",
-                if cfg.feeds.clipboard { tr("What you copied, with pictures and a search") } else { tr("Needs “Remember what I copy”, under Privacy") },
-                cfg.general.clips_key,
-                |c| c.general.clips_key ^= true,
-            );
+            l.toggle("Ctrl+Shift+Esc", tr("Opens Activity Monitor instead of Task Manager"), cfg.general.activity_key, |c| c.general.activity_key ^= true);
+            l.toggle("Win+Tab", tr("Live overview of all windows and desktops"), cfg.general.overview, |c| c.general.overview ^= true);
+            l.toggle("Win+Shift+S", tr("Capture an area, window, screen or text; Print Screen works too"), cfg.general.shots, |c| c.general.shots ^= true);
+            l.toggle(tr("Volume keys"), tr("Shows volume in the pill instead of Windows’ pop-up"), cfg.general.media_keys, |c| c.general.media_keys ^= true);
+            l.toggle("Win+V", if cfg.feeds.clipboard { tr("Clipboard history with images and search") } else { tr("Needs “Remember what I copy”, under Privacy") }, cfg.general.clips_key, |c| {
+                c.general.clips_key ^= true
+            });
             l.section(tr("With the Windows key"));
             let k = &cfg.keys;
-            l.toggle("Win+R", tr("Run a program or open a place, with everything you typed before"), k.run, |c| c.keys.run ^= true);
+            l.toggle("Win+R", tr("Run a command or path, with command history"), k.run, |c| c.keys.run ^= true);
             l.toggle("Win+E", tr("Files instead of Explorer"), k.files, |c| c.keys.files ^= true);
-            l.toggle("Win+I", tr("These settings instead of those of Windows"), k.settings, |c| c.keys.settings ^= true);
-            l.toggle("Win+X", tr("Device Manager, Terminal and the other tools"), k.tools, |c| c.keys.tools ^= true);
+            l.toggle("Win+I", tr("Rancor Settings instead of Windows"), k.settings, |c| c.keys.settings ^= true);
+            l.toggle("Win+X", tr("Device Manager, Terminal, system tools"), k.tools, |c| c.keys.tools ^= true);
             l.toggle("Win+W", if st.mac() { tr("The Notification Centre with your widgets") } else { tr("The home panel") }, k.widgets, |c| c.keys.widgets ^= true);
             l.toggle("Win+Shift+N", tr("Quick notes"), k.note, |c| c.keys.note ^= true);
-            l.toggle("Win+P", tr("What a second screen shows. Only while one is connected"), k.beam, |c| c.keys.beam ^= true);
-            l.toggle(tr("Win+Space"), tr("The next language of the keyboard. Only with more than one"), k.lang, |c| c.keys.lang ^= true);
+            l.toggle("Win+P", tr("Display mode when a second monitor is attached"), k.beam, |c| c.keys.beam ^= true);
+            l.toggle(tr("Win+Space"), tr("Switches keyboard layout when multiple are installed"), k.lang, |c| c.keys.lang ^= true);
             l.toggle("Win+Shift+D", tr("Draw on the screen: arrows, boxes and notes over everything"), k.draw, |c| c.keys.draw ^= true);
-            l.toggle("Win+Shift+B", tr("The board: an endless page for boxes, arrows, cards and pictures"), k.board, |c| c.keys.board ^= true);
-            l.toggle("Win+Shift+G", tr("Keep the last 30 seconds, while a profile has them"), k.replay, |c| c.keys.replay ^= true);
-            l.toggle("Win+F", tr("Letters on everything that can be clicked; type them to click, with Shift for the other button"), k.letters, |c| c.keys.letters ^= true);
-            l.toggle("Win+`", tr("A terminal that comes down from the top of the screen, and goes again"), k.drop, |c| c.keys.drop ^= true);
-            l.toggle("Win+Shift+A", tr("The assistant, once you have set it up. The Copilot key does it too"), k.ask, |c| c.keys.ask ^= true);
-            l.toggle(tr("The Windows key does nothing"), tr("For games. Ring and profiles still answer"), k.no_win, |c| c.keys.no_win ^= true);
+            l.toggle("Win+Shift+B", tr("Infinite board for shapes, arrows, cards and images"), k.board, |c| c.keys.board ^= true);
+            l.toggle("Win+Shift+G", tr("Save the last 30 seconds when enabled in a profile"), k.replay, |c| c.keys.replay ^= true);
+            l.toggle("Win+F", tr("Shows click labels on controls; type to click, add Shift for right-click"), k.letters, |c| c.keys.letters ^= true);
+            l.toggle("Win+`", tr("Drop-down terminal sliding from the top edge"), k.drop, |c| c.keys.drop ^= true);
+            l.toggle("Win+Shift+A", tr("Opens Assistant once set up; the Copilot key works too"), k.ask, |c| c.keys.ask ^= true);
+            l.toggle(tr("The Windows key does nothing"), tr("For gaming; Ring and profiles keep working"), k.no_win, |c| c.keys.no_win ^= true);
             l.section(tr("All shortcuts"));
             for (k, t) in [
                 ("Win", tr("Start and search")),
@@ -1055,7 +1077,7 @@ fn rows(l: &mut List, p: Page) {
                     l.ui.center(k, r, 13.0, 600, l.ui.c.dim);
                 }
             }
-            l.note(tr("While a window that runs as administrator is in front, Windows keeps these keys to itself."));
+            l.note(tr("When an administrator window is active, Windows reserves these shortcuts."));
         }
         Page::Agents => super::hands::page(l),
         Page::AddOns => super::addons::page(l),
@@ -1067,15 +1089,15 @@ fn rows(l: &mut List, p: Page) {
                     l.toggle("T3 Code", &sub, cfg.ai.t3, |c| c.ai.t3 ^= true)
                 }
                 None => {
-                    l.row("T3 Code", tr("Not on this PC. It knows the limits of all accounts you use in it"), 0.0);
+                    l.row("T3 Code", tr("Not installed here. Tracks limits for all accounts inside it"), 0.0);
                 }
             }
             if st.claude_ready {
                 l.row("Claude Code", tr("Connected: limits update while you use it"), 0.0);
             } else {
-                l.button("Claude Code", tr("Reads your limits from its status line, never your account"), tr("Connect"), Act::ClaudeSetup);
+                l.button("Claude Code", tr("Reads limits from its status line, never your account"), tr("Connect"), Act::ClaudeSetup);
             }
-            l.toggle("Codex", tr("Reads what it writes down on this PC"), cfg.ai.codex, |c| c.ai.codex ^= true);
+            l.toggle("Codex", tr("Reads Codex’s local logs on this PC"), cfg.ai.codex, |c| c.ai.codex ^= true);
             for (i, s) in cfg.ai.sources.iter().enumerate() {
                 let name = if s.starts_with("https://") { short_url(s) } else { rancor_platform::util::file_stem(s) };
                 let sub = match st.found.own.get(i) {
@@ -1086,7 +1108,7 @@ fn rows(l: &mut List, p: Page) {
                 let gone = s.clone();
                 l.button(&name, &sub, tr("Remove"), Act::Set(Rc::new(move |c| c.ai.sources.retain(|x| *x != gone))));
             }
-            l.field(tr("Something else"), tr("A JSON file or an https:// address"), Field::Limits, "C:\\…\\limits.json");
+            l.field(tr("Something else"), tr("Local JSON file or https:// URL"), Field::Limits, "C:\\…\\limits.json");
             l.button(tr("Example of such a file"), tr("Any program or script can write one"), tr("Copy"), Act::Copy(EXAMPLE.into()));
             if !st.accounts.is_empty() {
                 l.section(tr("Accounts"));
@@ -1113,14 +1135,14 @@ fn rows(l: &mut List, p: Page) {
             let on = cfg.bar.order.contains(&Island::Ai);
             l.switch(tr("Show this island"), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != Island::Ai) } else { c.bar.order.push(Island::Ai) })));
             l.section(tr("Notifications"));
-            l.toggle(tr("Tell me about my limits"), tr("When one is nearly used up, and when it is back"), cfg.ai.warn, |c| c.ai.warn ^= true);
+            l.toggle(tr("Tell me about my limits"), tr("Alerts when a limit runs low or resets"), cfg.ai.warn, |c| c.ai.warn ^= true);
         }
         Page::Feeds => {
             l.section(tr("Weather"));
             match &cfg.weather.town {
                 Some(t) => l.button(&t.name, &t.region, tr("Remove"), Act::Set(Rc::new(|c| c.weather.town = None))),
                 None => {
-                    l.field(tr("Town"), tr("Weather comes from Open-Meteo once you choose one"), Field::Town, tr("Search for a town"));
+                    l.field(tr("Town"), tr("Fetches weather from Open-Meteo once you pick a town"), Field::Town, tr("Search for a town"));
                     for t in st.towns.iter().take(6) {
                         l.button(&t.name, &t.region, tr("Choose"), Act::Town(t.clone()));
                     }
@@ -1151,14 +1173,28 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Privacy => {
             l.section(tr("What stays here"));
-            l.note(tr("There is no account and no tracking. Notes, codes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
-            l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
+            l.note(tr("No account, no tracking. Notes, codes, clipboard and screen time stay in one local folder on this PC."));
+            l.toggle(tr("Remember what I copy"), tr("Entries from password managers are skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
-            l.note(tr("Nothing, until you switch it on: weather (Open-Meteo), lyrics (LRCLIB gets the title and artist of the song), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
+            l.note(tr("Off until enabled: weather (Open-Meteo), lyrics (LRCLIB receives song title and artist), calendars you add and public GitHub contributions. Web searches open your browser."));
             if rancor_core::release::REPO.is_some() {
-                l.note(tr("One thing is on from the start: Rancor asks GitHub whether there is a new version. Turn it off under About."));
+                l.note(tr("On by default: Rancor checks GitHub for updates. Turn it off under About."));
             }
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(rancor_platform::util::data_dir().to_string_lossy().into_owned()));
+        }
+        Page::Help => {
+            let open = st.topic;
+            if let Some((i, true)) = open {
+                l.topic(i, true);
+            }
+            let mut last = "";
+            for (i, t) in rancor_core::help::topics().iter().enumerate() {
+                if t.section != last {
+                    last = t.section;
+                    l.section(last);
+                }
+                l.topic(i, open == Some((i, false)));
+            }
         }
         Page::About => {
             l.section(rancor_core::APP);
@@ -1178,8 +1214,8 @@ fn rows(l: &mut List, p: Page) {
                 l.choose(
                     tr("New versions"),
                     match cfg.general.updates {
-                        Updates::Tell => tr("You see what is new and choose: install it, later, or skip it"),
-                        Updates::Itself => tr("Installed while nobody is at the computer, never during a game, a film or a call"),
+                        Updates::Tell => tr("Shows release notes; choose install, later or skip"),
+                        Updates::Itself => tr("Installs while idle; never during games, video or calls"),
                         Updates::Off => tr("Rancor does not look for any"),
                     },
                     &Updates::ALL.map(|u| {
@@ -1192,10 +1228,10 @@ fn rows(l: &mut List, p: Page) {
                     }),
                 );
             }
-            l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
-            l.note(tr("Built on Smooth by fursonek and contributors."));
-            l.button(tr("Welcome"), tr("The first minute again, claws and all"), tr("Show"), Act::Open(What::Welcome(0)));
-            l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
+            l.note(tr("Free software under GPL 3.0. Independent project, not affiliated with Microsoft."));
+            l.note(tr("Based on Smooth by fursonek and contributors."));
+            l.button(tr("Welcome"), tr("Replay the intro tour, claws included"), tr("Show"), Act::Open(What::Welcome(0)));
+            l.button(tr("Quit"), tr("Restores the Windows taskbar at once"), tr("Quit"), Act::Quit);
         }
         _ => {}
     }

@@ -27,7 +27,7 @@
 <header class="bar">
   <div class="group" data-fixed="left">
     <a class="brand" href="#top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.6 7 4 17M14.2 4.2 9.8 19.8M20 7l-3.6 10"/></svg><b>Rancor</b></a>
-    <nav aria-label="Sections"><a href="#search">Features</a><a href="#online">Privacy</a><a href="https://github.com/Bloom-Corp/rancor">GitHub</a></nav>
+    <nav aria-label="Sections"><a href="#search">Features</a><a href="#online">Privacy</a><a href="help.html">Help</a><a href="https://github.com/Bloom-Corp/rancor">GitHub</a></nav>
   </div>
   <div class="group end" data-fixed="right"><a href="#install">Get it</a><time id="clock"></time></div>
 </header>
@@ -235,7 +235,7 @@
     <div class="acts"><a class="button" href="https://github.com/Bloom-Corp/rancor/releases/latest/download/rancor-setup.exe">Download Rancor</a><a class="plain watch" href="film.mp4" data-film><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>Play the trailer</a></div>
     <p>Or run a single line in Terminal. It verifies the SHA-256 checksum before launching anything.</p>
     <div class="line"><code>irm https://bloom-corp.github.io/rancor/install.ps1 | iex</code><button type="button" data-copy="irm https://bloom-corp.github.io/rancor/install.ps1 | iex">Copy</button></div>
-    <p class="small">Windows 11 on x64. No administrator needed. <a href="install.ps1">Inspect the script</a></p>
+    <p class="small">Windows 11 on x64 or ARM. No administrator needed. <a href="https://github.com/Bloom-Corp/rancor/releases/latest/download/rancor-setup-arm64.exe">ARM installer</a> · <a href="install.ps1">Inspect the script</a></p>
   </div>
   <div class="pane sheet steps" data-glass="30"><ol>
     <li><b>Launch the installer.</b> Rancor isn’t signed yet, so Windows warns you. Click <b>More info</b>, then <b>Run anyway</b>. Verify its SHA-256 on the <a href="https://github.com/Bloom-Corp/rancor/releases/latest">release page</a>.</li>
@@ -294,10 +294,11 @@
     <div><dt><kbd>Win</kbd><kbd>X</kbd></dt><dd>Windows system tools</dd></div>
     <div><dt><kbd>Alt</kbd><kbd>Tab</kbd></dt><dd>Live window switcher</dd></div>
     <div><dt><kbd>Space</kbd></dt><dd>Quick preview of a file</dd></div>
+    <div><dt><kbd>Tab</kbd> / <kbd>F6</kbd></dt><dd>Move focus in Files, previews, board and apps (Ctrl+F6 in Terminal)</dd></div>
   </dl></section>
   <footer>
     <p>Rancor is a modified version of <a href="https://github.com/fursonek/smooth">Smooth</a> by fursonek and contributors, licensed under the <a href="https://github.com/Bloom-Corp/rancor/blob/main/LICENSE">GNU GPL, version 3</a>. Not endorsed by them, and not affiliated with Microsoft or Apple. Set in <a href="font/OFL.txt">Anybody</a>.</p>
-    <p><a href="https://github.com/Bloom-Corp/rancor/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/Bloom-Corp/rancor/issues">Report a bug</a><a href="https://github.com/Bloom-Corp/rancor/blob/main/docs/DESIGN.md">Under the hood</a></p>
+    <p><a href="help.html">Help</a><a href="https://github.com/Bloom-Corp/rancor/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/Bloom-Corp/rancor/issues">Report a bug</a><a href="https://github.com/Bloom-Corp/rancor/blob/main/docs/DESIGN.md">Under the hood</a></p>
   </footer>
 </div>
 <dialog id="film" aria-label="Trailer"><form method="dialog"><button aria-label="Close">✕</button></form><video controls playsinline preload="none" poster="img/film.jpg" width="1920" height="1080"></video></dialog>

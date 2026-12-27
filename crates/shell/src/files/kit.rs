@@ -2,11 +2,14 @@
 use super::win::Stage;
 use super::Env;
 use crate::craft::{Craft, Node};
-use crate::ui::g;
+use crate::ui::{g, Role};
+use crate::uia::{self, Group, Thing};
+use rancor_compose::painter::Heard;
 use rancor_compose::parts::Frame;
 use rancor_compose::{Align, Backdrop, Bitmap, Glass, GlassStyle, Layer, Painter, Shape, TextStyle};
 use rancor_core::color::{rgb, Color, Palette};
 use rancor_core::i18n::{plural, tr};
+use rancor_core::tags::TAGS;
 use rancor_core::{rect, Rect};
 use rancor_platform::offers::Offer;
 use std::rc::Rc;
@@ -27,22 +30,92 @@ pub struct Spot<A> {
     pub glow: f32,
 }
 
+/// Without a light under the pointer: this one is chosen; it is no choice at all; it could be chosen.
+pub const CHOSEN: f32 = -1.0;
+pub const DARK: f32 = -2.0;
+pub const CHOICE: f32 = -3.0;
+
 /// A part of the window that is painted as one. Everything in it is given in places of the window.
 pub struct Pane<A> {
     pub layer: Layer,
     pub spots: Vec<Spot<A>>,
+    /// What is written in it, once somebody has it read to them.
+    pub heard: Vec<Heard>,
 }
 impl<A> Pane<A> {
     pub fn new(e: &Env) -> Result<Pane<A>> {
-        Ok(Pane { layer: e.gfx.layer()?, spots: vec![] })
+        Ok(Pane { layer: e.gfx.layer()?, spots: vec![], heard: vec![] })
     }
     pub fn paint(&mut self, s: &Stage, at: Rect, draw: impl FnOnce(&mut Painter, &mut Vec<Spot<A>>)) -> Result<()> {
         let mut spots = vec![];
         self.layer.visual.SetOffset(Vector3 { X: (at.x * s.scale).round(), Y: (at.y * s.scale).round(), Z: 0.0 })?;
-        self.layer.paint(at.w, at.h, s.scale, |p| p.inner(rect(-at.x, -at.y, s.w, s.hgt), |p| draw(p, &mut spots)))?;
-        self.spots = spots;
+        let mut heard = vec![];
+        self.layer.paint(at.w, at.h, s.scale, |p| p.inner(rect(-at.x, -at.y, s.w, s.hgt), |p| heard = p.hear(uia::heard(), |p| draw(p, &mut spots))))?;
+        (self.spots, self.heard) = (spots, heard);
         Ok(())
     }
+    /// For those who cannot see it. `name`: what something does that has no words on it.
+    pub fn read<N: AsRef<str>>(&self, k: f32, name: impl Fn(&A) -> Option<N>) -> Group {
+        let role = |glow: f32| match glow {
+            CHOSEN => Role::Radio(true),
+            CHOICE => Role::Radio(false),
+            _ => Role::Button,
+        };
+        let things = self.spots.iter().map(|s| Thing::new(s.r.scale(k), called(s.r, name(&s.act).as_ref().map(|n| n.as_ref()), &self.heard), role(s.glow))).collect();
+        Group { things, heard: self.heard.iter().map(|h| (Heard { r: h.r.scale(k), ..h.clone() }, true)).collect(), ..Default::default() }
+    }
+}
+/// What something is called: its own name, or the words on it, or what its sign means.
+pub fn called(r: Rect, name: Option<&str>, heard: &[Heard]) -> String {
+    if let Some(n) = name.filter(|n| !n.is_empty()) {
+        return n.into();
+    }
+    let on = || heard.iter().filter(|h| r.contains(h.r.cx(), h.r.cy()));
+    let words: Vec<&str> = on().filter(|h| h.text.chars().any(char::is_alphanumeric)).map(|h| h.text.as_str()).collect();
+    if !words.is_empty() {
+        return words.join(", ");
+    }
+    on().find_map(|h| meaning(h.text.chars().next()?)).unwrap_or_default().into()
+}
+/// What a sign stands for when it is a button.
+fn meaning(c: char) -> Option<&'static str> {
+    Some(match c {
+        g::LEFT | g::BACK => tr("Back"),
+        g::RIGHT => tr("Forward"),
+        g::CLOSE => tr("Close"),
+        g::SEARCH => tr("Search"),
+        g::ADD => tr("New"),
+        g::MORE => tr("More"),
+        '\u{E8CB}' => tr("Sort by"),
+        g::BOARD => tr("As icons"),
+        '\u{E8FD}' => tr("As a list"),
+        '\u{E90D}' => tr("As columns"),
+        g::EJECT => tr("Eject"),
+        g::EDIT => tr("Edit"),
+        g::CUT => tr("Cut"),
+        g::TEXT => tr("Text"),
+        g::SIGN => tr("Pages and signature"),
+        g::PLAY => tr("Play"),
+        g::PAUSE => tr("Pause"),
+        g::MUTE => tr("Unmute"),
+        c if c == g::VOLUME[2] => tr("Mute"),
+        g::UNDO => tr("Undo"),
+        g::REDO => tr("Redo"),
+        g::TURN => tr("Turn right"),
+        g::CROP => tr("Crop"),
+        g::ZOOM => tr("Zoom in"),
+        g::DELETE => tr("Delete"),
+        g::COPY => tr("Copy"),
+        g::SAVE => tr("Save"),
+        g::OPEN => tr("Open"),
+        _ => return None,
+    })
+}
+/// The three buttons of a window.
+pub fn read_lights(l: &Lights, k: f32) -> Group {
+    let names = [tr("Close"), tr("Minimise"), tr("Full screen")];
+    let things = l.r.iter().zip(names).filter(|l| l.0.w > 0.0).map(|(r, n)| Thing::new(r.scale(k), n, Role::Button)).collect();
+    Group { name: tr("Window").into(), things, ..Default::default() }
 }
 pub fn spot<A>(v: &mut Vec<Spot<A>>, r: Rect, glow: f32, act: A) {
     v.push(Spot { r, act, glow });
@@ -51,7 +124,10 @@ pub fn spot<A>(v: &mut Vec<Spot<A>>, r: Rect, glow: f32, act: A) {
 /// A thin piece of glass for a group of buttons.
 pub fn capsule(p: &Painter, c: &Palette, r: Rect) {
     let q = r.h / 2.0;
-    p.fill(r, q, if c.dark { Color::WHITE.alpha(0.075) } else { Color::WHITE.alpha(0.72) });
+    p.fill(r, q, c.sheet(Color::WHITE.alpha(0.075), Color::WHITE.alpha(0.72)));
+    if c.stark {
+        return p.stroke(r.inset(0.5, 0.5), q - 0.5, 1.0, c.line);
+    }
     let w = |a: f32| Color::WHITE.alpha(if c.dark { a } else { a * 3.0 });
     if !c.dark {
         p.stroke(r.inset(-0.5, -0.5), q + 0.5, 1.0, Color::BLACK.alpha(0.07));
@@ -319,7 +395,7 @@ impl<A: Clone> Menu<A> {
         glass.over()?;
         glass.style(&GlassStyle::new(&e.gfx, if e.clear { Backdrop::Live } else { Backdrop::Solid }, k, if c.dark { 0.6 } else { 0.36 })?, c)?;
         glass.move_to(Shape { rect: px(r), radius: 13.0 * k }, None)?;
-        let lead = Frame::new(&e.gfx, (s.w * k, s.hgt * k), 0.0, if c.dark { Color::WHITE.alpha(0.15) } else { Color::BLACK.alpha(0.08) })?;
+        let lead = Frame::new(&e.gfx, (s.w * k, s.hgt * k), 0.0, c.mark(0.15, 0.08))?;
         glass.content.Children()?.InsertAtTop(&lead.visual)?;
         let layer = e.gfx.layer()?;
         layer.visual.SetOffset(Vector3 { X: px(r).x, Y: px(r).y, Z: 0.0 })?;
@@ -396,7 +472,7 @@ impl<A: Clone> Menu<A> {
     }
     /// Its lines in a picture of the window.
     pub fn portrait(&self, p: &Painter, c: &Palette) {
-        p.fill(self.r, 13.0, if c.dark { rancor_core::color::rgb(0x35353a) } else { Color::WHITE });
+        p.fill(self.r, 13.0, c.sheet(rancor_core::color::rgb(0x35353a), Color::WHITE));
         p.stroke(self.r, 13.0, 1.0, c.line);
         for (e, r) in self.entries.iter().zip(&self.rows) {
             let (s, on) = match e {
@@ -410,6 +486,28 @@ impl<A: Clone> Menu<A> {
                 p.icon(g::CHECK, rect(r.x + 4.0, r.y, 18.0, r.h), 12.0, c.text);
             }
         }
+    }
+    /// Its lines, and those of the one that has opened from it. Answers which one the keyboard is at.
+    pub fn read(&self, k: f32, to: &mut Vec<Group>) -> Option<(usize, usize)> {
+        let mut now = self.at.map(|i| (to.len(), i));
+        let things = self.entries.iter().zip(&self.rows).map(|(e, r)| {
+            let (name, role) = match e {
+                Entry::Do { label, keys, ticked, .. } => (if keys.is_empty() { label.clone() } else { format!("{label}, {keys}") }, if *ticked { Role::Radio(true) } else { Role::Button }),
+                Entry::App { label, ticked, .. } => (label.clone(), if *ticked { Role::Radio(true) } else { Role::Button }),
+                Entry::Sub { label, .. } => (label.clone(), Role::Button),
+                Entry::Dot { color, on, .. } => (TAGS.iter().find(|t| rancor_core::color::rgb(t.1) == *color).map_or("", |t| tr(t.0)).into(), Role::Radio(*on)),
+                Entry::Head(t) => (t.clone(), Role::Item(false)),
+                Entry::Line => (String::new(), Role::Item(false)),
+            };
+            let mut t = Thing::new(r.scale(k), name, role);
+            t.hidden = matches!(e, Entry::Line);
+            t
+        });
+        to.push(Group { name: tr("Menu").into(), r: self.r.scale(k), things: things.collect(), ..Default::default() });
+        if let Some((_, kid)) = &self.kid {
+            now = kid.read(k, to).or(now);
+        }
+        now
     }
     fn can(&self, i: usize) -> bool {
         matches!(self.entries.get(i), Some(Entry::Do { .. } | Entry::Dot { .. } | Entry::Sub { .. } | Entry::App { on: true, .. }))

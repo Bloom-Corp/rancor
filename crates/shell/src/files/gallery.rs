@@ -7,6 +7,8 @@ use super::win::{Button, Ev};
 use super::{drag, Env, Which, Wish};
 use crate::craft::Craft;
 use crate::ui::g;
+use crate::ui::Role;
+use crate::uia;
 use crate::win::{capture, held};
 use rancor_compose::{Align, Bitmap, Painter};
 use rancor_core::color::{rgb, Color, Palette};
@@ -481,7 +483,7 @@ impl Gallery {
             if on {
                 p.circle(x, y, 10.0, Color::WHITE);
                 p.circle(x, y, 8.6, pal.accent);
-                p.icon(g::CHECK, rect(x - 9.0, y - 9.0, 18.0, 18.0), 10.0, Color::WHITE);
+                p.icon(g::CHECK, rect(x - 9.0, y - 9.0, 18.0, 18.0), 10.0, pal.on());
             } else {
                 p.ring(x, y, 9.0, 1.5, 1.0, Color::WHITE, Color::WHITE);
             }
@@ -597,6 +599,45 @@ fn worker(shared: Arc<Shared>, link: super::Link, h: isize) {
 impl super::sheet::Acts for Act {}
 impl Body for Gallery {
     type Act = Act;
+    fn aloud(&self, f: &Face) -> Option<(uia::Group, Option<usize>)> {
+        let w = self.wall.borrow();
+        if !self.walled() || w.is_empty() || w.len() != self.shown.len() {
+            return None;
+        }
+        let (from, to) = f.scroll.alive();
+        let groups = w.heads(from, to);
+        let (a, b) = (w.groups.get(groups.start)?, w.groups.get(groups.end.checked_sub(1)?)?);
+        let there = w.between(a, from, to).start..w.between(b, from, to).end;
+        let room = f.room();
+        let (now, k) = (util::local_now(), f.s.scale);
+        let thing = |i: usize| {
+            let s = &self.shot(i).s;
+            let r = f.seen(w.of(i));
+            let mut name = format!("{}, {}", s.name(), Span::Day.title(s.taken, now));
+            if let Some(c) = self.shot(i).city {
+                name = format!("{name}, {}", places::city(c));
+            }
+            if self.k.loved.contains(&s.path) {
+                name = format!("{name}, {}", tr("Favourite"));
+            }
+            let on = self.picks.contains(&self.shown[i]) || self.picks.is_empty() && self.lead == Some(i);
+            uia::Thing { hidden: r.bottom() < room.y || r.y > room.bottom(), ..uia::Thing::new(r.scale(k), name, Role::Item(on)) }
+        };
+        Some((uia::Group { name: self.title(), r: room.scale(k), first: there.start, things: there.map(thing).collect(), ..Default::default() }, self.lead))
+    }
+    fn asked(&mut self, e: &mut Env, f: &mut Face, n: usize, a: &uia::Ask) -> bool {
+        if n < self.shown.len() && self.walled() && self.wall.borrow().len() == self.shown.len() {
+            let r = self.wall.borrow().of(n);
+            let _ = f.scroll.show(r.y - 44.0, r.bottom() + 12.0, None);
+            self.picks.clear();
+            self.lead = Some(n);
+            f.fresh = true;
+            if *a == uia::Ask::Press {
+                self.look_at(e, f, n);
+            }
+        }
+        true
+    }
     const WHICH: Which = Which::Photos;
     const SIZE: (f32, f32) = (1120.0, 740.0);
     const LEAST: (f32, f32) = (820.0, 460.0);
@@ -748,7 +789,7 @@ impl Body for Gallery {
                 }
             }
             if lands.is_empty() {
-                return t.empty('\u{E707}', tr("No places yet"), tr("Phones write into a photo where it was taken. As soon as there are such photos, their cities are here. Nothing is asked online."));
+                return t.empty('\u{E707}', tr("No places yet"), tr("Reads GPS tags from photos to list cities here offline. Nothing goes online."));
             }
             let mut y = 6.0;
             for (land, cities) in lands {
@@ -854,7 +895,7 @@ impl Body for Gallery {
                 t.small((x, y + 4.0), Some(g::ADD), tr("Add a folder…"), Look::Plain, Add);
                 y += 50.0;
                 let size = kit::size(self.shared.pack.size());
-                y += t.para(&tr("Your photos stay where they are. Small pictures of them take up {}.").replace("{}", &size), (x, y), w, 12.5, 400, c.dim) + 16.0;
+                y += t.para(&tr("Photos stay in place. Thumbnails use {}.").replace("{}", &size), (x, y), w, 12.5, 400, c.dim) + 16.0;
                 t.small_right(t.area.right() - 24.0, y, None, tr("Done"), Look::Strong, Done);
                 t.reach(y + 52.0);
             }

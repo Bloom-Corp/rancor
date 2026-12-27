@@ -1,5 +1,7 @@
 //! Windows and their messages. A window procedure only writes down what happened; the program
 //! reads it later, so nothing is ever called back in the middle of something else.
+use rancor_core::Rect;
+use rancor_platform::touch::{self, Did, May};
 use rancor_platform::util::{hwnd, id};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
@@ -95,6 +97,8 @@ thread_local! {
     static HIGH: Cell<u16> = const { Cell::new(0) };
     static CALLED: Cell<bool> = const { Cell::new(false) };
     static WATCHED: Cell<isize> = const { Cell::new(0) };
+    static ROLLS: RefCell<HashMap<isize, Vec<Rect>>> = RefCell::new(HashMap::new());
+    static REST: Cell<f32> = const { Cell::new(0.0) };
     /// Where windows fly to when they are minimised, in pixels of the desktop.
     static LANDINGS: RefCell<HashMap<isize, [i16; 4]>> = RefCell::new(HashMap::new());
     static IDS: Cell<[u32; 3]> = const { Cell::new([0; 3]) };
@@ -218,6 +222,29 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 let mut p = POINT { x, y };
                 let _ = ScreenToClient(h, &mut p);
                 push(Ev::Wheel(me, (w.0 >> 16) as i16 as i32, p.x, p.y));
+            }
+            WM_GESTURENOTIFY => {
+                REST.with(|r| r.set(0.0));
+                touch::begins(h, l, |x, y| {
+                    let on = ROLLS.with_borrow(|m| m.get(&me).is_some_and(|v| v.iter().any(|r| r.contains(x as f32, y as f32))));
+                    if on {
+                        May::Roll
+                    } else {
+                        May::Pull
+                    }
+                });
+                return DefWindowProcW(h, m, w, l);
+            }
+            WM_GESTURE => {
+                let Some(did) = touch::goes(h, l) else { return DefWindowProcW(h, m, w, l) };
+                if let Some(Did::Roll { by, at }) = did {
+                    // A notch of the wheel is 92 units of the panels.
+                    let pace = 92.0 / 120.0 * windows::Win32::UI::HiDpi::GetDpiForWindow(h) as f32 / 96.0;
+                    let n = REST.with(|r| touch::steps(by.1 as f32, pace, r));
+                    if n != 0 {
+                        push(Ev::Wheel(me, n, at.0, at.1));
+                    }
+                }
             }
             WM_SETCURSOR => {
                 set_look(POINTER.get());
@@ -411,6 +438,10 @@ pub fn next_frame() {
     unsafe {
         let _ = windows::Win32::Graphics::Dwm::DwmFlush();
     }
+}
+/// Here a finger rolls what is in the window; everywhere else it is a mouse.
+pub fn rolls(input: isize, v: Vec<Rect>) {
+    ROLLS.with_borrow_mut(|m| if v.is_empty() { _ = m.remove(&input) } else { _ = m.insert(input, v) });
 }
 /// Let the window take clicks in these rounded boxes (`left, top, right, bottom, radius`) only.
 pub fn region(input: isize, boxes: &[(i32, i32, i32, i32, i32)]) {

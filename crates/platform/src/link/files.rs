@@ -136,16 +136,14 @@ pub(super) fn fetch(s: &Arc<Shared>, id: &str, der: &[u8], ip: Ipv4Addr, p: Pack
 }
 
 /// Somebody has a minute to fetch it.
-fn wait(l: &TcpListener, ip: Ipv4Addr, stop: &AtomicBool) -> Result<TcpStream> {
+fn wait(l: &TcpListener, end: Instant, stop: &AtomicBool) -> Result<TcpStream> {
     l.set_nonblocking(true)?;
-    let end = Instant::now() + Duration::from_secs(40);
     loop {
         match l.accept() {
-            Ok((c, from)) if from.ip() == ip => {
+            Ok((c, _)) => {
                 c.set_nonblocking(false)?;
                 return Ok(c);
             }
-            Ok(_) => {}
             Err(e) if e.kind() == ErrorKind::WouldBlock => {}
             Err(e) => return Err(e),
         }
@@ -158,7 +156,7 @@ fn wait(l: &TcpListener, ip: Ipv4Addr, stop: &AtomicBool) -> Result<TcpStream> {
         std::thread::sleep(Duration::from_millis(15));
     }
 }
-pub(super) fn send(s: &Arc<Shared>, id: &str, der: &[u8], ip: Ipv4Addr, out: Pipe, all: Vec<String>) {
+pub(super) fn send(s: &Arc<Shared>, id: &str, der: &[u8], out: Pipe, all: Vec<String>) {
     let (s, id, der) = (s.clone(), id.to_string(), der.to_vec());
     let (n, stop) = s.stops.begin();
     thread("link file", move || {
@@ -177,10 +175,14 @@ pub(super) fn send(s: &Arc<Shared>, id: &str, der: &[u8], ip: Ipv4Addr, out: Pip
                 let mut p = Packet::new("kdeconnect.share.request", json!({ "filename": called, "lastModified": ms, "numberOfFiles": files.len(), "totalPayloadSize": total }));
                 p.load = Some((Some(*size), l.local_addr()?.port()));
                 let _ = out.send(Out::Packet(p));
-                let (_r, mut w, who) = tls::open(wait(&l, ip, &stop)?, &s.own, true)?;
-                if print(&who).is_none() || print(&who) != print(&der) {
-                    return Err(ErrorKind::PermissionDenied.into());
-                }
+                // Who it is shows the certificate, not the address: a computer with a cable and Wi-Fi has two of those.
+                let end = Instant::now() + Duration::from_secs(40);
+                let (_r, mut w) = loop {
+                    match tls::open(wait(&l, end, &stop)?, &s.own, true) {
+                        Ok((r, w, who)) if print(&who).is_some() && print(&who) == print(&der) => break (r, w),
+                        _ => {}
+                    }
+                };
                 let (mut left, mut b) = (*size, vec![0u8; 64 << 10]);
                 while left > 0 {
                     if stop.load(SeqCst) || s.stop.load(SeqCst) {

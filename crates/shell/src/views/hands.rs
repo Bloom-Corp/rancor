@@ -109,7 +109,7 @@ pub fn ask(ui: &mut Ui, r: Rect, w: &Wanted) {
     let warn = match &w.what {
         Ask::Folder(f) => Some((f.clone(), c.dim)),
         _ if !w.place.is_empty() => Some((w.place.clone(), c.dim)),
-        _ if w.anything => Some((tr("Whoever may write there can do anything on this computer").into(), AMBER)),
+        _ if w.anything => Some((tr("Anything with write access here has full control of this PC").into(), AMBER)),
         _ => None,
     };
     ui.text(&w.say, rect(a.x, a.y + 24.0, a.w, 18.0), 13.0, 400, c.dim);
@@ -141,7 +141,7 @@ pub fn main(ui: &mut Ui, r: Rect) {
         let pic = top.cut_left(34.0);
         sign(ui, pic.center(32.0, 32.0));
         top.cut_left(12.0);
-        two(ui, top, tr("Agents are stopped"), tr("They touch nothing until you let them go on"), c.dim);
+        two(ui, top, tr("Agents are stopped"), tr("Paused until you resume them"), c.dim);
         let b = a.cut_bottom(34.0);
         return wide(ui, b, g::PLAY, tr("Let them go on"), Color::WHITE, INDIGO, Act::Hands(Do::Halt(false)));
     }
@@ -220,40 +220,40 @@ pub(super) fn page(l: &mut List) {
     let chat = |s: &str| Act::Own(crate::files::Which::Chat, s.into());
     match crate::files::chat::ready() {
         Some(m) => l.button(tr("Assistant"), &m.name(), tr("Open"), chat("")),
-        None => l.button(tr("Assistant"), tr("Ask something, or let it do something for you. It is off until you choose who thinks for it"), tr("Set up"), chat("")),
+        None => l.button(tr("Assistant"), tr("Answers questions or acts for you. Off until you choose a model"), tr("Set up"), chat("")),
     }
     l.section(tr("Agents on this computer"));
-    l.toggle(tr("Agents may ask to use this computer"), tr("They press and type only in the programs you allow"), h.on, |c| c.hands.on ^= true);
+    l.toggle(tr("Allow agents to request desktop access"), tr("Click and type only inside apps you approve"), h.on, |c| c.hands.on ^= true);
     if !h.on {
-        return l.note(tr("They never get to passwords, sign-ins or the questions of Windows. Win+Esc stops them all."));
+        return l.note(tr("Passwords, sign-ins and UAC prompts are blocked; Win+Esc stops all."));
     }
     if let Some(w) = st.crew.wanted.front() {
         let all: Vec<(&str, Act)> = answers(w).into_iter().map(|(label, s, _)| (label, Act::Hands(Do::Answer(s, w.id)))).collect();
         l.buttons(&question(w), &w.say, &all);
     }
     if st.crew.stopped {
-        l.button(tr("Agents are stopped"), tr("They touch nothing until you let them go on"), tr("Let them go on"), Act::Hands(Do::Halt(false)));
+        l.button(tr("Agents are stopped"), tr("Paused until you resume them"), tr("Let them go on"), Act::Hands(Do::Halt(false)));
     } else if !st.crew.guests.is_empty() {
         let names: Vec<String> = st.crew.guests.iter().map(|g| format!("{} ({})", g.name, g.folder.trim_end_matches('\\').rsplit('\\').next().unwrap_or(""))).collect();
         l.button(tr("Here now"), &names.join(", "), tr("Stop"), Act::Hands(Do::Halt(true)));
     }
-    l.toggle(tr("They may change the settings of the computer"), tr("Sound, brightness, quiet, timers and profiles"), h.computer, |c| c.hands.computer ^= true);
-    l.note(tr("What they read goes only to the agent you use. They never get to passwords, sign-ins or the questions of Windows. Win+Esc stops them all."));
+    l.toggle(tr("Allow changing computer settings"), tr("Sound, brightness, quiet, timers and profiles"), h.computer, |c| c.hands.computer ^= true);
+    l.note(tr("Data goes only to your chosen agent. Passwords, sign-ins and UAC prompts are blocked; Win+Esc stops all."));
 
     l.section(tr("Connect"));
     for (t, name) in [(Tool::Claude, "Claude Code"), (Tool::Codex, "Codex")] {
         match st.crew.linked.get(&t) {
             None => _ = l.row(name, "…", 0.0),
             Some(None) => _ = l.row(name, tr("Not on this PC"), 0.0),
-            Some(Some(true)) => l.button(name, tr("Knows Rancor. It counts from its next start"), tr("Disconnect"), Act::Hands(Do::Link(t, false))),
+            Some(Some(true)) => l.button(name, tr("Connected; active on its next launch"), tr("Disconnect"), Act::Hands(Do::Link(t, false))),
             Some(Some(false)) => l.button(name, tr("Also when it runs inside T3 Code"), tr("Connect"), Act::Hands(Do::Link(t, true))),
         }
     }
-    l.button(tr("Something else"), tr("For every program that knows MCP: put these lines into its settings"), tr("Copy"), Act::Hands(Do::CopyLine));
+    l.button(tr("Something else"), tr("For any MCP client: paste these lines into its config"), tr("Copy"), Act::Hands(Do::CopyLine));
 
     l.section(tr("Programs"));
     if h.apps.is_empty() {
-        l.note(tr("You are asked the first time an agent wants to use one. What you answer with Always stands here."));
+        l.note(tr("First access prompts you. Apps set to Always appear here."));
     }
     for r in &h.apps {
         let id = r.app.clone();
@@ -272,7 +272,7 @@ pub(super) fn page(l: &mut List) {
         if r.way == Way::Use {
             let id = r.app.clone();
             l.switch(
-                tr("Ask before it sends, buys or deletes something there"),
+                tr("Confirm before sending, buying or deleting here"),
                 "",
                 !r.free,
                 change(move |c| {
@@ -288,7 +288,7 @@ pub(super) fn page(l: &mut List) {
     match &st.crew.den {
         Den::None => l.button(
             tr("Not there yet"),
-            tr("A Linux of their own in WSL, with a browser and a screen for every agent. They work there without touching your files or your mouse. It takes about 5 GB and some ten minutes"),
+            tr("Isolated Ubuntu WSL room with a browser and screen per agent. Keeps agents off your files and mouse. Needs ~5 GB and ~10 minutes"),
             tr("Set up"),
             Act::Hands(Do::MakeRoom),
         ),
@@ -296,14 +296,14 @@ pub(super) fn page(l: &mut List) {
         Den::Making(n, what) => _ = l.row(&format!("{}… {}", tr("Setting it up"), if *n > 0 { format!("{n}%") } else { String::new() }), what, 0.0),
         Den::Failed(e) => {
             let why = match e.as_str() {
-                "wsl" => tr("Windows has no WSL yet. Open a terminal, write wsl --install, and restart the computer").to_string(),
-                "ubuntu" => tr("Ubuntu could not be fetched. Is there internet, and room on the disk?").to_string(),
+                "wsl" => tr("WSL is not installed. Run wsl --install in a terminal, then restart").to_string(),
+                "ubuntu" => tr("Could not download Ubuntu. Check your connection and free disk space").to_string(),
                 e => rancor_core::hands::trim(e, 160),
             };
             l.button(tr("That did not work"), &why, tr("Again"), Act::Hands(Do::MakeRoom));
         }
         Den::There(size) => {
-            l.toggle(tr("Agents may work in it"), &format!("{} {}", bytes(*size), tr("on your disk. It sleeps while nobody is in it")), h.room, |c| c.hands.room ^= true);
+            l.toggle(tr("Agents may work in it"), &format!("{} {}", bytes(*size), tr("on disk. Sleeps when idle")), h.room, |c| c.hands.room ^= true);
             // T3 Code has a line of its own below.
             let own = |g: &Guest| st.crew.second != Second::Off && g.name == "T3 Code";
             for g in st.crew.guests.iter().filter(|g| !own(g)) {
@@ -315,7 +315,7 @@ pub(super) fn page(l: &mut List) {
                 let name = f.rsplit('\\').next().unwrap_or(f);
                 l.button(name, f, tr("Remove"), Act::Hands(Do::Unshare(f.clone())));
             }
-            l.button(tr("Open a folder in it"), tr("Nothing else of your disk can be seen from there"), tr("Choose"), Act::Hands(Do::Share));
+            l.button(tr("Open a folder in it"), tr("No other drives or folders are visible inside"), tr("Choose"), Act::Hands(Do::Share));
             let t3 = tr("T3 Code in the room");
             match &st.crew.second {
                 Second::On => {
@@ -324,13 +324,13 @@ pub(super) fn page(l: &mut List) {
                         all.push((tr("Look"), Act::Hands(Do::Watch(n))));
                     }
                     all.push((tr("Stop"), Act::Hands(Do::Second(false))));
-                    l.buttons(t3, tr("It runs, with your folders as its projects. Sign in to Claude or Codex there once"), &all);
+                    l.buttons(t3, tr("Running with your shared folders. Sign in to Claude or Codex there once"), &all);
                 }
-                Second::Starting => _ = l.row(t3, tr("It is starting. The first time that takes a few minutes"), 0.0),
+                Second::Starting => _ = l.row(t3, tr("Starting up. First launch takes a few minutes"), 0.0),
                 s => {
                     let sub = match s {
                         Second::Failed(e) => rancor_core::hands::trim(e, 160),
-                        _ => tr("A second computer for the T3 Code on Windows. Its first start fetches about 2 GB").to_string(),
+                        _ => tr("Attaches as a second host in T3 Code on Windows. First run downloads ~2 GB").to_string(),
                     };
                     l.button(t3, &sub, tr("Start"), Act::Hands(Do::Second(true)));
                 }
@@ -338,8 +338,8 @@ pub(super) fn page(l: &mut List) {
             let mut back: Vec<(String, bool, Act)> = vec![(tr("As it is now").into(), true, Act::None)];
             back.extend(st.crew.copies.iter().map(|c| (format!("{} · {}", moment(st, c.0), bytes(c.1)), false, Act::Hands(Do::BackTo(c.0)))));
             back.push((tr("Keep a copy now").into(), false, Act::Hands(Do::KeepRoom)));
-            l.menu(tr("Go back to a copy"), tr("Rancor keeps one before agents start to work there. Your own folders are not in it"), &back);
-            l.button(tr("Bring it up to date"), tr("Its browser, its tools and its Ubuntu. Whoever works in it has to start again"), tr("Update"), Act::Hands(Do::MakeRoom));
+            l.menu(tr("Go back to a copy"), tr("Captured automatically before agents enter. Mounted Windows folders are excluded"), &back);
+            l.button(tr("Bring it up to date"), tr("Deletes its browser, tools and Ubuntu. Active sessions will end"), tr("Update"), Act::Hands(Do::MakeRoom));
             let sure: Vec<(String, bool, Act)> = vec![(tr("Keep it").into(), true, Act::None), (tr("Remove it and everything in it").into(), false, Act::Hands(Do::DropRoom))];
             l.menu(tr("Remove the room"), "", &sure);
         }
@@ -347,7 +347,7 @@ pub(super) fn page(l: &mut List) {
 
     l.section(tr("What they did"));
     if st.crew.deeds.is_empty() {
-        l.note(tr("Everything an agent does on this computer is written down here, and stays on it."));
+        l.note(tr("Every desktop action by an agent is logged locally here."));
     } else {
         for d in st.crew.deeds.iter().rev().take(12) {
             let place = match d.app.as_str() {

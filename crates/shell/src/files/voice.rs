@@ -223,7 +223,7 @@ impl Voice {
             }
             Heard::Failed => {
                 (self.take, self.busy) = (None, false);
-                f.say(tr("The recording is kept, but could not be made small"));
+                f.say(tr("Recording saved, but could not be compressed"));
             }
         }
     }
@@ -249,7 +249,7 @@ impl Voice {
         let ext = old.rsplit_once('.').map_or("m4a", |p| p.1);
         let new = format!("{}\\{name}.{ext}", dir());
         if std::path::Path::new(&new).exists() || std::fs::rename(&old, &new).is_err() {
-            f.say(tr("There is one with this name already"));
+            f.say(tr("An item with that name already exists"));
             return f.set(NAME, &util::file_stem(&old));
         }
         if let Some(s) = self.shapes.remove(&old) {
@@ -292,7 +292,7 @@ impl Body for Voice {
             if n > 0 {
                 tell::<Voice>(&link, h, move |b, e, f| {
                     b.look(e, f);
-                    f.say(tr("A recording that was cut off is saved"));
+                    f.say(tr("Recovered an interrupted recording"));
                 });
             }
         });
@@ -359,7 +359,7 @@ impl Body for Voice {
             let y = (a.h * 0.16).max(6.0);
             let paused = k.paused;
             t.center(
-                if paused { tr("Paused") } else { [tr("Listening to the microphone"), tr("Listening to the computer"), tr("Listening to the microphone and the computer")][self.k.from as usize] },
+                if paused { tr("Paused") } else { [tr("Listening to the microphone"), tr("Listening to the computer"), tr("Recording microphone and system audio")][self.k.from as usize] },
                 rect(a.x, y, a.w, 22.0),
                 13.5,
                 500,
@@ -384,7 +384,7 @@ impl Body for Voice {
             t.empty(
                 g::NO_MIC,
                 if denied { tr("Windows does not let us listen") } else { tr("There is no microphone") },
-                if denied { tr("Allow it for desktop apps in the settings of Windows, then try again.") } else { tr("Plug one in, or record what the computer plays.") },
+                if denied { tr("Enable camera access for desktop apps in Windows Settings and retry.") } else { tr("Plug in a mic, or record system audio only.") },
             );
             if denied {
                 t.button(rect(a.cx() - 90.0, t.y + 12.0, 180.0, 34.0), None, tr("Open the settings"), Look::Strong, Allow);
@@ -395,7 +395,7 @@ impl Body for Voice {
             if self.busy {
                 return t.empty(g::MIC, tr("One moment…"), "");
             }
-            return t.empty(g::MIC, tr("Press the red button and speak"), tr("Recordings are kept in Documents, in the folder Sound recordings. If the power goes, nothing is lost."));
+            return t.empty(g::MIC, tr("Press the red button and speak"), tr("Saved to Documents › Sound recordings as you record; safe against power loss."));
         };
         let (shape, secs) = self.shapes.get(&i.path).cloned().unwrap_or_default();
         t.bare(rect(28.0, 6.0, a.w - 56.0, 34.0), NAME, tr("Name"), 24.0);

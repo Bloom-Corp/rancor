@@ -19,14 +19,14 @@ pub(super) fn page(l: &mut List) {
     l.section(tr("In the same network"));
     l.toggle(tr("An Android phone and other computers"), tr("Files, clipboard, notifications, one pointer. Encrypted, and only with those you agree to"), cfg.on, |c| c.link.on ^= true);
     if !cfg.on {
-        l.note(tr("The phone needs KDE Connect, a free and open app from Google Play or F-Droid. Another computer needs Rancor. Nothing goes through the internet, and there is no account."));
+        l.note(tr("Phones need free KDE Connect (Google Play or F-Droid); PCs need Rancor. Local network only, no account."));
         return;
     }
     if f.failed {
-        l.note(tr("Windows did not let it start. Switch it off and on again."));
+        l.note(tr("Windows blocked startup. Toggle it off and on again."));
     }
     if f.taken {
-        l.note(tr("Another program, perhaps KDE Connect for Windows, has the door that phones knock on. Close it and switch this off and on again."));
+        l.note(tr("Another app (such as KDE Connect for Windows) uses the same port. Close it, then toggle off and on."));
     }
     for x in &cfg.friends {
         one(l, x);
@@ -35,7 +35,7 @@ pub(super) fn page(l: &mut List) {
     if f.shown.is_none() {
         l.section(if cfg.friends.is_empty() { tr("Connect") } else { tr("Connect another one") });
         if !f.meeting {
-            l.button(tr("Look for new ones"), tr("Meanwhile this computer can be seen by others in this network"), tr("Look…"), Act::Friend(Fr::Meet(true)));
+            l.button(tr("Look for new ones"), tr("Your PC is visible on this network while searching"), tr("Look…"), Act::Friend(Fr::Meet(true)));
         } else {
             for w in &f.near {
                 let asked = f.asked.as_ref() == Some(&w.id);
@@ -44,30 +44,25 @@ pub(super) fn page(l: &mut List) {
             if f.near.is_empty() {
                 l.item(g::WIFI[4], true, tr("Looking for it…"), "", tr("Cancel"), Act::Friend(Fr::Meet(false)));
             }
-            l.note(tr("On the phone, open KDE Connect. On the other computer, open this page and look for new ones there as well. Both have to be in the same network."));
+            l.note(tr("Open KDE Connect on phone, or this page on the other PC, and search on both. Same network required."));
             if st.shared.public {
-                l.button(
-                    tr("Windows takes this network for a public one"),
-                    tr("Its firewall then keeps the phone out. If it is yours, make it a private one"),
-                    tr("Open"),
-                    Act::Url("ms-settings:network".into()),
-                );
+                l.button(tr("Windows treats this network as public"), tr("Firewall blocks your phone. Set this network to Private if it is yours"), tr("Open"), Act::Url("ms-settings:network".into()));
             }
         }
         if let Some(w) = f.over {
             l.note(match w {
                 Why::No => tr("It said no. Try again and agree on both of them."),
-                Why::Late => tr("It took too long. Try again and say yes over there within half a minute."),
-                Why::Clocks => tr("The clocks of the two do not agree. Set the time on both and try again."),
+                Why::Late => tr("Timed out. Retry and accept on the other device within 30 seconds."),
+                Why::Clocks => tr("Device clocks do not match. Sync time on both and retry."),
             });
         }
     }
     if cfg.friends.iter().any(|x| !x.kind.computer()) {
         l.section(tr("With the phone"));
-        l.toggle(tr("Use it as a touchpad and keyboard"), tr("Remote input in KDE Connect. Whoever holds the phone can then use this computer"), cfg.pad, |c| c.link.pad ^= true);
-        l.button(tr("See its screen here"), tr("With scrcpy, a free program. Needs USB debugging on the phone, and a cable the first time"), tr("Show"), Act::Friend(Fr::Screen));
+        l.toggle(tr("Use it as a touchpad and keyboard"), tr("KDE Connect remote input; anyone holding the phone can control this PC"), cfg.pad, |c| c.link.pad ^= true);
+        l.button(tr("See its screen here"), tr("Uses free scrcpy; requires USB debugging and a cable the first time"), tr("Show"), Act::Friend(Fr::Screen));
     }
-    l.note(tr("Windows asks once whether Rancor may be reached: allow it for private networks."));
+    l.note(tr("Allow private networks when Windows asks about incoming connections."));
 }
 fn one(l: &mut List, x: &Friend) {
     let st = l.ui.st;
@@ -93,10 +88,10 @@ fn one(l: &mut List, x: &Friend) {
     } else {
         l.buttons(&sub, "", &[remove]);
     }
-    let sub = if x.kind.computer() { tr("What you copy on one can be pasted on the other") } else { tr("What you copy here is on the phone. From there, press “Send clipboard”") };
+    let sub = if x.kind.computer() { tr("What you copy on one can be pasted on the other") } else { tr("PC clipboard syncs to phone; on phone press “Send clipboard” to send back") };
     l.switch(tr("One clipboard"), sub, x.clipboard, change(&x.id, |x| x.clipboard ^= true));
     if x.kind.computer() {
-        l.switch(tr("One pointer and keyboard"), tr("Push the pointer over the edge of the screen. Ctrl+Alt+Esc brings it back"), x.reach, change(&x.id, |x| x.reach ^= true));
+        l.switch(tr("One pointer and keyboard"), tr("Move the pointer past the screen edge; Ctrl+Alt+Esc brings it back"), x.reach, change(&x.id, |x| x.reach ^= true));
         if x.reach {
             let name = |s: Side| match s {
                 Side::Left => tr("On the left"),
@@ -113,18 +108,18 @@ fn one(l: &mut List, x: &Friend) {
                     })
                 })
                 .collect();
-            l.menu(tr("Where it stands"), tr("Seen from this computer. The switch above has to be on over there as well"), &all);
+            l.menu(tr("Where it stands"), tr("Relative to this PC; enable the toggle above on both computers"), &all);
         }
         return;
     }
-    l.switch(tr("Notifications"), tr("Answer them from here. Dismissed here, they are gone there as well"), x.notes, change(&x.id, |x| x.notes ^= true));
+    l.switch(tr("Notifications"), tr("Reply here; dismissing clears them on the phone too"), x.notes, change(&x.id, |x| x.notes ^= true));
     l.switch(tr("Calls"), tr("See who is calling"), x.calls, change(&x.id, |x| x.calls ^= true));
-    l.switch(tr("Music"), tr("What plays there is shown here, and the phone can control what plays here"), x.music, change(&x.id, |x| x.music ^= true));
+    l.switch(tr("Music"), tr("Displays phone media here and lets the phone control PC playback"), x.music, change(&x.id, |x| x.music ^= true));
 }
 /// Both show it, and somebody has to compare.
 fn code(l: &mut List) {
     let Some(s) = &l.ui.st.friends.shown else { return };
-    l.section(tr("Is it the same one?"));
+    l.section(tr("Do codes match?"));
     let Some(r) = l.block(134.0) else { return };
     let ui = &mut *l.ui;
     let c = ui.c;

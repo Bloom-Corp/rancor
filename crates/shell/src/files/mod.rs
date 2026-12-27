@@ -18,6 +18,7 @@ mod reel;
 pub mod room;
 mod scroll;
 mod sheet;
+mod walk;
 pub mod which;
 mod win;
 
@@ -30,6 +31,7 @@ mod sums;
 mod text;
 mod voice;
 
+use crate::uia::Ask as Asked;
 #[cfg(feature = "pictures")]
 pub use art::app as icon;
 use board::Paper;
@@ -52,7 +54,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 pub use which::Which;
-use win::Ev;
+pub(crate) use win::Ev;
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -451,7 +453,14 @@ pub struct App {
     pub rooms: Vec<Box<dyn Window>>,
     said: Receiver<Said>,
     painted: Instant,
+    /// The ring of the keys, how much of what happens next we do ourselves, and whether a letter is to be left out.
+    walk: Option<walk::Walk>,
+    own: usize,
+    eat: bool,
 }
+
+/// What is in a window for those who cannot see it, and which part and which thing in it has the keyboard.
+pub type Read = (Vec<crate::uia::Group>, Option<(usize, usize)>);
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
@@ -462,6 +471,11 @@ thread_local! {
 pub fn event(h: isize, e: Ev) {
     QUEUE.with_borrow_mut(|q| q.push_back((h, e)));
     pump();
+}
+/// The same, but only after whoever says so has got an answer.
+pub fn later(h: isize, e: Ev) {
+    QUEUE.with_borrow_mut(|q| q.push_back((h, e)));
+    win::wake(h);
 }
 pub fn woken() {
     pump();
@@ -513,6 +527,14 @@ impl App {
                 self.wishes(&mut later);
                 continue;
             }
+            if let Ev::Read(id, ask) = e {
+                self.read(h, id, ask);
+                self.wishes(&mut later);
+                continue;
+            }
+            if self.walked(h, &e) {
+                continue;
+            }
             let r = if let Some(b) = self.browsers.iter_mut().find(|b| b.h() == h) {
                 b.event(&mut self.env, e)
             } else if let Some(l) = self.look.as_mut().filter(|l| l.h() == h) {
@@ -558,7 +580,55 @@ impl App {
                 eprintln!("{e}");
             }
         }
+        self.follow();
+        if crate::uia::heard() {
+            self.tell();
+        }
         later
+    }
+    /// Whoever has a window read to them hears what is in it now.
+    fn tell(&self) {
+        let tell = |h: isize, read: &dyn Fn() -> Read| {
+            if crate::uia::known(h) {
+                let (groups, focus) = read();
+                let focus = self.walk.as_ref().filter(|w| w.h == h).map(|w| w.at).or(focus);
+                crate::uia::show(h, groups, focus);
+            }
+        };
+        self.browsers.iter().for_each(|b| tell(b.h(), &|| b.read()));
+        self.look.iter().for_each(|l| tell(l.h(), &|| l.read()));
+        self.desk.iter().for_each(|d| tell(d.h(), &|| d.read()));
+        self.paper.iter().for_each(|p| tell(p.h(), &|| p.read()));
+        self.rooms.iter().for_each(|r| tell(r.h(), &|| r.read()));
+    }
+    /// A screen reader wants something of a window.
+    fn read(&mut self, h: isize, id: usize, a: Asked) {
+        let e = &mut self.env;
+        if a == Asked::Look {
+            // Everything is painted once more, and this time what is written is noted.
+            self.browsers.iter_mut().filter(|b| b.h() == h).for_each(|b| b.restyle(e));
+            self.look.iter_mut().filter(|l| l.h() == h).for_each(|l| l.restyle(e));
+            self.desk.iter_mut().filter(|d| d.h() == h).for_each(|d| d.restyle(e));
+            self.paper.iter_mut().filter(|p| p.h() == h).for_each(|p| p.restyle(e));
+            self.rooms.iter_mut().filter(|r| r.h() == h).for_each(|r| r.restyle(e));
+            return;
+        }
+        let Some((part, n, r, item)) = crate::uia::thing(h, id) else { return };
+        if let Some(room) = self.rooms.iter_mut().find(|r| r.h() == h) {
+            if room.asked(e, part, n, &a) {
+                return;
+            }
+        }
+        if let (Asked::Text(s), Some(b)) = (&a, self.browsers.iter_mut().find(|b| b.h() == h)) {
+            return b.write(e, s);
+        }
+        // The rest is what a hand would do there.
+        let value = if let Asked::Value(v) = a { Some(v) } else { None };
+        let mut v = walk::click(r, win::Button::Left, value, a == Asked::Press && item);
+        if a == Asked::Focus && !item {
+            v.truncate(1);
+        }
+        self.hand(h, v);
     }
     fn wishes(&mut self, later: &mut Vec<Box<dyn FnOnce()>>) {
         while !self.env.wishes.is_empty() {
@@ -775,7 +845,7 @@ fn look_up(e: &mut Env) {
         Theme::Auto => sys.dark,
     };
     let blue = if dark { rgb(0x3b9cff) } else { rgb(0x0a6fe0) };
-    e.pal = Palette::new(dark, Color::parse(&cfg.look.accent).unwrap_or(blue), cfg.look.tint);
+    e.pal = Palette::of(sys.stark, dark, Color::parse(&cfg.look.accent).unwrap_or(blue), cfg.look.tint);
     e.motion = Motion {
         style: if cfg.look.style == MotionStyle::Calm { Style::Calm } else { Style::Springy },
         speed: match cfg.look.speed {
@@ -835,7 +905,7 @@ pub fn start(what: What, path: &str) -> Result<()> {
     };
     look_up(&mut env);
     env.mend();
-    let mut app = App { env, browsers: vec![], look: None, desk: None, paper: None, rooms: vec![], said, painted: Instant::now() };
+    let mut app = App { env, browsers: vec![], look: None, desk: None, paper: None, rooms: vec![], said, painted: Instant::now(), walk: None, own: 0, eat: false };
     if what == What::Ask {
         app.answer(&std::env::var(ASKED).unwrap_or_default());
         if app.browsers.is_empty() {

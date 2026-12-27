@@ -74,6 +74,7 @@ pub mod system;
 pub mod taskbar;
 pub mod tidy;
 pub mod tile;
+pub mod touch;
 pub mod tray;
 pub mod util;
 pub mod voice;

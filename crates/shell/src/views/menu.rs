@@ -149,7 +149,7 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
 
         Menu::Choices => st.choices.iter().map(|(name, on, act)| i(if *on { g::CHECK } else { BLANK }, name, act.clone())).collect(),
         Menu::EmptyBin => {
-            let first = Item { glyph: QUESTION, label: tr("Delete everything in it for good?").into(), act: Act::None, bad: false, keys: String::new() };
+            let first = Item { glyph: QUESTION, label: tr("Delete everything inside for good?").into(), act: Act::None, bad: false, keys: String::new() };
             vec![Some(first), None, bad(g::DELETE, tr("Empty"), Act::EmptyBin), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
         Menu::Program(exe) => {
@@ -166,7 +166,7 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
         }
         Menu::Force(exe) => {
             let first = Item { glyph: QUESTION, label: force(st, exe), act: Act::None, bad: false, keys: String::new() };
-            let more = Item { glyph: HEAD, label: tr("What is not saved in it is lost").into(), act: Act::None, bad: false, keys: String::new() };
+            let more = Item { glyph: HEAD, label: tr("Any unsaved changes will be lost").into(), act: Act::None, bad: false, keys: String::new() };
             vec![Some(first), Some(more), None, bad(g::STOP, tr("Force quit"), Act::ForceQuit(exe.clone())), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
         Menu::App(id) if st.mac() => {

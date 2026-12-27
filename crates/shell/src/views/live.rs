@@ -1000,7 +1000,7 @@ fn film(ui: &mut Ui, r: Rect) {
     a.cut_top(12.0);
     let g = &st.cfg.general;
     let heard = match (g.film_sound, g.film_mic) {
-        (true, true) => tr("With the sound of the computer and your microphone"),
+        (true, true) => tr("Captures system audio and your microphone"),
         (true, false) => tr("With the sound of the computer"),
         (false, true) => tr("With your microphone"),
         _ => tr("Without sound"),
@@ -1149,7 +1149,7 @@ fn offer(ui: &mut Ui, r: Rect, phone: bool) {
         }
         (_, two) => {
             tray(ui, pic.center(32.0, 26.0), c.text);
-            (if two { tr("Shelf") } else { tr("Drop it here") }, if two { tr("It waits in the island") } else { tr("It waits in the island until you need it") })
+            (if two { tr("Shelf") } else { tr("Drop it here") }, if two { tr("It waits in the island") } else { tr("Waits in the island until needed") })
         }
     };
     ui.center(title, rect(r.x, r.y + 55.0, r.w, 20.0), 14.0, 600, c.text);
@@ -1185,7 +1185,7 @@ fn phone(ui: &mut Ui, r: Rect) {
     let mut a = r.inset(10.0, 10.0);
     let Some(q) = &s.code else {
         ui.p.icon(g::PHONE, rect(r.x, r.y + 34.0, r.w, 30.0), 28.0, c.dim);
-        let say = if s.failed { tr("Windows did not let the page start") } else { tr("This computer is not in a network") };
+        let say = if s.failed { tr("Windows blocked the local page") } else { tr("This PC is not on a network") };
         return ui.center(say, rect(r.x, r.y + 76.0, r.w, 20.0), 13.0, 600, c.text);
     };
     code(ui, q, a.cut_left(a.h), 12.0);
@@ -1208,9 +1208,9 @@ fn phone(ui: &mut Ui, r: Rect) {
     }
     if s.offers.is_empty() {
         let (title, sub) = if s.open() {
-            (tr("The phone is on the page"), tr("Drop files on the island and they show up there"))
+            (tr("The phone is on the page"), tr("Drop files on the island to send them here"))
         } else {
-            (tr("Point the camera of the phone at it"), tr("Files, photos and texts, both ways, in the same Wi-Fi"))
+            (tr("Point the camera of the phone at it"), tr("Exchange files, photos and text over local Wi-Fi"))
         };
         ui.text(title, rect(a.x, a.y + 24.0, a.w, 20.0), 14.0, 600, c.text);
         return ui.text(sub, rect(a.x, a.y + 45.0, a.w, 17.0), 12.0, 400, c.dim);

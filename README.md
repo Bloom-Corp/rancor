@@ -22,12 +22,12 @@ The script downloads the latest release, checks its SHA-256 hash and installs it
 
 To install manually:
 
-1. Grab `rancor-setup.exe` from the [latest release](../../releases/latest) and run it.
+1. Grab `rancor-setup.exe` (x64) or `rancor-setup-arm64.exe` (ARM) from the [latest release](../../releases/latest) and run it.
 2. Rancor isn't signed yet, so Windows may warn that the publisher is unknown. Click *More info*, then *Run anyway*. To verify the download first, match the SHA-256 on the release page with `Get-FileHash rancor-setup.exe`.
 
-Either route installs for your account only, with no administrator prompt. Remove it anytime through *Installed apps* in Windows to restore the standard taskbar. Just want a peek? Download `rancor.exe` and launch it with `--try` to run it alongside your taskbar without taking any shortcuts.
+Either route installs for your account only, with no administrator prompt; the one-line installer picks the right build for your processor automatically. Remove it anytime through *Installed apps* in Windows to restore the standard taskbar. Just want a peek? Download `rancor.exe` (x64) or `rancor-arm64.exe` (ARM) and launch it with `--try` to run it alongside your taskbar without taking any shortcuts.
 
-Requires Windows 11 on x64. At rest, it used under 0.2% of one core and 35 MB of memory (measured over 20 idle seconds on a Ryzen 5 5600H laptop, 26 December 2026).
+Requires Windows 11 on x64 or ARM (the ARM build has not yet been tested by hand on a real ARM computer). At rest, it used under 0.2% of one core and 35 MB of memory (measured over 20 idle seconds on a Ryzen 5 5600H laptop, 26 December 2026).
 
 ## Highlights
 
@@ -59,7 +59,10 @@ Requires Windows 11 on x64. At rest, it used under 0.2% of one core and 35 MB of
 - **Full desktop makeover.** Opt in to icon stacks, widgets, live wallpapers, a custom lock screen, sunrise/sunset themes, Activity Monitor, coloured window buttons, Alt as Command and reversible ad clean-up.
 - **Seamless sign-in.** One toggle covers bar, desktop, folders, dialogs and lock screen. Displays your wallpaper behind ribbed glass at login and restores open windows afterward. Hold Shift at sign-in to bypass; two failed starts trigger bypass automatically.
 - **Move to a new PC.** Pack folders, settings and your app list to restore elsewhere, or add Rancor to a Microsoft Windows installation USB stick.
-- **Tunable glass.** Switch between Liquid, Frosted, Ribbed and Solid, from clear to tinted. Automated tests guarantee at least 4.5:1 text contrast at every clarity setting.
+- **Tunable glass & contrast themes.** Switch between Liquid, Frosted, Ribbed and Solid, from clear to tinted. Automated tests guarantee at least 4.5:1 text contrast at every clarity setting. With a Windows contrast theme enabled, Rancor switches automatically to theme colours with clear outlines and no translucency.
+- **Keyboard-only use & screen readers.** Navigate Files, previews and the board with `Tab`, `Shift+Tab` or `F6` (even while typing), small apps with `Tab` (`F6` in Text, `Ctrl+F6` in Terminal), arrows, `Enter`/`Space`, `Esc` and the menu key/`Shift+F10`. Narrator and NVDA read panels, Files, previews and all eleven apps (text on PDF pages is not read yet).
+- **Touch screens.** Swipe up or down with one finger to scroll (with momentum), drag sideways for files and sliders, tap to click, press and hold to right-click, use two fingers to pan and zoom pictures and boards, and drag icons on Rancor's desktop. Tested only with simulated touch so far, not yet by hand on a real touch screen.
+- **Built-in help.** Plain-text notes in English and Polish covering every shortcut, setting, app and limit, available under *Settings → Help*, in Start search, and at [bloom-corp.github.io/rancor/help.html](https://bloom-corp.github.io/rancor/help.html).
 
 | | |
 |---|---|

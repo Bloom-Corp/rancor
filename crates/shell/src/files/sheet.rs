@@ -273,7 +273,7 @@ impl<'a> Sheet<'a> {
         let clear = Color::BLACK.alpha(0.0);
         let (bg, fg) = match look {
             Look::Strong => (c.accent, c.on_accent),
-            Look::Plain => (if c.dark { Color::WHITE.alpha(0.10) } else { Color::BLACK.alpha(0.065) }, c.text),
+            Look::Plain => (c.mark(0.10, 0.065), c.text),
             Look::Quiet => (clear, c.dim),
             Look::Bad => (c.bad.alpha(0.16), if c.dark { c.bad } else { c.bad.mix(Color::BLACK, 0.25) }),
         };
@@ -318,7 +318,7 @@ impl<'a> Sheet<'a> {
         let c = self.c;
         let l = label.to_string();
         self.draw(r, move |p| {
-            p.fill(r, r.h / 2.0, if c.dark { Color::WHITE.alpha(0.10) } else { Color::BLACK.alpha(0.065) });
+            p.fill(r, r.h / 2.0, c.mark(0.10, 0.065));
             let w = p.measure(&l, 13.0, 600).min(r.w - 38.0);
             let row = r.center(w + 18.0, r.h);
             p.text(&l, rect(row.x, row.y, w + 2.0, row.h), kit::style(13.0, 600, c.text, Align::Left));
@@ -351,7 +351,7 @@ impl<'a> Sheet<'a> {
             let x = line.x + line.w * v;
             p.fill(rect(line.x, line.y, (x - line.x).max(4.0), line.h), 2.0, c.accent);
             p.circle(x, r.cy() + 0.5, 6.0, Color::BLACK.alpha(0.18));
-            p.circle(x, r.cy(), 5.5, Color::WHITE);
+            p.circle(x, r.cy(), 5.5, if c.stark { c.text } else { Color::WHITE });
         });
         self.does(r, name, -1.0, Does::Slide(id), Kind::Slider(v));
     }
@@ -386,7 +386,7 @@ impl<'a> Sheet<'a> {
         let on = self.focus == Some(id);
         let q = (r.h / 2.0).min(10.0);
         self.draw(r, move |p| {
-            p.fill(r, q, if c.dark { Color::WHITE.alpha(0.07) } else { Color::WHITE.alpha(0.85) });
+            p.fill(r, q, c.sheet(Color::WHITE.alpha(0.07), Color::WHITE.alpha(0.85)));
             if on {
                 p.stroke(r.inset(-1.0, -1.0), q + 1.0, 2.0, c.accent.alpha(0.75));
             } else {
@@ -473,7 +473,7 @@ impl<'a> Sheet<'a> {
             if tab.on {
                 self.draw(r, move |p| {
                     p.fill(r.offset(0.0, 1.0), 15.0, Color::BLACK.alpha(if c.dark { 0.25 } else { 0.07 }));
-                    p.fill(r, 15.0, if c.dark { Color::WHITE.alpha(0.14) } else { Color::WHITE });
+                    p.fill(r, 15.0, if c.stark { c.raised } else { c.sheet(Color::WHITE.alpha(0.14), Color::WHITE) });
                 });
             }
             let wide = w > 90.0;
@@ -513,7 +513,10 @@ impl<'a> Sheet<'a> {
 
 /// A plate for things that belong together.
 pub fn card(p: &Painter, c: &Palette, r: Rect, q: f32) {
-    p.fill(r, q, if c.dark { Color::WHITE.alpha(0.05) } else { Color::WHITE.alpha(0.75) });
+    p.fill(r, q, c.sheet(Color::WHITE.alpha(0.05), Color::WHITE.alpha(0.75)));
+    if c.stark {
+        return p.stroke(r.inset(0.5, 0.5), q - 0.5, 1.0, c.line);
+    }
     if !c.dark {
         p.stroke(r.inset(-0.5, -0.5), q + 0.5, 1.0, Color::BLACK.alpha(0.055));
     }

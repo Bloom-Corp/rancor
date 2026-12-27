@@ -1,0 +1,306 @@
+# Start
+
+## Pierwsze kroki i powrót paska zadań
+~ About
+Otwórz Rancor, aby zastąpić pasek zadań Windows paskiem menu, dokiem i wyszukiwarką. Przy pierwszym uruchomieniu wybierasz styl, szkło i zakres zmian; kliknij Pokaż obok Powitanie w O programie, aby wrócić do tego przewodnika.
+Aby od razu przywrócić pasek zadań Windows, wybierz Zakończ w menu Rancora albo w O programie. Przytrzymaj Shift przy logowaniu, by pominąć Rancora, albo uruchom rancor --restore po nagłym zatrzymaniu.
+
+## Aktualizacje i powrót do poprzedniej
+~ About
+Rancor co sześć godzin pyta GitHuba o aktualizacje i najpierw o nich informuje. Kliknij Sprawdź teraz w O programie, by sprawdzić ręcznie. Ustaw Nowe wersje na Najpierw pytaj, Same lub Wyłączone.
+Każde pobranie jest sprawdzane sumą SHA-256 i podpisem przed uruchomieniem. Aktualizacje czekają, gdy grasz, oglądasz film lub rozmawiasz. Jeśli nowa wersja nie wystartuje, Rancor sam wraca do poprzedniej.
+
+## Windows na procesorach ARM
+Obok standardowej wersji x64 dostępna jest kompilacja dla komputerów z Windows na ARM. Zawiera silnik Terminala zbudowany specjalnie pod ARM.
+Ta wersja nie była jeszcze testowana ręcznie na prawdziwym komputerze ARM, więc zgłaszaj napotkane problemy w repozytorium projektu.
+
+## Skróty klawiszowe
+~ Keys
+Naciśnij Win dla Startu i szukania, Win+Tab dla wszystkich okien i pulpitów, Win+A dla szybkich ustawień, Win+N dla Centrum powiadomień oraz Win+B dla ikon w tle.
+Win+V otwiera schowek, Win+Shift+S robi zrzut, Win+Shift+R nagrywa ekran, Win+Shift+P przypina okno w rogu, a Win+Shift+D rysuje po ekranie. W Skrótach każdy klawisz możesz zostawić Windows. Nad oknem administratora te skróty zatrzymuje Windows.
+
+## Obsługa samą klawiaturą
+~ Keys
+W Plikach, podglądzie i na tablicy Tab przechodzi między przyciskami z obwódką, Shift+Tab cofa, a F6 działa także podczas pisania. Strzałki przesuwają wybór w grupie i zmieniają suwaki. Enter lub Spacja klika, Esc zamyka wybór, a klawisz menu lub Shift+F10 otwiera menu elementu.
+W małych aplikacjach Tab działa tak samo. W Tekście użyj F6, bo Tab wstawia tabulator. W Terminalu użyj Ctrl+F6, bo programy same korzystają z F6.
+
+## Ekrany dotykowe
+Przesuwaj palcem w górę lub w dół, by przewijać listy, strony i tekst w Plikach, podglądzie, aplikacjach, panelach i Ustawieniach; ruch chwilę trwa po puszczeniu. W bok dalej przeciąga pliki i suwaki.
+Stuknięcie klika, przytrzymanie otwiera menu. Na zdjęciach i tablicy jeden palec rysuje lub przeciąga, a dwa przesuwają i przybliżają. Na własnym biurku Rancor palec przenosi ikony. Testowano tylko symulacją dotyku, nie na realnym ekranie.
+
+## Czytniki ekranu
+~ Ease
+Czytniki ekranu, takie jak Narrator i NVDA, odczytują panele Rancora, Pliki, podglądy i wszystkie jedenaście wbudowanych aplikacji. Elementy udostępniają nazwy, role, stany oraz komunikaty na żywo.
+Tekst na stronach PDF w Podglądzie nie jest jeszcze odczytywany na głos. Wejdź do ustawień ułatwień przez Dostępność, aby dostosować Narratora i opcje Windows.
+
+## Motywy kontrastowe
+~ Ease
+Włącz motyw kontrastowy Windows w Dostępności, a Rancor przełączy się sam. Używa wyłącznie kolorów motywu, rysuje wyraźne ramki wokół elementów i wyłącza przezroczystość, żeby nic nie prześwitywało.
+Gdy wyłączysz motyw kontrastowy albo zmienisz go w Windows, Rancor natychmiast się dostosuje bez ponownego uruchamiania.
+
+# Pasek
+
+## Pasek i dok albo osobne pigułki
+~ Bar
+W sekcji Pasek ustaw Czym jest pasek na Mac (pasek menu u góry i dok na dole) albo Pigułka (rząd wysp wokół środkowej pigułki). W stylu Pigułka przeciągaj wyspy wzdłuż paska, żeby je ułożyć.
+Ustaw Miejsce na ekranie na Lewy, Dół lub Prawy dla doku albo Góra lub Dół dla pigułki. Ustaw Chowaj automatycznie na Nigdy, Gdy przeszkadza lub Zawsze; dotknięcie krawędzi ekranu przywołuje pasek.
+
+## Dok: przypinanie, foldery, podglądy i menu
+~ Bar
+Kliknij aplikację w doku prawym przyciskiem, aby ją przypiąć, otworzyć nowe okno, ukryć albo pokazać jej folder. Kółko myszy przełącza otwarte okna, a upuszczenie pliku otwiera go w aplikacji.
+Foldery i Kosz są domyślnie w doku, więc możesz wrzucać foldery jako stosy, siatki lub listy; wyłączysz to w Pasek. Włącz Minimalizuj okna do ikony aplikacji, aby chowały się w ikonie zamiast pokazywać podgląd.
+
+## Wyspa na pasku menu
+~ Island
+W stylu Mac opcja Wyspa na pasku menu jest domyślnie włączona i pokazuje odtwarzanie, minutniki, pobieranie, wydarzenia i alerty u góry ekranu. Wybierz Kształt: Część paska albo Pigułka, lub włącz Czarna.
+Domyślnie otwiera się po najechaniu (albo kliknięciu); wyłącz Otwieraj po najechaniu, jeśli wolisz tylko klikanie. Upuszczaj pliki na półkę lub wysyłaj na telefon. Jest tu też lustro; kamera działa tylko w podglądzie.
+
+## Zegar, kalendarz i zegar światowy
+~ Feeds
+Kliknij zegar, aby otworzyć Centrum powiadomień z kalendarzem i wydarzeniami. W Ogólne wybierz 24 h, 12 h albo Automatycznie; Tydzień zaczyna się w poniedziałek jest domyślnie włączone i możesz to tam wyłączyć.
+Aby dodać drugą strefę czasową, wpisz duże miasto w polu Miasto w Pogoda i konta i włącz wyspę Zegar światowy w Pasek. Czas pochodzi z Windows bez łączenia z internetem.
+
+## Pogoda
+~ Feeds
+Otwórz Pogoda i konta, wpisz miejscowość w polu Miejscowość i kliknij Wybierz. Jednostki °C lub °F zmienisz w polu Jednostki.
+Dane pogodowe pochodzą z Open-Meteo i pozostają wyłączone, dopóki nie wybierzesz miejscowości. Usuń miejscowość, aby przestać pobierać pogodę.
+
+## Ikony w tle obok zegara
+~ Bar
+Naciśnij Win+B albo kliknij strzałkę obok zegara, aby przejść do ikon aplikacji działających w tle. Możesz otwierać ich menu i obsługiwać je klawiaturą.
+Gdy zamkniesz Rancora, wszystkie ikony wracają bezpośrednio do obszaru powiadomień Eksploratora Windows.
+
+## Menu aktywnej aplikacji
+~ Bar
+W stylu Mac górny pasek menu pokazuje menu aktywnego programu. Klasyczne programy Windows udostępniają pełne natywne menu, podmenu i nieaktywne pozycje.
+Programy rysujące własne menu otrzymują skrótowe menu Plik, Edycja i Widok. Okna administratora i monity systemowe są poza zasięgiem Rancora.
+
+# Panele
+
+## Panel główny
+~ Home
+W stylu Pigułka kliknij ikonę panelu lub naciśnij Win+W, aby otworzyć Panel główny z kartami muzyki, minutnika i skupienia, schowka, zadań, powiadomień i dnia. Kliknięcie rozwija kartę w miejscu, a Esc cofa.
+Karty włączasz w sekcji Co otwiera pigułka w ustawieniach Panelu głównego. Przełącznik Tekst piosenki pobiera wersy z LRCLIB po tytule i wykonawcy i jest domyślnie wyłączony.
+
+## Szybkie ustawienia
+Naciśnij Win+A lub kliknij ikony stanu na pasku, aby przełączać Wi-Fi, Bluetooth, światło nocne, ciszę, zrzut ekranu, próbnik koloru i rzutowanie oraz zmieniać głośność i jasność suwakami.
+Kliknij wiersze sieci, Bluetooth lub dźwięku, aby wybrać sieć Wi-Fi, urządzenie lub wyjście audio. Tryb zasilania przełącza między Oszczędny, Zrównoważony i Wydajny.
+
+## Centrum powiadomień
+~ Alerts
+Naciśnij Win+N lub kliknij zegar w stylu Mac, aby otworzyć Centrum powiadomień. Powiadomienia układają się stosami według aplikacji nad widżetami muzyki, kalendarza, pogody, baterii, zegara światowego, czasu ekranowego, zadań i schowka.
+Włącz Nie przeszkadzać albo harmonogram Cisza każdej nocy. Podsuwaj kody logowania jest domyślnie włączone, więc kody z wiadomości kopiujesz jednym kliknięciem; wyłączysz to w Powiadomieniach. Windows musi udostępniać powiadomienia.
+
+## Start i szukanie
+~ Search
+Naciśnij Win i pisz, aby znaleźć aplikacje, pliki, okna, ustawienia, notatki i schowek. Wpisz działanie typu 48*1.19, jednostki typu 10 km in miles, daty lub proste polecenia, jak zmniejszenie pliku do 2 MB albo cisza do 3.
+Strzałki wybierają wynik, Enter otwiera, Ctrl+Enter uruchamia jako administrator, a Ctrl+Shift+C kopiuje ścieżkę. Opcja Przeliczaj waluty pobiera dzienne kursy EBC i jest domyślnie wyłączona.
+
+## Profile
+~ Profiles
+Naciśnij Win+F1 do F4, aby przełączyć profil pracy, gier lub kodowania: zmienia się dok, wygląd, otwarte aplikacje i reguły ciszy. Ten sam klawisz przywraca wszystko z powrotem.
+Profil może uruchamiać się sam po włączeniu gry, drugiego ekranu, sieci Wi-Fi albo o wyznaczonej godzinie. Panel pokazuje spotkania, otwarte porty i gałęzie git albo gry i obciążenie sprzętu.
+
+# Okna
+
+## Układ okien i krawędzie
+~ Tiles
+Przeciąganie okien do krawędzi jest domyślnie włączone: bok daje połowę, róg ćwiartkę, dół trzecią część; Alt przenosi swobodnie. Win + strzałki też działa od razu; oba wyłączysz w Układ okien.
+Zapisz obecny układ w sekcji Układy. Dodatkowe opcje to Czerwony, żółty i zielony przycisk, Zaznacz okno na wierzchu, Ściemnij tło i Paski tytułu jak panele.
+
+## Wszystkie okna i pulpity
+~ Keys
+Naciśnij Win+Tab, przesuń trzema palcami w górę albo użyj rogu ekranu, by zobaczyć na żywo wszystkie otwarte okna i wirtualne pulpity u góry. Kliknij okno lub użyj strzałek i Enter, Spacja pokazuje podgląd, a przycisk w rogu zamyka.
+Przeciągnij okno na pasek pulpitów, by je przenieść. Alt+Tab otwiera przełącznik okien na żywo z filtrowaniem i zamykaniem przez Del.
+
+## Pierścień i półka na pliki
+~ Ring
+Naciśnij Win+Q, aby otworzyć pierścień narzędzi wokół wskaźnika; przesuń w wybraną stronę lub naciśnij literę. Win i prawy przycisk przypina okno do połowy, rogu, trzeciej lub innego ekranu.
+Potrząśnij tym, co przeciągasz przywołuje półkę trzymającą ścieżki, nie kopie; przeciągnij pliki dalej. Wszystkie trzy opcje są domyślnie włączone i można je wyłączyć w Pierścień i półka.
+
+## Własne biurko Rancor
+~ Desktop
+Włącz Własne biurko Rancor w ustawieniach Biurka, by mieć ikony na stałych miejscach, szybki podgląd pod Spacją i szklane menu. Włącz Stosy, aby łączyć pliki jednego rodzaju.
+Wybierz film w sekcji Ruchoma tapeta, by grał po cichu za oknami; zatrzymuje się zasłonięty i nie działa na baterii bez Także na baterii. Dodawaj i układaj widżety na tej samej stronie. Po wyjściu wracają ikony Windows.
+
+# Narzędzia
+
+## Zrzuty ekranu i przewijane zrzuty
+~ Alerts
+Naciśnij Win+Shift+S albo Print Screen, aby zatrzymać obraz wszystkich monitorów razem z otwartymi menu. Zaznacz obszar, okno albo cały ekran; Spacja przenosi ramkę, Shift daje kwadrat, a tryb przewijany skleja długą stronę.
+Kopiowanie tekstu rozpoznaje litery lokalnie. Zrzuty ekranu jest domyślnie włączone (zrzuty czekają w pigułce), a Zachowuj zrzuty w Obrazach zapisuje je w folderze zrzutów; obie opcje wyłączysz w Powiadomieniach.
+
+## Nagrywanie ekranu
+~ Alerts
+Naciśnij Win+Shift+R, aby nagrać obszar, okno albo ekran z dźwiękiem systemu i opcjonalnym mikrofonem; ponowne naciśnięcie albo stop na wyspie kończy nagranie. Filmy trafiają do Wideo w folderze nagrań ekranu.
+W sekcji Nagrania ekranu opcja Zbliżenia na kliknięcia jest domyślnie włączona. Możesz włączyć Pokazuj klawisze (tylko skróty, nigdy wpisywany tekst) i Kamera w rogu. Profil gry zapisuje ostatnie 30 sekund po Win+Shift+G.
+
+## Historia schowka
+~ Privacy
+Naciśnij Win+V, aby przejrzeć skopiowane teksty, linki, kolory, pliki i obrazy. Wpisz słowo, by filtrować, Enter wkleja do poprzedniego okna, a przypięcie zachowuje wpis na stałe.
+Historia schowka działa od razu; wyłączysz ją przełącznikiem Zapamiętuj, co kopiuję w Prywatności. Hasła z menedżerów haseł są pomijane, a historia zostaje na tym komputerze.
+
+## Szybkie notatki
+~ Keys
+Naciśnij Win+Shift+N, aby otworzyć szybkie notatki nad dowolnym oknem. Zaczynaj wiersz od myślnika dla listy lub pustych nawiasów kwadratowych dla listy zadań, przypinaj ważne notatki i szukaj ich ze Startu.
+Notatki zapisują się automatycznie w folderze danych Rancora i mogą synchronizować się między komputerami przez wspólny folder z ustawień Ogólne.
+
+## Rysowanie po ekranie
+~ Keys
+Naciśnij Win+Shift+D, aby rysować strzałki, ramki i dopiski prosto na ekranie nad dowolnym oknem, prezentacją lub rozmową. Działa jak przezroczysta warstwa nad wszystkim.
+Wyczyść rysunek albo naciśnij Esc, aby zamknąć nakładkę i wrócić do pracy pod spodem.
+
+## Nieskończona tablica
+~ Keys
+Naciśnij Win+Shift+B, aby otworzyć tablicę zapisywaną w otwartym formacie Excalidraw w Dokumentach w folderze Boards. Narysuj odręczną linię, ramkę, owal lub romb i przytrzymaj chwilę, a kształt sam się wyrówna.
+Strzałki pozostają przypięte podczas przesuwania. Upuszczone pliki i linki zamieniają się w karty; programy otwierają tylko swój folder, żeby cudza tablica nic nie uruchomiła.
+
+## Pasek przy zaznaczonym tekście
+~ Input
+Zaznacz tekst w przeglądarce, edytorze lub dokumencie, aby zobaczyć mały pasek: kopiuj, szukaj, tłumacz albo zapisz jako notatkę. Nigdy nie pojawia się w polach haseł, a menu z trzema kropkami wyłącza go dla wybranego programu.
+Opcja Mały pasek przy zaznaczonym tekście jest domyślnie włączona; wyłączysz ją w Mysz i klawiatura. Nic nie opuszcza komputera, dopóki nie klikniesz wyszukiwania lub tłumaczenia.
+
+## Litery do klikania, skróty i emoji
+~ Input
+Naciśnij Win+F, aby wyświetlić krótkie etykiety na klikalnych elementach aktywnego okna; wpisz litery, by kliknąć, albo z Shiftem dla prawego przycisku. Niektóre programy i większość gier nie udostępnia tych danych.
+Naciśnij Win + ., aby wyszukać i wstawić emoji lub symbole; wyłączysz to w Mysz i klawiatura. W tym samym miejscu dodasz Skróty tekstowe rozwijane po spacji.
+
+# Pliki
+
+## Przeglądanie, widoki i szybki podgląd
+~ Files
+Naciśnij Win+E, aby otworzyć Pliki z widokiem ikon, listy i kolumn, kartami, kolorowymi tagami i przeciąganiem. Tagi zostają po zmianie nazwy lub przeniesieniu na tym samym dysku bez zmieniania samych plików.
+Zaznacz element i naciśnij Spację, aby otworzyć Szybki podgląd. Opcje Otwieraj foldery w Plikach oraz Otwieraj i zapisuj w Plikach są domyślnie włączone w Ogólne i można je tam wyłączyć.
+
+## Podgląd, PDF, zdjęcia i cięcie filmów
+~ Files
+Otwórz plik w Podglądzie lub naciśnij Spację dla obrazów, filmów, dźwięku, PDF, Markdown i kodu. Rysuj piórem, zakreślaczem, strzałką, tekstem, przycinaj i rozmywaj; funkcja Bezpiecznie do wysłania zakrywa wykryte twarze i numery, ale zawsze sprawdź wynik sam.
+W PDF możesz łączyć, dzielić, obracać, wypełniać, podpisywać, blokować i wyszukiwać skany. W filmach przeciągnij Początek klipu i Koniec klipu albo kliknij Przybliż tutaj na nagraniu ekranu.
+
+## Reguły folderów
+~ Files
+W Pliki i reguły kliknij Gotowe… albo Dla folderu…, by ustawić automatyczne zasady, jak usuwanie starych zrzutów do Kosza czy sortowanie Pobranych według rodzaju. Reguły są domyślnie wyłączone.
+Każda reguła najpierw pokazuje, jakich plików dotyczy. Foldery, skróty i pliki ukryte zostają na miejscu, a zmiany cofniesz przez tydzień w sekcji Zrobione w ostatnim tygodniu.
+
+## Konwersja plików przez Alt i przeciąganie
+~ Ring
+Przytrzymaj Alt podczas przeciągania plików, aby otworzyć pierścień lokalnych konwersji, albo wybierz Szybkie czynności w Plikach. Konwertuj, przycinaj, łącz i zmniejszaj filmy oraz dźwięk, zamieniaj HEIC lub WebP, rób arkusze miniatur i czytaj kody QR.
+Wycinanie obiektów i rozmywanie twarzy pyta przed jednorazowym pobraniem dwóch darmowych modeli. Wszystko dzieje się na komputerze z zachowaniem oryginału.
+
+# Aplikacje
+
+## Centrum aplikacji
+Otwórz Centrum aplikacji ze Startu lub szukania, aby wyszukiwać, instalować, aktualizować i odinstalowywać aplikacje przez winget. Jeden przycisk aktualizuje wszystkie naraz.
+Pozostaje offline, dopóki nie włączysz go w samej aplikacji. Po przenosinach z innego komputera pokazuje starą listę aplikacji, by łatwo zainstalować wybrane.
+
+## Zdjęcia
+Otwórz Zdjęcia, aby przeglądać foldery obrazów według dnia, miesiąca, roku i miejsca. Kolekcje tysięcy zdjęć przewijają się płynnie dzięki zapisanym miniaturom.
+Nazwy miejscowości są dobierane offline z wbudowanej bazy miast, więc zdjęcia i współrzędne nigdy nie trafiają do sieci.
+
+## Kalendarz
+Otwórz Kalendarz dla widoków dnia, tygodnia, miesiąca i roku oraz przeciągania spotkań. Konta iCloud, Nextcloud, Fastmail i inne CalDAV działają w obie strony, a linki .ics z Google i Outlooka są tylko do odczytu.
+Hasła są szyfrowane kluczem Twojego konta Windows. Rancor łączy się wyłącznie z dodanymi kontami i linkami.
+
+## Zegar
+Otwórz Zegar dla alarmów, minutników, stopera i zegara światowego. Alarmy zapisują się w Harmonogramie zadań Windows, więc dzwonią także przy zamkniętym Rancorze i budzą komputer, jeśli Windows na to pozwala.
+Szybki minutnik włączysz też w Starcie, wpisując timer 10.
+
+## Kalkulator
+Otwórz Kalkulator dla zwykłych obliczeń, trybu naukowego, trybu programisty, przelicznika jednostek i walut.
+Proste działania i przeliczenia jednostek działają też od razu w wyszukiwarce Start bez otwierania aplikacji.
+
+## Tekst
+Otwórz Tekst dla zwykłego tekstu, Markdown i kodu w kartach. Duże pliki otwierają się od razu bez zacinania.
+Niezapisane zmiany przetrwają awarię lub brak prądu, a Rancor ostrzega zamiast cicho nadpisywać plik zmieniony poza edytorem.
+
+## Terminal
+Otwórz Terminal dla kart, wyszukiwania, PowerShella, wiersza poleceń, systemów Linux w WSL i pokoju agentów. Silnik Ghostty dokładnie rysuje edytory, gita i narzędzia terminalowe.
+Włącz Win+` w Skrótach, by wysuwać terminal z górnej krawędzi. Opcja Wiersze poleceń w Terminalu Rancora jest domyślnie włączona w Ogólne i kieruje tu Otwórz w Terminalu; wyłączysz ją w tym samym miejscu.
+
+## Odtwarzacz
+Otwórz Odtwarzacz dla muzyki i filmów z własnych folderów: albumy, playlisty, kolejka, napisy i płynne przejścia bez przerw między utworami.
+Pliki z tekstami piosenek obok utworu wczytują się same. Odtwarzanie filmów zależy od kodeków zainstalowanych w Windows.
+
+## Dyktafon
+Otwórz Dyktafon, aby nagrywać mikrofon, dźwięk komputera albo oba naraz. Nagrania zapisują się na bieżąco w Dokumentach w folderze Nagrania dźwiękowe, więc brak prądu ich nie usuwa.
+Po nagraniu możesz przyciąć klip bezpośrednio w aplikacji.
+
+## Kamera
+Otwórz Kamerę, aby robić zdjęcia i nagrywać wideo z samowyzwalaczem, odbiciem lustrzanym i siatką kadru.
+Kamera uruchamia się wyłącznie wtedy, gdy widać jej okno, i gaśnie od razu po zamknięciu.
+
+## Asystent
+~ Agents
+Otwórz Asystenta ze Startu, szukania lub Win+Shift+A (również klawisz Copilot). Jest wyłączony, dopóki nie wybierzesz modelu: Claude z kluczem lub przez Claude Code, serwer zgodny z OpenAI albo lokalna Ollama.
+Odczyty działają od razu, a wszystko, co coś zmienia, pokazuje plan i czeka na Zrób to; Win+Esc natychmiast go zatrzymuje.
+
+# Telefon i komputery
+
+## iPhone
+~ Phone
+W ustawieniach iPhone włącz iPhone obok tego komputera i sparuj przez Bluetooth; na telefonie nic nie trzeba instalować. Zobaczysz powiadomienia, połączenia, baterię, muzykę oraz przeczytasz i odpiszesz na wiadomości.
+Na iPhonie kliknij ikonę informacji przy tym komputerze w Bluetooth i włącz udostępnianie powiadomień. Dźwięk rozmowy, grupy i obrazy zostają w telefonie. Włącz Strona dla telefonu, by wysyłać pliki przez lokalne Wi-Fi.
+
+## Android
+~ Friends
+W Android i komputery włącz Telefon z Androidem i inne komputery, zainstaluj darmowe KDE Connect na telefonie i kliknij Szukaj nowych w tej samej sieci. Potwierdź ten sam kod na obu urządzeniach.
+Odpisuj na wiadomości, sprawdzaj połączenia, baterię i muzykę, przesyłaj pliki, dziel schowek, dzwoń telefonem albo używaj go jako gładzika. Ruch jest szyfrowany w sieci lokalnej. To połączenie jest nowe i mało przetestowane.
+
+## Drugi komputer jedną myszą
+~ Friends
+W Android i komputery włącz Telefon z Androidem i inne komputery i sparuj dwa komputery z Rancorem. Wspólny schowek jest włączony po sparowaniu; włącz Wspólny wskaźnik i klawiatura, by przechodzić za krawędź ekranu.
+Naciśnij Ctrl+Alt+Esc, by od razu przywrócić wskaźnik. Zdalne sterowanie nie działa na ekranie logowania i w oknach administratora. To połączenie jest nowe i mało przetestowane.
+
+## Przenosiny na inny komputer
+~ Move
+Otwórz Inny komputer, wybierz zawartość i kliknij Spakuj, aby zapisać ustawienia, foldery użytkownika i listę aplikacji w folderze Rancor move. Na nowym komputerze wybierz Coś z innego komputera, by przywrócić dane i zainstalować aplikacje przez Centrum aplikacji.
+W sekcji Pendrive dla nowego komputera podepnij nośnik z Windows zrobiony narzędziem Microsoftu, aby dodać Rancora. Ta opcja nie była jeszcze sprawdzana na nowym komputerze.
+
+# Agenci i dodatki
+
+## Agenci na tym komputerze
+~ Agents
+W Agenci włącz Pozwól agentom prosić o dostęp do pulpitu i kliknij Połącz przy Claude Code lub Codex (inne używają rancor.exe --mcp). Działają tylko w zatwierdzonych programach.
+Na pulpicie pytają przed wysłaniem, zakupem lub usunięciem; hasła i monity UAC są zablokowane. Win+Esc zatrzymuje wszystkich. Pozwól zmieniać ustawienia komputera działa domyślnie (głośność, jasność, cisza, minutniki, profile).
+
+## Osobny pokój z Linuxem
+~ Agents
+Kliknij Przygotuj w sekcji Agenci, aby utworzyć odizolowany system Ubuntu w WSL. Dyski Windows są odmontowane, a uprawnienia root zablokowane; widać tam tylko foldery dodane przez Otwórz w nim folder.
+W pokoju agenci działają bez pytań o każdą czynność i mają internet. Wyspa pokazuje na żywo ich ekran, który możesz przejąć. Przed startem Rancor robi kopię i pozwala cofnąć do pięciu stanów.
+
+## T3 Code
+~ Agents
+Gdy pokój z Linuxem jest gotowy, uruchom T3 Code w pokoju na stronie Agenci, a potem kliknij Połącz, aby dodać go jako drugi komputer w T3 Code na Windows. Pierwszy start pobiera środowisko, a do Claude lub Codex logujesz się tam raz.
+Możesz też włączyć powiadomienia T3 Code w Powiadomieniach. Limity planów z T3 Code są domyślnie czytane biernie z lokalnych plików w Limity AI.
+
+## Dodatki
+~ AddOns
+W sekcji Dodatki kliknij Dodaj…, aby wgrać plik dodatku JavaScript, albo Napisz własny…, by otworzyć szablon w Tekście. Dodatek może dodać widżet, element pierścienia lub słowo w wyszukiwarce.
+Przed pierwszym uruchomieniem Rancor pokazuje kartę uprawnień do zatwierdzenia. Każdy dodatek działa w izolowanym procesie AppContainer bez dostępu do plików, z limitami pamięci i procesora oraz łącznością tylko do zatwierdzonych adresów HTTPS.
+
+# Ustawienia i opieka
+
+## Ustawienia Windows w Rancorze
+~ Every
+Rancor zbiera ustawienia Windows w jednym miejscu: Wi-Fi, Bluetooth, VPN i serwer proxy, Dźwięk, Ekrany, Tapeta, Ekran blokady, Bateria i zasilanie, Pamięć na dysku, Aktualizacje Windows, Aplikacje startowe, Zainstalowane aplikacje, Aplikacje domyślne, Drukarki, Dostępność, Konto i logowanie oraz Język, data i region.
+Otwórz Wszystko w Windows, by przeszukać wszystkie strony. Okna logowania, hasła VPN i instalacja aktualizacji otwierają się w Windows.
+
+## Ekran startowy i przywracanie okien
+~ Startup
+W sekcji Uruchamiaj z Windows włącz Obraz, dopóki wszystko nie będzie gotowe, aby po zalogowaniu widzieć tapetę za żebrowanym szkłem zamiast migającego paska zadań. Włącz Otwórz ponownie to, co było otwarte, by przywracać okna po restarcie.
+Gry, instalatory i okna administratora są pomijane. Przytrzymaj Shift przy logowaniu, by pominąć Rancora; po dwóch nieudanych startach zrobi to sam.
+
+## Synchronizacja między komputerami
+~ General
+W Ogólne znajdź To samo na każdym komputerze i kliknij Wybierz… przy Folder, który mają wszystkie, by wskazać wspólny folder (np. OneDrive, Dropbox, Syncthing lub dysk sieciowy). Wybierz części: ustawienia, aplikacje, notatki albo zadania i wydarzenia.
+Każdy komputer zapisuje własny plik bez konfliktów; wygrywa nowsza zmiana, a sprzeczne notatki zachowują obie wersje. Klucze, ekrany i zgody zostają lokalnie.
+
+## Prywatność i ruch sieciowy
+~ Privacy
+Wszystko, co łączy się z siecią, jest wyłączone, dopóki tego nie włączysz: pogoda, teksty, kalendarze, waluty, GitHub, Bluetooth iPhone’a, strona Wi-Fi dla telefonu, szyfrowane łącza PC/Android, Centrum aplikacji, dodatki, agenci i asystent. Tylko sprawdzanie aktualizacji na GitHubie działa co sześć godzin; wyłączysz je w O programie.
+Konwersje, OCR i wycinanie odbywają się lokalnie; pliki wychodzą tylko, gdy sam je wyślesz albo udostępnisz agentowi lub asystentowi.
+
+## Odinstalowanie Rancora
+~ About
+Aby chwilowo wyłączyć Rancora, kliknij Zakończ w O programie albo w menu; pasek zadań Windows wraca od razu. Aby usunąć go na stałe, wybierz Rancor w Zainstalowane aplikacje w Ustawieniach Windows.
+Deinstalator pyta, czy usunąć też ustawienia, notatki i listy z Twojego folderu. Ponieważ Rancor opiera się na nieudokumentowanych elementach Windows, duża aktualizacja może coś zepsuć; rancor --restore zawsze przywraca pasek.

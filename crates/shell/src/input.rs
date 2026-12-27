@@ -347,7 +347,7 @@ impl App {
             }
             self.after(Tick::Windows, 200);
         } else {
-            self.say(tr("This window stays where it is"), tr("It runs as administrator, so Windows does not let others move it."));
+            self.say(tr("This window stays where it is"), tr("Runs as administrator, so Windows blocks moving it."));
         }
     }
 
@@ -2107,6 +2107,10 @@ impl App {
     }
     /// Asked for by a screen reader.
     pub fn asked(&mut self, h: isize, id: usize, what: Ask) {
+        if what == Ask::Look {
+            self.dirty = topic::ALL;
+            return;
+        }
         let Some((slot, place)) = crate::uia::decode(id) else { return };
         let Some(n) = self.index(h) else { return };
         let Some((s, r)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.clone(), r)) else { return };

@@ -24,6 +24,7 @@ const STRANGERS: usize = 20;
 const GREETINGS: usize = 12;
 /// While we look for new ones we call every now and then.
 const AGAIN: Duration = Duration::from_secs(3);
+const MORE: u8 = 2;
 /// A picture that comes with a notification or a song.
 const PICTURE: u64 = 3 << 20;
 
@@ -359,6 +360,8 @@ impl Link {
         });
         let door_at = door.local_addr()?;
         let k = s.clone();
+        #[cfg(test)]
+        let other = setup.also[0];
         thread("link door", move || {
             for c in door.incoming() {
                 if k.stop.load(SeqCst) {
@@ -369,6 +372,9 @@ impl Link {
                     continue;
                 };
                 let Some(ip) = c.peer_addr().ok().and_then(four) else { continue };
+                // On one computer everybody who knocks seems to come from the same address.
+                #[cfg(test)]
+                let ip = if ip.is_loopback() { other } else { ip };
                 if let Some(t) = Turn::take(&k) {
                     let s = k.clone();
                     thread("link greeting", move || {
@@ -399,15 +405,26 @@ impl Link {
             }
             Err(_) => (s.post)(Event::Taken),
         }
-        let mut m =
-            Middle { s, also: setup.also, udp: udp.ok(), lines: vec![], pairs: HashMap::new(), tried: HashMap::new(), knocking: HashSet::new(), free: true, watch: None, called: Instant::now() };
+        let mut m = Middle {
+            s,
+            also: setup.also,
+            udp: udp.ok(),
+            lines: vec![],
+            pairs: HashMap::new(),
+            tried: HashMap::new(),
+            knocking: HashSet::new(),
+            free: true,
+            watch: None,
+            called: Instant::now(),
+            more: MORE,
+        };
         let own = tx.clone();
         thread("link", move || {
             m.call();
             loop {
                 let due = m.pairs.values().filter_map(|p| p.until()).min().map(|t| Duration::from_secs((t - util::now()).clamp(0, 60) as u64) + Duration::from_millis(100));
                 // Somebody who has just begun to look as well did not hear us the first time.
-                let again = m.s.meeting.load(SeqCst).then(|| AGAIN.saturating_sub(m.called.elapsed()));
+                let again = m.again().then(|| AGAIN.saturating_sub(m.called.elapsed()));
                 let got = match [due, again].into_iter().flatten().min() {
                     Some(t) => rx.recv_timeout(t),
                     None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
@@ -418,7 +435,8 @@ impl Link {
                     Err(RecvTimeoutError::Timeout) => {}
                 }
                 m.late();
-                if m.s.meeting.load(SeqCst) && m.called.elapsed() >= AGAIN {
+                if m.again() && m.called.elapsed() >= AGAIN {
+                    m.more = m.more.saturating_sub(1);
                     m.call();
                 }
             }
@@ -457,6 +475,8 @@ struct Middle {
     free: bool,
     watch: Option<hold::Watch>,
     called: Instant,
+    /// How often we still call by ourselves while a friend is missing.
+    more: u8,
 }
 impl Middle {
     fn line(&self, id: &str) -> Option<&Line> {
@@ -466,6 +486,10 @@ impl Middle {
         if let Some(l) = self.line(id) {
             let _ = l.out.send(Out::Packet(p));
         }
+    }
+    /// One call can get lost on the way, so there are a few; after that it is quiet.
+    fn again(&self) -> bool {
+        self.s.meeting.load(SeqCst) || self.more > 0 && self.s.friends.lock().unwrap().iter().any(|f| self.line(&f.id).is_none())
     }
     /// Tell everybody who is not here yet that we are.
     fn call(&mut self) {
@@ -678,7 +702,10 @@ impl Middle {
                 }
                 self.near();
             }
-            Cmd::Call => self.call(),
+            Cmd::Call => {
+                self.more = MORE;
+                self.call();
+            }
             Cmd::Pair(id) => {
                 let now = util::now();
                 self.pair(&id, |p| p.ask(now));
@@ -700,7 +727,7 @@ impl Middle {
             Cmd::Say(id, p) => self.say(&id, p),
             Cmd::Send(id, all) => {
                 if let Some(l) = self.line(&id) {
-                    files::send(&self.s, &id, &l.der, l.ip, l.out.clone(), all);
+                    files::send(&self.s, &id, &l.der, l.out.clone(), all);
                 }
             }
             Cmd::Stop(n) => self.s.stops.stop(n),

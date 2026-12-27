@@ -81,7 +81,7 @@ fn wifi(l: &mut List) {
 fn bluetooth(l: &mut List) {
     let n = &l.ui.st.net;
     let Some(on) = n.bluetooth else {
-        l.note(tr("This computer has no Bluetooth."));
+        l.note(tr("No Bluetooth adapter on this PC."));
         return;
     };
     l.switch("Bluetooth", "", on, Act::Bluetooth(!on));
@@ -94,11 +94,11 @@ fn bluetooth(l: &mut List) {
         if n.devices.is_empty() {
             l.note(tr("No paired devices"));
         }
-        windows(l, tr("Add a device"), tr("Windows pairs it, here it appears by itself"), "bluetooth");
+        windows(l, tr("Add a device"), tr("Paired in Windows; appears automatically"), "bluetooth");
     }
     let c = &l.ui.st.cfg;
     l.section(tr("Headphones"));
-    l.toggle(tr("Show the battery when they connect"), tr("The pill says it for a moment"), c.alerts.headphones, |c| c.alerts.headphones ^= true);
+    l.toggle(tr("Show the battery when they connect"), tr("Shows briefly in the pill"), c.alerts.headphones, |c| c.alerts.headphones ^= true);
 }
 
 fn sound(l: &mut List) {
@@ -128,7 +128,7 @@ pub fn size_name(s: (u32, u32)) -> String {
 fn displays(l: &mut List) {
     let st = l.ui.st;
     if let Some(id) = &st.testing {
-        l.item(g::SCREEN, true, tr("Does it look right?"), tr("If nobody answers, it goes back by itself after 15 seconds"), tr("Keep it"), Act::System(Do::Keep(id.clone())));
+        l.item(g::SCREEN, true, tr("Does it look right?"), tr("Reverts automatically after 15 seconds if ignored"), tr("Keep it"), Act::System(Do::Keep(id.clone())));
         l.button(tr("Go back to what it was"), "", tr("Go back"), Act::System(Do::Back(id.clone())));
     }
     super::windows::shown(l);
@@ -193,7 +193,7 @@ fn wallpaper(l: &mut List) {
 fn lock(l: &mut List) {
     let st = l.ui.st;
     let c = &st.cfg.lock;
-    l.toggle(tr("Rancor's lock screen"), tr("When nobody has touched the computer for a while. Then Windows asks for the PIN"), c.on, |c| c.lock.on ^= true);
+    l.toggle(tr("Rancor's lock screen"), tr("Shown while idle before Windows asks for your PIN"), c.on, |c| c.lock.on ^= true);
     if c.on {
         let v: Vec<_> = [1, 2, 3, 5, 10, 15].into_iter().map(|m| (format!("{m} min"), m == c.after, Act::Set(Rc::new(move |c: &mut Config| c.lock.after = m)))).collect();
         l.choose(tr("Comes after"), "", &v);
@@ -201,18 +201,18 @@ fn lock(l: &mut List) {
     l.button(tr("See how it looks"), tr("Move the mouse to come back"), tr("Show"), Act::TryLock);
     let dark = st.sys.rest[st.battery.as_ref().is_some_and(|b| !b.plugged) as usize].screen;
     if c.on && dark > 0 && dark <= c.after as u32 {
-        l.note(tr("The screen goes dark first, so nobody will see it. That time is under Battery and power."));
+        l.note(tr("The display sleeps first. Adjust that timer under Battery and power."));
     }
     if c.on {
         l.section(tr("On it"));
         l.toggle(tr("Music"), tr("What plays, with its cover"), c.music, |c| c.lock.music ^= true);
-        l.toggle(tr("Calendar"), tr("What comes next. Everybody who passes by can read it"), c.agenda, |c| c.lock.agenda ^= true);
+        l.toggle(tr("Calendar"), tr("Upcoming events. Visible to anyone near the screen"), c.agenda, |c| c.lock.agenda ^= true);
         l.toggle(tr("Weather"), "", c.weather, |c| c.lock.weather ^= true);
     }
     l.section(tr("The one of Windows"));
-    l.toggle(tr("The picture of the desktop there too"), tr("Windows Spotlight ends with it; switch it on again in Windows when you want it back"), c.picture, |c| c.lock.picture ^= true);
+    l.toggle(tr("The picture of the desktop there too"), tr("Turns off Windows Spotlight; re-enable it in Windows anytime"), c.picture, |c| c.lock.picture ^= true);
     windows(l, tr("More in Windows"), "", "lockscreen");
-    l.note(tr("Win+L still shows the one of Windows. Only Windows ever asks for the PIN, Rancor does not see it."));
+    l.note(tr("Win+L keeps the Windows lock screen. Only Windows sees your PIN."));
 }
 
 fn power(l: &mut List) {
@@ -233,7 +233,7 @@ fn power(l: &mut List) {
     let far = st.awake.map(|t| t.saturating_sub(st.now));
     let sub = match far {
         Some(s) if s < 1 << 40 => format!("{} {}", span(s.max(60)), tr("left")),
-        _ => tr("The screen stays on, and it does not go to sleep by itself").to_string(),
+        _ => tr("Keeps the screen on and prevents sleep").to_string(),
     };
     let v = [
         (tr("Off").to_string(), far.is_none(), Act::Awake(None)),
@@ -321,7 +321,7 @@ fn storage(l: &mut List) {
 /// Everything that was installed and can go again.
 fn apps(l: &mut List) {
     let st = l.ui.st;
-    l.link(tr("App centre"), tr("Find new ones, and update those that are here"), Act::Own(crate::files::Which::Store, String::new()));
+    l.link(tr("App centre"), tr("Browse and update installed apps"), Act::Own(crate::files::Which::Store, String::new()));
     l.field(tr("Find an app"), "", Field::Apps, tr("Name"));
     let wanted = st.draft(Field::Apps).trim();
     let mut v: Vec<_> = st.apps.iter().filter(|a| a.remove != Remove::No && (wanted.is_empty() || rancor_core::search::score(wanted, &a.name).is_some())).collect();
@@ -339,7 +339,7 @@ fn apps(l: &mut List) {
         }
     }
     l.section(tr("Afterwards"));
-    l.toggle(tr("Look for what was left behind"), tr("Settings and caches of a program that is gone. You choose what goes, and it goes to the Recycle Bin"), st.cfg.general.leftovers, |c| {
+    l.toggle(tr("Look for what was left behind"), tr("Leftover settings and caches from removed apps; selected items go to the Recycle Bin"), st.cfg.general.leftovers, |c| {
         c.general.leftovers ^= true
     });
     l.section(tr("More in Windows"));
@@ -351,12 +351,12 @@ fn startup(l: &mut List) {
     let st = l.ui.st;
     let c = &st.cfg.general;
     l.section(rancor_core::APP);
-    l.switch(tr("Start with Windows"), tr("Hold Shift while signing in, and it stays out that time"), st.autostart, Act::Autostart(!st.autostart));
-    l.toggle(tr("A picture until everything is there"), tr("Your wallpaper instead of a taskbar that comes and goes. It also starts sooner"), c.dawn, |c| c.general.dawn ^= true);
+    l.switch(tr("Start with Windows"), tr("Hold Shift at sign-in to skip Rancor for that session"), st.autostart, Act::Autostart(!st.autostart));
+    l.toggle(tr("A picture until everything is there"), tr("Shows wallpaper behind ribbed glass to hide taskbar flicker at login"), c.dawn, |c| c.general.dawn ^= true);
     l.toggle(tr("Open again what was open"), tr("After a restart, each window in its place"), c.again, |c| c.general.again ^= true);
-    l.note(tr("If Rancor does not get through its start twice in a row, it stays out the third time and says so, and you have Windows as it was."));
+    l.note(tr("After two failed starts in a row, Rancor skips launch and notifies you, leaving Windows intact."));
     l.section(tr("Other programs"));
-    l.note(tr("These start when you sign in. The fewer, the sooner the computer is ready."));
+    l.note(tr("Launched at sign-in. Fewer items means a faster start."));
     for s in st.sys.startup.iter().filter(|s| !s.shared) {
         l.app(&s.exe, &s.name, if s.on { tr("Starts with Windows") } else { tr("Switched off") }, Some((s.on, Act::System(Do::Startup(s.clone(), !s.on)))));
     }
@@ -366,7 +366,7 @@ fn startup(l: &mut List) {
         for s in shared {
             l.app(&s.exe, &s.name, if s.on { tr("Starts with Windows") } else { tr("Switched off") }, Some((s.on, Act::System(Do::Startup(s.clone(), !s.on)))));
         }
-        l.note(tr("Windows asks for an administrator the first time. After that it stays quiet for a few minutes."));
+        l.note(tr("Windows asks for admin permission once, then skips prompts for a few minutes."));
     }
     l.section(tr("More in Windows"));
     windows(l, tr("Store apps that start by themselves"), "", "startupapps");
@@ -375,7 +375,7 @@ fn startup(l: &mut List) {
 fn opens(l: &mut List) {
     let st = l.ui.st;
     l.section(tr("Folders"));
-    l.toggle(tr("Open folders in Files, everywhere"), tr("From every program, also from Explorer. Explorer has them back when you quit Rancor"), st.cfg.general.folders, |c| c.general.folders ^= true);
+    l.toggle(tr("Open folders in Files, everywhere"), tr("Applies in Explorer and other apps; quitting restores Explorer"), st.cfg.general.folders, |c| c.general.folders ^= true);
     l.section(tr("What opens files now"));
     for (k, app, _) in &st.sys.opens {
         let name = match k {
@@ -388,30 +388,30 @@ fn opens(l: &mut List) {
         l.value(name, if app.is_empty() { tr("Nothing yet") } else { app });
     }
     if st.sys.opens.iter().any(|o| !o.2) {
-        l.button(tr("Open them with Rancor"), tr("Its preview is there at once and never changes the file"), tr("Choose…"), Act::System(Do::Defaults(tr("A shell for Windows 11"))));
-        l.note(tr("Only you can choose this, so the settings of Windows open. Pick Rancor there next to each kind of file."));
+        l.button(tr("Open them with Rancor"), tr("Instant preview that leaves the file untouched"), tr("Choose…"), Act::System(Do::Defaults(tr("A shell for Windows 11"))));
+        l.note(tr("Windows Settings opens so you can choose Rancor next to each file type."));
     }
     l.section(tr("More in Windows"));
-    windows(l, tr("All kinds of files, browser and mail"), "", "defaultapps");
+    windows(l, tr("File types, browser and mail defaults"), "", "defaultapps");
 }
 
 fn tidy(l: &mut List) {
     let st = l.ui.st;
     let is = |j: Junk| st.sys.junk.iter().any(|x| x.0 == j && x.1);
-    l.note(tr("Windows does all of this by itself. How it was is written down first, so each switch goes back to exactly that."));
+    l.note(tr("Windows enables these by default. Original values are saved so every toggle reverses cleanly."));
     let words = |j: Junk| match j {
-        Junk::Start => (tr("Recommendations in Start"), tr("Apps, sites and tips in the Start menu of Windows")),
-        Junk::Apps => (tr("Apps nobody asked for"), tr("Windows adds apps it wants to promote")),
-        Junk::Tips => (tr("Tips and offers"), tr("“Finish setting up your device” and its friends")),
+        Junk::Start => (tr("Recommendations in Start"), tr("Promoted apps, sites and tips in Windows Start")),
+        Junk::Apps => (tr("Apps nobody asked for"), tr("Windows installs promoted apps")),
+        Junk::Tips => (tr("Tips and offers"), tr("“Finish setting up your device” prompts and tips")),
         Junk::Hints => (tr("Suggestions in Settings and Explorer"), ""),
         Junk::Lock => (tr("Tips on the lock screen"), ""),
-        Junk::Ads => (tr("Personal ads"), tr("A number by which programs know you again")),
-        Junk::Games => (tr("Recording games"), tr("Ready in the background, also when nobody records")),
-        Junk::Web => (tr("Web results in the search of Windows"), ""),
+        Junk::Ads => (tr("Personal ads"), tr("ID used by apps to track you for ads")),
+        Junk::Games => (tr("Recording games"), tr("Runs in the background even when not recording")),
+        Junk::Web => (tr("Web results inside Windows Search"), ""),
         Junk::News => (tr("The board with news and widgets"), ""),
-        Junk::Edge => (tr("Edge in the background"), tr("Starts early and stays when closed. Without it Edge says that it is managed")),
-        Junk::Peers => (tr("Updates for other computers"), tr("Yours hands on what it has downloaded")),
-        Junk::Recall => ("Recall", tr("Pictures of your screen for the AI of Windows")),
+        Junk::Edge => (tr("Edge in the background"), tr("Preloads and stays running. Turning off makes Edge say it is managed")),
+        Junk::Peers => (tr("Updates for other computers"), tr("Shares downloaded updates with other PCs")),
+        Junk::Recall => ("Recall", tr("Screenshots of your activity for Windows AI")),
     };
     for admin in [false, true] {
         l.section(if admin { tr("For these Windows asks once") } else { tr("Ads and suggestions") });
@@ -438,7 +438,7 @@ fn input(l: &mut List) {
     };
     l.section(tr("Mouse and touchpad"));
     l.slide(tr("Pointer speed"), "", (i.speed.max(1) - 1) as f32 / 19.0, None, Slide::Pointer);
-    l.switch(tr("Faster when moved fast"), tr("Off is more even, good for games"), i.acceleration, set(&|n| n.acceleration ^= true));
+    l.switch(tr("Faster when moved fast"), tr("Off is uniform, good for games"), i.acceleration, set(&|n| n.acceleration ^= true));
     let v: Vec<_> = [1, 3, 5, 10].into_iter().map(|x| (x.to_string(), x == i.lines, set(&move |n| n.lines = x))).collect();
     l.choose(tr("Lines per step of the wheel"), "", &v);
     let v = [(tr("Left"), false), (tr("Right"), true)].map(|(t, x)| (t.to_string(), x == i.left_handed, set(&move |n| n.left_handed = x)));
@@ -449,10 +449,10 @@ fn input(l: &mut List) {
     l.choose(tr("Wait before repeating"), "", &v);
     let k = &l.ui.st.cfg.input;
     l.section(tr("Pointer"));
-    l.toggle(tr("Shake to find the pointer"), tr("It grows while the mouse is shaken, and rests while a button is held or a game runs"), k.seek, |c| c.input.seek ^= true);
+    l.toggle(tr("Shake to find the pointer"), tr("Enlarges when shaken; pauses while holding buttons or gaming"), k.seek, |c| c.input.seek ^= true);
     l.section(tr("Marked text"));
     let t = &l.ui.st.cfg.text;
-    l.toggle(tr("A small bar at the text you mark"), tr("Copy, search, translate or keep it, in any program. Never in fields for passwords"), t.on, |c| c.text.on ^= true);
+    l.toggle(tr("A small bar at the text you mark"), tr("Copy, search, translate or save text in most apps; skips password fields"), t.on, |c| c.text.on ^= true);
     if t.on {
         for (n, exe) in t.off.iter().enumerate() {
             let name = rancor_platform::util::file_stem(exe);
@@ -463,21 +463,19 @@ fn input(l: &mut List) {
             }));
             l.thing(&IconRef::File(exe.clone()), &name, tr("The bar stays away"), tr("Remove"), back);
         }
-        l.note(tr(
-            "Windows is asked what is marked; nothing is copied and nothing leaves the computer before you press a button. To leave a program out, mark something there and choose “…” in the bar.",
-        ));
+        l.note(tr("Reads selected text locally without copying or sending until you click a button. Choose “…” in the bar to exclude an app."));
     }
     l.section(tr("Three fingers on the touchpad"));
-    l.toggle(tr("Swipe with three fingers"), tr("Up for all windows, down for those of the app, pinch with four for Start"), k.gestures, |c| c.input.gestures ^= true);
+    l.toggle(tr("Swipe with three fingers"), tr("Up: all windows, down: app windows, four-finger pinch: Start"), k.gestures, |c| c.input.gestures ^= true);
     if k.gestures {
         let v = [(tr("Desktops"), Sides::Desktops), (tr("Apps"), Sides::Apps)].map(|(t, x)| (t.to_string(), x == k.sides, Act::Set(std::rc::Rc::new(move |c| c.input.sides = x))));
         l.choose(tr("To the sides"), "", &v);
-        l.note(tr("Windows leaves these fingers to Rancor while it runs. If it still answers too, sign out once."));
+        l.note(tr("Rancor takes these gestures while running. Sign out once if Windows still catches them."));
     }
     l.section(tr("Like on a Mac"));
-    l.toggle(tr("Smooth scrolling with the wheel"), tr("In every program; the faster you turn, the further it goes"), k.smooth, |c| c.input.smooth ^= true);
-    l.toggle(tr("Alt as the command key"), tr("Alt+C copies, Alt+Q ends a program, Alt+Space searches. The right Alt stays as it is"), k.mac_keys, |c| c.input.mac_keys ^= true);
-    l.toggle("Win + .", tr("Our emoji and signs, with a search"), k.emoji, |c| c.input.emoji ^= true);
+    l.toggle(tr("Smooth scrolling with the wheel"), tr("Works in every app; faster scrolling travels further"), k.smooth, |c| c.input.smooth ^= true);
+    l.toggle(tr("Alt as the command key"), tr("Alt+C copies, Alt+Q quits, Alt+Space searches; right Alt stays unchanged"), k.mac_keys, |c| c.input.mac_keys ^= true);
+    l.toggle("Win + .", tr("Built-in emoji and symbols picker"), k.emoji, |c| c.input.emoji ^= true);
     l.section(tr("Text shortcuts"));
     for (n, (a, b)) in k.shorts.iter().enumerate() {
         l.button(
@@ -491,9 +489,9 @@ fn input(l: &mut List) {
             })),
         );
     }
-    l.field(tr("Add one"), tr("A short word becomes a long text when you type a space after it"), Field::Short, "omw = On my way");
+    l.field(tr("Add one"), tr("Expands a short trigger into longer text when followed by a space"), Field::Short, "omw = On my way");
     if !k.shorts.is_empty() {
-        l.note(tr("For this the last letters you typed are looked at. They are never written down."));
+        l.note(tr("Checks only the last few typed letters; nothing is saved to disk."));
     }
     l.section(tr("More in Windows"));
     windows(l, tr("Touchpad gestures"), "", "devices-touchpad");

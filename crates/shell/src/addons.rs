@@ -225,9 +225,9 @@ fn read(p: &std::path::Path) -> Result<(Card, String), Bad> {
 }
 pub fn why(b: Bad) -> &'static str {
     match b {
-        Bad::NoCard => tr("There is no card at its top, so it is no add-on"),
-        Bad::Card => tr("Its card cannot be read, or something is missing in it"),
-        Bad::Web => tr("It wants to talk to something that is never allowed"),
+        Bad::NoCard => tr("Missing permission card at top; not a valid add-on"),
+        Bad::Card => tr("Card is invalid or missing required fields"),
+        Bad::Web => tr("Requests access to a blocked host"),
         Bad::Long => tr("It is too long"),
     }
 }
@@ -242,8 +242,8 @@ pub fn wants(c: &Card) -> Vec<(char, String)> {
     }
     match n.clipboard {
         Board::No => {}
-        Board::Write => v.push((g::COPY, tr("Puts something on the clipboard when you use it").into())),
-        Board::Read => v.push((g::PASTE, tr("Sees what is on the clipboard when you use it, and can change it").into())),
+        Board::Write => v.push((g::COPY, tr("Can write to your clipboard when used").into())),
+        Board::Read => v.push((g::PASTE, tr("Can read and modify your clipboard when used").into())),
     }
     if n.open {
         v.push((g::OPEN, tr("Opens pages in the browser when you use it").into()));
@@ -464,7 +464,7 @@ impl App {
         // Somebody has changed the file since; what it wants now nobody has agreed to.
         if card.needs != may {
             self.read_addons();
-            return Err(tr("It has changed and wants something else now").into());
+            return Err(tr("Updated and requesting new permissions").into());
         }
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let (c, to, from) = cage::start(&exe.to_string_lossy(), "--add-on", CAGE).map_err(|e| e.message())?;

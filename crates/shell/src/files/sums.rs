@@ -469,10 +469,18 @@ impl Sums {
                 let sign = matches!(k, "÷" | "×" | "−" | "+" | "=" | "⇅");
                 let digit = k.chars().all(|c| c.is_ascii_digit() || c == '.') || self.k.mode == self::Mode::Bits && k.len() == 1 && k.chars().all(|c| c.is_ascii_hexdigit());
                 let can = !digit || self.k.mode != self::Mode::Bits || k.chars().all(|c| self.base().allows(c));
-                let wash = |a: f32| if c.dark { Color::WHITE.alpha(a) } else { Color::BLACK.alpha(a * 0.62) };
+                let wash = |a: f32| {
+                    if c.stark {
+                        c.wash(a)
+                    } else if c.dark {
+                        Color::WHITE.alpha(a)
+                    } else {
+                        Color::BLACK.alpha(a * 0.62)
+                    }
+                };
                 let (bg, fg) = match () {
                     _ if sign => (c.accent, c.on_accent),
-                    _ if digit && !c.dark => (Color::WHITE, c.text),
+                    _ if digit && !c.dark && !c.stark => (Color::WHITE, c.text),
                     _ if digit => (wash(0.15), c.text),
                     _ => (wash(if small { 0.075 } else { 0.27 }), c.text),
                 };

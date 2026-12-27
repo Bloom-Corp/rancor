@@ -6,10 +6,15 @@ use std::fmt;
 /// Where releases come from, as `owner/name` on GitHub. The release workflow says so while it builds, so a copy looks where
 /// it came from, and a fork never takes the place of another. One built by hand has none and never looks.
 pub const REPO: Option<&str> = option_env!("RANCOR_REPO");
-/// The file of a release that is the program.
+/// The file of a release that is the program, for computers like this one, and the one with the signature for it.
+#[cfg(not(target_arch = "aarch64"))]
 const FILE: &str = "rancor.exe";
-/// The file with the signature for it.
+#[cfg(not(target_arch = "aarch64"))]
 const SIGNATURE: &str = "rancor.exe.sig";
+#[cfg(target_arch = "aarch64")]
+const FILE: &str = "rancor-arm64.exe";
+#[cfg(target_arch = "aarch64")]
+const SIGNATURE: &str = "rancor-arm64.exe.sig";
 /// Whoever has the other half of this key publishes Rancor. The sum that GitHub keeps says that a file arrived whole; this
 /// says who made it, so that nobody who gets into the account on GitHub can send something to everybody. A fork that wants to
 /// update itself has a key of its own, and says so while it builds.
@@ -228,7 +233,7 @@ mod tests {
 
     #[test]
     fn knows_a_setup_by_its_name() {
-        for yes in ["rancor-setup.exe", "Rancor-Setup.exe", "rancor-setup (1).exe"] {
+        for yes in ["rancor-setup.exe", "rancor-setup-arm64.exe", "Rancor-Setup.exe", "rancor-setup (1).exe"] {
             assert!(sets_up(yes), "{yes}");
         }
         for no in ["rancor.exe", "rancor (1).exe", "rancor.new.exe", "rancor.old.exe", "rancor-setup", "my-rancor-setup.exe"] {
@@ -241,13 +246,13 @@ mod tests {
             "tag_name": "v0.3.0", "draft": false, "prerelease": false, "html_url": "https://github.com/OWNER/rancor/releases/tag/v0.3.0",
             "body": "## New\r\n\r\n- **Updates** from the [program](https://x.y/z) itself,\r\n  with `notes`\r\n* Second\r\n\r\nThanks!\r\n",
             "assets": [{
-                "name": "rancor.exe", "size": 3000000, "digest": "sha256:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD",
+                "name": FILE, "size": 3000000, "digest": "sha256:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD",
                 "url": "https://api.github.com/repos/OWNER/rancor/releases/assets/1",
-                "browser_download_url": "https://github.com/OWNER/rancor/releases/download/v0.3.0/rancor.exe",
+                "browser_download_url": format!("https://github.com/OWNER/rancor/releases/download/v0.3.0/{FILE}"),
             }, {
-                "name": "rancor.exe.sig", "size": 129, "digest": "",
+                "name": SIGNATURE, "size": 129, "digest": "",
                 "url": "https://api.github.com/repos/OWNER/rancor/releases/assets/2",
-                "browser_download_url": "https://github.com/OWNER/rancor/releases/download/v0.3.0/rancor.exe.sig",
+                "browser_download_url": format!("https://github.com/OWNER/rancor/releases/download/v0.3.0/{SIGNATURE}"),
             }],
         });
         change(&mut v);
@@ -275,7 +280,7 @@ mod tests {
     #[test]
     fn not_a_release() {
         assert_eq!(answer(|v| v["prerelease"] = true.into()), None);
-        assert_eq!(answer(|v| v["assets"][0]["name"] = "rancor-arm64.exe".into()), None);
+        assert_eq!(answer(|v| v["assets"][0]["name"] = "rancor-other.exe".into()), None);
         assert_eq!(answer(|v| v["assets"][0]["digest"] = Value::Null), None);
         assert_eq!(answer(|v| v["assets"][0]["digest"] = "sha256:12".into()), None);
         assert_eq!(answer(|v| v["assets"][0]["size"] = (1u64 << 40).into()), None);

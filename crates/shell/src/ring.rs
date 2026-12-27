@@ -167,8 +167,8 @@ impl Asking {
     /// What it is about, what Enter does, and what may be typed.
     fn words(&self) -> (&'static str, &'static str, &'static str) {
         match self {
-            Asking::Rename => (tr("Rename"), tr("Enter to rename, Esc to leave it"), ""),
-            Asking::For(Ask::Size) => (tr("How large may it be?"), tr("Enter to make it"), tr("25 MB, 500 KB…")),
+            Asking::Rename => (tr("Rename"), tr("Enter renames, Esc cancels"), ""),
+            Asking::For(Ask::Size) => (tr("Maximum file size?"), tr("Enter to make it"), tr("25 MB, 500 KB…")),
             Asking::For(Ask::Pages) => (tr("Which pages?"), tr("Enter to take them out"), tr("1-3, 5, 8-")),
             Asking::For(Ask::Lock) => (tr("The new password"), tr("Leave it empty to unlock"), tr("Nobody can open it without")),
             Asking::Key(_) => (tr("It is locked"), tr("Enter to go on"), tr("Its password")),
@@ -551,7 +551,7 @@ impl Ring {
             let (title, does, sample) = f.ask.words();
             p.text(title, rect(20.0, 13.0, 220.0, 18.0), style(12.0, 600, if f.wrong { rancor_core::color::rgb(0xff453a) } else { c.dim }, Align::Left));
             if f.ask == Asking::Model {
-                let t = tr("30 MB, fetched once from GitHub and Hugging Face. Pictures stay on this computer. Enter to fetch it, Esc to leave it.");
+                let t = tr("30 MB once from GitHub and Hugging Face. Images stay local. Enter downloads, Esc cancels.");
                 p.text(t, rect(20.0, 36.0, q.w - 40.0, 48.0), TextStyle { wrap: true, ..style(12.5, 400, c.text, Align::Left) });
                 return;
             }
@@ -1318,7 +1318,7 @@ impl App {
                 let id = id.clone();
                 self.friend_files(&id, files);
             }
-            Craft::Send(_) => self.say(tr("It is not here right now"), tr("Is it switched on, and in the same network?")),
+            Craft::Send(_) => self.say(tr("It is not here right now"), tr("Is it on and connected to the same network?")),
             // It is off until somebody wants it, and here is where.
             Craft::Phone if !self.st.cfg.share.on => self.act(Act::Open(What::Settings(crate::state::Page::Phone)), self.keyboard()),
             Craft::Phone => {
@@ -1362,7 +1362,7 @@ impl App {
         if ok {
             self.craft(Craft::Make(rancor_platform::folder::Make::Cutout), files, "");
         } else {
-            self.say(tr("The model could not be fetched"), tr("Is there a connection?"));
+            self.say(tr("The model could not be fetched"), tr("Check your connection?"));
         }
     }
     /// What the codes say: copied, and opened where that makes sense.
@@ -1452,7 +1452,7 @@ impl App {
             return self.ask_for(Asking::Key(c), files);
         }
         let why = match d.why {
-            Some(Why::Unknown) => tr("Windows cannot read this kind of file"),
+            Some(Why::Unknown) => tr("Windows cannot decode this file type"),
             Some(Why::Small) => tr("It cannot be made that small"),
             Some(Why::Damaged) => tr("The file is damaged"),
             Some(Why::Disk) => tr("Nothing can be written there"),

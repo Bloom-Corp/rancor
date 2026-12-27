@@ -21,13 +21,13 @@ fn asks(l: &mut List, c: &Card) {
     l.section(tr("What it may do"));
     let w = wants(c);
     if w.is_empty() {
-        l.value(tr("It wants nothing: it can only think and show something"), "");
+        l.value(tr("No permissions requested; display only"), "");
     }
     for (glyph, what) in w {
         l.told(glyph, &what);
     }
     l.buttons(tr("This and nothing else"), &places(c), &[(tr("No"), Act::AddOn(Ad::Leave)), (tr("Add"), Act::AddOn(Ad::Agree))]);
-    l.note(tr("Windows keeps it from your files, the net and other programs. Whoever wrote it may still mean ill with what you give it"));
+    l.note(tr("Sandboxed from files, network and other apps. Only share data you trust its author with"));
 }
 pub(super) fn page(l: &mut List) {
     let st = l.ui.st;
@@ -48,7 +48,7 @@ pub(super) fn page(l: &mut List) {
         let whole = had.is_some_and(|k| c.needs.within(&k.may));
         let sub = match s.wrong.get(&n) {
             _ if had.is_none() => tr("In the folder, but not added yet").to_string(),
-            _ if !whole => tr("It wants more than you agreed to, so it rests").to_string(),
+            _ if !whole => tr("Paused until you approve its new permissions").to_string(),
             Some(e) => e.clone(),
             None => c.about.clone(),
         };
@@ -72,7 +72,7 @@ pub(super) fn page(l: &mut List) {
         l.section(&format!("{name}.js"));
         l.value(why(*b), "");
     }
-    l.note(tr("Each runs in a process of its own with little memory and little of the processor, starts when it is needed and ends right after. It has no way to your files, the net, other programs or the screen; for everything else it has to ask Rancor, which only allows what is listed here."));
+    l.note(tr("Runs isolated with strict memory and CPU caps, only while needed. Blocked from files, network, apps and screen; Rancor allows only what is listed here."));
 }
 /// Where it is to be found.
 fn places(c: &Card) -> String {

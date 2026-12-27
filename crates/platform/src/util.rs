@@ -1,4 +1,5 @@
 //! Small helpers shared by the other modules.
+use rancor_core::color::Stark;
 use rancor_core::order::Order as _;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -173,6 +174,23 @@ pub struct SystemLook {
     pub animations: bool,
     pub h24: bool,
     pub polish: bool,
+    /// A contrast theme is on.
+    pub stark: Option<Stark>,
+}
+fn stark() -> Option<Stark> {
+    use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
+    // To try it without changing anything in Windows: the colours of its themes "Night sky" and "Desert".
+    if let Some(v) = std::env::var_os("RANCOR_TEST").and(std::env::var_os("RANCOR_CONTRAST")) {
+        return Some(match v == "light" {
+            true => Stark { back: 0xfffaef, text: 0x3d3d3d, mark: 0x903909, on_mark: 0xfff5e3, off: 0x676767 },
+            false => Stark { back: 0x000000, text: 0xffffff, mark: 0xd6b4fd, on_mark: 0x2b2b2b, off: 0xa6a6a6 },
+        });
+    }
+    let mut h = HIGHCONTRASTW { cbSize: size_of::<HIGHCONTRASTW>() as u32, ..Default::default() };
+    unsafe { SystemParametersInfoW(SPI_GETHIGHCONTRAST, h.cbSize, Some(&mut h as *mut _ as _), Default::default()) }.ok()?;
+    // Windows has them the other way round: blue, green, red.
+    let c = |n| (unsafe { GetSysColor(n) }).swap_bytes() >> 8;
+    h.dwFlags.contains(HCF_HIGHCONTRASTON).then(|| Stark { back: c(COLOR_WINDOW), text: c(COLOR_WINDOWTEXT), mark: c(COLOR_HIGHLIGHT), on_mark: c(COLOR_HIGHLIGHTTEXT), off: c(COLOR_GRAYTEXT) })
 }
 /// The language Windows speaks, in two letters.
 pub fn tongue() -> String {
@@ -193,9 +211,11 @@ pub fn system_look() -> SystemLook {
         let mut lang = [0u16; 85];
         windows::Win32::Globalization::GetUserDefaultLocaleName(&mut lang);
         let h24 = reg_text(HKEY_CURRENT_USER, r"Control Panel\International", "sShortTime").is_none_or(|f| f.contains('H'));
+        let stark = stark();
         SystemLook {
+            stark,
             dark: reg_u32(HKEY_CURRENT_USER, P, "SystemUsesLightTheme") != Some(1),
-            transparency: reg_u32(HKEY_CURRENT_USER, P, "EnableTransparency") != Some(0),
+            transparency: stark.is_none() && reg_u32(HKEY_CURRENT_USER, P, "EnableTransparency") != Some(0),
             animations: anim.as_bool(),
             h24,
             polish: windows::Win32::Globalization::GetUserDefaultUILanguage() & 0x3ff == 0x15 || text(&lang).starts_with("pl"),

@@ -253,8 +253,8 @@ impl Body for Camera {
         let a = t.area;
         if let Some(w) = &self.why {
             let (title, sub) = match w {
-                Why::Denied => (tr("Windows does not let us use the camera"), tr("Allow it for desktop apps in the settings of Windows, then try again.")),
-                Why::Busy => (tr("The camera is busy"), tr("Another program uses it. Close that one, then try again.")),
+                Why::Denied => (tr("Windows blocks camera access"), tr("Enable camera access for desktop apps in Windows Settings and retry.")),
+                Why::Busy => (tr("The camera is busy"), tr("Already in use by another app. Close it and retry.")),
                 Why::None => (tr("There is no camera"), tr("Plug one in, then try again.")),
             };
             t.icon(g::CAMERA, rect(a.x, a.cy() - 110.0, a.w, 50.0), 40.0, Color::WHITE.alpha(0.5));
@@ -297,7 +297,7 @@ impl Body for Camera {
             t.fill(rect(b.x + 12.0, b.cy() - 4.5, 9.0, 9.0), 4.5, red());
             t.text(&s, rect(b.x + 28.0, b.y, b.w, b.h), 13.5, 600, Color::WHITE);
         } else if self.k.film && self.lens.as_ref().is_some_and(|l| !l.hears) {
-            let s = tr("Films have no sound: there is no microphone, or it is not allowed.");
+            let s = tr("Videos have no audio: microphone missing or blocked.");
             let w = (t.wide(s, 12.5, 500) + 32.0).min(r.w - 20.0);
             let b = rect(r.cx() - w / 2.0, r.y + 14.0, w, 28.0);
             t.fill(b, 14.0, Color::BLACK.alpha(0.55));

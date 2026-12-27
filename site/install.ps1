@@ -20,7 +20,11 @@
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         $release = Invoke-RestMethod 'https://api.github.com/repos/Bloom-Corp/rancor/releases/latest' -Headers @{ Accept = 'application/vnd.github+json' }
-        $asset = $release.assets | Where-Object name -eq 'rancor-setup.exe' | Select-Object -First 1
+        # What the computer has inside, not what this PowerShell was built for.
+        $arm = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').PROCESSOR_ARCHITECTURE -eq 'ARM64'
+        $asset = $null
+        if ($arm) { $asset = $release.assets | Where-Object name -eq 'rancor-setup-arm64.exe' | Select-Object -First 1 }
+        if (-not $asset) { $asset = $release.assets | Where-Object name -eq 'rancor-setup.exe' | Select-Object -First 1 }
         if (-not $asset -or $asset.digest -notmatch '^sha256:[0-9a-f]{64}$') { throw 'Latest release is missing a setup file with a checksum.' }
 
         & $say ('Downloading {0} ({1:n1} MB)...' -f $release.tag_name, ($asset.size / 1MB))

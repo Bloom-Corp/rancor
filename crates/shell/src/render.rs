@@ -91,6 +91,11 @@ pub fn run(args: &[String]) -> Result<()> {
             };
             return layers(&gfx, staged, icons, &dir, &names, scale);
         }
+        if has("stark") {
+            // With RANCOR_TEST and RANCOR_CONTRAST set, the colours of a contrast theme.
+            st.look = os::util::system_look();
+            st.pal = Palette::of(st.look.stark, true, st.accent, 0.5);
+        }
         let Some(list) = pick(&mut st, name) else {
             eprintln!("unknown view: {name}");
             std::process::exit(2);
@@ -215,7 +220,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.update = new_version(name != "updated");
             match name {
                 "updating" => st.update.stage = Stage::Fetching(0.46),
-                "stuck" => st.update.stage = Stage::Failed(tr("What arrived is not what was published").into()),
+                "stuck" => st.update.stage = Stage::Failed(tr("Downloaded file did not match the release").into()),
                 _ => {}
             }
             What::Update
@@ -340,6 +345,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 ..Default::default()
             });
             What::Settings(Page::Files)
+        }
+        "settings-help" => {
+            st.topic = Some((21, false));
+            What::Settings(Page::Help)
         }
         "settings-move" => {
             use rancor_core::answer::{Had, Move};
@@ -1103,7 +1112,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     (cfg.themes.sun, cfg.themes.night, cfg.lock.on) = (true, "Midnight".into(), true);
     cfg.feeds.github = "ada".into();
     cfg.bar.hidden_apps = vec!["Hidden".into()];
-    let mut st = State::new(cfg, os::util::SystemLook { dark, transparency: true, animations: true, h24: true, polish: false });
+    let mut st = State::new(cfg, os::util::SystemLook { dark, transparency: true, animations: true, h24: true, polish: false, stark: None });
     let day = Date::new(2026, 5, 14);
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
     st.layouts = layouts();

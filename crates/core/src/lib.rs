@@ -41,6 +41,7 @@ pub mod gate;
 pub mod gesture;
 pub mod grid;
 pub mod hands;
+pub mod help;
 pub mod i18n;
 pub mod ics;
 pub mod json;

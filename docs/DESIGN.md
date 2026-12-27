@@ -405,6 +405,38 @@ Stored in `%LOCALAPPDATA%\Rancor` (or the directory set by `RANCOR_HOME`):
 
 Every file writes to a temporary neighbour and swaps in atomically so a power cut leaves either the old or the new version intact.
 
+## Screen readers
+
+`crates/shell/src/uia.rs` exposes a snapshot-based UI Automation tree (`Snap`) built after repaints so queries never block on mutable UI state. The tree is lazy: `HEARD` stays false until an accessibility client requests the root provider, which dispatches `Ask::Look` to collect text and repaint once. Panels, Files, previews, and all eleven built-in apps (via `Body::aloud`) expose names, roles, states, and live status notices. Text on PDF pages inside Preview is not read yet.
+
+## Keyboard alone
+
+Two focus rings handle mouse-free navigation:
+
+- `crates/shell/src/files/walk.rs` drives Files, previews, and the board. `Tab` steps through controls when not typing, `F6` works even while typing, arrows move within groups and adjust sliders, `Enter` or `Space` activates, `Esc` exits focus, and the menu key or `Shift+F10` opens the context menu.
+- `crates/shell/src/files/room.rs` runs the ring for the eleven small apps. `Tab` and `F6` step focus; in Terminal and the drop-down terminal, `Ctrl+F6` is used so terminal programs keep `F6`.
+
+## Touch screens
+
+`crates/platform/src/touch.rs` turns Windows touch gestures into scroll and pinch events with zero idle cost. At the start of each touch, Windows sends `WM_GESTURENOTIFY` asking what is allowed at that spot:
+
+- In Files, previews, boards, and small apps (`crates/shell/src/files/win.rs`), `Hold.fingers` supplies a `May` (`Pull`, `Roll`, or `Two`), defaulting to `May::Pull` on the desktop and `May::Roll` elsewhere.
+- In panels and Settings (`crates/shell/src/win.rs`), `rolls` tracks scrollable rectangles, answering `May::Roll` inside them and `May::Pull` outside.
+
+`WM_GESTURE` maps `GID_PAN` and `GID_ZOOM` into the same fractional wheel steps (`touch::steps`) and pinch events used by touchpads. Fractional remainders carry forward and exact multiples of 120 are nudged by 1 so scrolling tracks the finger immediately instead of triggering smooth-scroll notches.
+
+## Contrast themes
+
+`stark()` in `crates/platform/src/util.rs` queries `SPI_GETHIGHCONTRAST` and maps Windows' BGR `GetSysColor` values into `Stark`. `Palette::stark` in `crates/shapes/src/color.rs` builds a flat high-contrast palette (`stark: true`) using only theme colours, crisp outlines, and zero translucency, updating automatically when the Windows theme changes. To test without changing Windows settings, run with `RANCOR_TEST=1 RANCOR_CONTRAST=1` (Night sky) or `RANCOR_TEST=1 RANCOR_CONTRAST=light` (Desert).
+
+## ARM builds
+
+`tools/ghostty.sh arm64` compiles Ghostty's `libghostty-vt` for `aarch64` into `vendor/ghostty-vt-<version>-arm64`. The `arm` job in `.github/workflows/ci.yml` builds and tests natively on `windows-11-arm` and uploads `rancor-arm64`. `crates/core/src/release.rs` selects `rancor-arm64.exe` and `rancor-arm64.exe.sig` under `#[cfg(target_arch = "aarch64")]` (and `rancor.exe` / `rancor.exe.sig` on x64). `site/install.ps1` inspects `PROCESSOR_ARCHITECTURE` from the system environment key so the one-line installer picks the matching asset even under emulation.
+
+## Help
+
+`crates/core/src/help.txt` and `crates/core/src/help-pl.txt` are the single source of truth. `crates/core/build.rs` compresses and embeds both files into the binary; `crates/core/src/help.rs` loads and searches them, and its unit tests enforce matching section boundaries, topic counts, and `~ Page` references across both languages. `tools/help.js` generates `site/help.html` from `help.txt` and `site/help-intro.txt` when the site is published (`site/help.html` is not committed in git).
+
 ## Trying things
 
 - `rancor --try` runs alongside the taskbar without seizing global hotkeys.

@@ -122,6 +122,18 @@ pub fn vivid(c: Color) -> Color {
 /// The least and the most the glass can be tinted.
 pub const TINT: (f32, f32) = (0.10, 0.95);
 
+/// The colours of a contrast theme of Windows, as numbers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stark {
+    pub back: u32,
+    pub text: u32,
+    /// What is chosen, and what is written on it.
+    pub mark: u32,
+    pub on_mark: u32,
+    /// What cannot be used now.
+    pub off: u32,
+}
+
 /// How the brightness behind the glass is squeezed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tone {
@@ -132,6 +144,8 @@ pub struct Tone {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
     pub dark: bool,
+    /// The colours are those of a contrast theme.
+    pub stark: bool,
     pub text: Color,
     pub dim: Color,
     pub faint: Color,
@@ -162,6 +176,90 @@ pub struct Palette {
 }
 
 impl Palette {
+    /// Only the colours of a contrast theme, nothing that shines through, and a line around everything.
+    pub fn stark(s: Stark) -> Self {
+        let [back, text, accent, on_accent, off] = [s.back, s.text, s.mark, s.on_mark, s.off].map(rgb);
+        let dark = back.contrast(Color::WHITE) > back.contrast(Color::BLACK);
+        let part = |k: f32| back.mix(text, k);
+        let clear = |c| Self::clear(c, back, text);
+        let v = if dark { 0.0 } else { 1.0 };
+        Self {
+            dark,
+            stark: true,
+            text,
+            dim: text,
+            faint: if off.contrast(back) >= 4.5 { off } else { text },
+            card: back,
+            track: part(0.3),
+            well: part(0.12),
+            raised: part(0.35),
+            glow: part(0.25),
+            line: text,
+            accent,
+            on_accent,
+            tint: (back, back),
+            solid: back,
+            rim: text,
+            edge: text,
+            tone: Tone { low: v, high: v },
+            good: clear(rgb(0x22c55e)),
+            warn: clear(rgb(0xf59e0b)),
+            bad: clear(rgb(0xef4444)),
+        }
+    }
+    /// A colour only as far as it can be told from the background.
+    fn clear(mut c: Color, back: Color, text: Color) -> Color {
+        for _ in 0..20 {
+            if c.contrast(back) >= 7.0 {
+                break;
+            }
+            c = c.mix(text, 0.12);
+        }
+        c
+    }
+    /// A colour of its own to write in, which a contrast theme makes clearer.
+    pub fn ink(&self, c: Color) -> Color {
+        if self.stark {
+            Self::clear(c, self.solid, self.text)
+        } else {
+            c
+        }
+    }
+    /// What is written on the accent: white with us, the colour made for it in a contrast theme.
+    pub fn on(&self) -> Color {
+        if self.stark {
+            self.on_accent
+        } else {
+            Color::WHITE
+        }
+    }
+    /// Something laid over the rest: ours in dark and in light, or the background of a contrast theme.
+    pub fn sheet(&self, dark: Color, light: Color) -> Color {
+        match self {
+            Self { stark: true, .. } => self.solid,
+            Self { dark: true, .. } => dark,
+            _ => light,
+        }
+    }
+    /// Under what is chosen or pointed at: so much white in dark, so much black in light.
+    pub fn mark(&self, dark: f32, light: f32) -> Color {
+        if self.stark {
+            return self.solid.mix(self.text, (dark * 2.5).min(0.4));
+        }
+        self.sheet(Color::WHITE.alpha(dark), Color::BLACK.alpha(light))
+    }
+    pub fn wash(&self, a: f32) -> Color {
+        self.mark(a, a * 0.8)
+    }
+    /// The line around something that lies on top.
+    pub fn hair(&self) -> [(f32, Color); 2] {
+        let f = |a| if self.stark { self.line } else { self.text.alpha(a) };
+        [(0.0, f(0.2)), (1.0, f(0.09))]
+    }
+    /// The colours of a contrast theme if there is one, and else ours.
+    pub fn of(stark: Option<Stark>, dark: bool, accent: Color, strength: f32) -> Self {
+        stark.map_or_else(|| Self::new(dark, accent, strength), Self::stark)
+    }
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
         let (h, _, _) = accent.hsl();
         let strength = strength.clamp(TINT.0, TINT.1);
@@ -175,6 +273,7 @@ impl Palette {
             let high = ((0.42 - 0.085 * strength) / (1.0 - strength)).clamp(0.3, 1.0);
             Self {
                 dark,
+                stark: false,
                 text: rgb(0xf6f6f8),
                 dim: Color::WHITE.alpha(0.66 + 0.14 * clear),
                 faint: Color::WHITE.alpha(0.42 + 0.14 * clear),
@@ -206,6 +305,7 @@ impl Palette {
             }
             Self {
                 dark,
+                stark: false,
                 text: rgb(0x16161a),
                 dim: Color::BLACK.alpha(0.62),
                 faint: Color::BLACK.alpha(0.44),
@@ -267,6 +367,23 @@ mod tests {
                     assert!(dim.contrast(glass) >= 3.0, "dim, dark {dark} tint {strength}: {}", dim.contrast(glass));
                 }
             }
+        }
+    }
+    /// The four themes Windows comes with.
+    #[test]
+    fn a_contrast_theme_is_kept_to() {
+        for (back, text, mark, on_mark, off) in [
+            (0x202020, 0xffffff, 0x8ee3f0, 0x263b50, 0xa6a6a6),
+            (0x000000, 0xffffff, 0xd6b4fd, 0x2b2b2b, 0xa6a6a6),
+            (0x2d3236, 0xffffff, 0xabcfef, 0x212d3b, 0x969a9d),
+            (0xfffaef, 0x3d3d3d, 0x903909, 0xfff5e3, 0x676767),
+        ] {
+            let p = Palette::stark(Stark { back, text, mark, on_mark, off });
+            for c in [p.text, p.dim, p.line, p.rim, p.good, p.warn, p.bad] {
+                assert!(c.contrast(p.solid) >= 6.9, "{back:x}: {}", c.contrast(p.solid));
+            }
+            assert!(p.faint.contrast(p.solid) >= 4.5 && p.text.contrast(p.glow) >= 4.5 && p.on_accent.contrast(p.accent) >= 4.5);
+            assert_eq!(p.dark, back != 0xfffaef);
         }
     }
     #[test]

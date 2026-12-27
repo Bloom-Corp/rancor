@@ -637,7 +637,7 @@ impl App {
         self.refuse_all(HALTED);
         self.asks();
         self.wrote(Deed { at: os::util::now(), agent: String::new(), app: String::new(), say: tr("You stopped all agents").into(), ok: true });
-        self.say(tr("Agents are stopped"), tr("They touch nothing until you let them go on"));
+        self.say(tr("Agents are stopped"), tr("Paused until you resume them"));
         if let Some(t) = &mut self.st.toast {
             t.to = To::Hands;
         }
@@ -699,7 +699,7 @@ impl App {
                 let link = self.link.clone();
                 os::util::thread("copy room", move || {
                     let ok = if let Do::BackTo(t) = d { os::room::back(t) } else { os::room::keep() };
-                    link.send(Msg::Den(if ok { Den::There(os::room::size()) } else { Den::Failed(tr("The copy could not be used. The room is as it was").into()) }));
+                    link.send(Msg::Den(if ok { Den::There(os::room::size()) } else { Den::Failed(tr("Snapshot could not be restored. Room unchanged").into()) }));
                 });
             }
             Do::Second(true) => self.second(),
@@ -779,7 +779,7 @@ impl App {
         match what {
             "ready" => {
                 self.st.crew.second = Second::On;
-                self.say(tr("T3 Code runs in the room"), tr("Pair it with the one on Windows in the settings"));
+                self.say(tr("T3 Code runs in the room"), tr("Pair with T3 Code on Windows in Settings"));
             }
             "pair" => {
                 let mut v = rest.split(' ');
@@ -793,7 +793,7 @@ impl App {
                     os::util::open(&to);
                 }
             }
-            "no" => self.say(tr("That did not work"), tr("T3 Code gave no code to pair with")),
+            "no" => self.say(tr("That did not work"), tr("T3 Code gave no pairing code")),
             _ => {
                 self.gate.second = None;
                 self.st.crew.second = if what == "failed" { Second::Failed(rest.into()) } else { Second::Off };

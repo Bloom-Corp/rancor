@@ -6,7 +6,10 @@ use super::scroll::Scroll;
 use super::sheet::{Acts, Deed, Does, Kind, List, Place, Row, Sheet, Written};
 use super::win::{self, Button, Cursor, Ev, Stage};
 use super::{Env, Link, Which};
+use crate::ui::Role;
+use crate::uia;
 use crate::win::{capture, held};
+use rancor_compose::painter::Heard;
 use rancor_compose::parts::{behind, Caret, Frame, Frost};
 use rancor_compose::{Align, Backdrop, Glass, GlassStyle, Layer, Painter, Shape};
 use rancor_core::color::{rgb, Color, Palette};
@@ -15,6 +18,7 @@ use rancor_core::i18n::tr;
 use rancor_core::listing::{Item, Step};
 use rancor_core::{rect, store, Rect};
 use std::any::Any;
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::time::Duration;
 use windows::core::*;
@@ -104,6 +108,14 @@ pub trait Body: Sized + 'static {
     fn paint(&mut self, e: &mut Env, f: &mut Face) -> Result<()> {
         Ok(())
     }
+    /// What it paints itself, for those who cannot see it, and which of it the keys are at.
+    fn aloud(&self, f: &Face) -> Option<(uia::Group, Option<usize>)> {
+        None
+    }
+    /// They want something of the thing with this number in there. False: a press there will do.
+    fn asked(&mut self, e: &mut Env, f: &mut Face, n: usize, a: &uia::Ask) -> bool {
+        false
+    }
     /// What has layers of its own paints them into a picture of the window here.
     fn portrait(&mut self, e: &Env, f: &Face, p: &mut Painter) {}
     /// It is made and painted, and is to be seen.
@@ -128,6 +140,10 @@ pub trait Window {
     fn pictured(&mut self, path: &str);
     fn any(&mut self) -> &mut dyn Any;
     fn step(&mut self, s: Step) -> Option<Item>;
+    /// What is in it, for those who cannot see it.
+    fn read(&self) -> super::Read;
+    /// One of them wants something of the thing with this number in this part. False: a press of the button there will do.
+    fn asked(&mut self, e: &mut Env, part: usize, n: usize, a: &uia::Ask) -> bool;
 }
 
 enum Press {
@@ -139,12 +155,17 @@ enum Press {
 /// Where a place belongs.
 #[derive(Clone, Copy, PartialEq)]
 enum Part {
+    // In this order they are counted.
     Side,
     Top,
     Foot,
     Page,
     Panel,
 }
+
+/// The numbers after those of the parts: what an app paints itself, and the menus.
+const ALOUD: usize = 5;
+const MENU: usize = 8;
 
 pub struct Face {
     pub s: Stage,
@@ -157,6 +178,8 @@ pub struct Face {
     pub focus: Option<u16>,
     pub active: bool,
     pub pointer: Option<(f32, f32)>,
+    /// What is written: at the side, at the top, at the bottom, on the page, in the panel. Only once somebody has it read.
+    heard: [Vec<Heard>; 5],
     /// Everything is to be painted again.
     pub fresh: bool,
     /// Only the bar at the bottom is.
@@ -180,6 +203,8 @@ pub struct Face {
     top: f32,
     foot: f32,
     side_y: f32,
+    /// How far a step of the wheel goes, where the app rolls something of its own.
+    pub pace: Cell<Option<f32>>,
     page: List,
     /// A page that does not scroll is painted in one piece.
     whole: Layer,
@@ -229,6 +254,7 @@ impl Face {
             focus: None,
             active: true,
             pointer: None,
+            heard: Default::default(),
             fresh: true,
             foot_fresh: false,
             bare,
@@ -243,6 +269,7 @@ impl Face {
             top: TOP,
             foot: 0.0,
             side_y: 0.0,
+            pace: Cell::new(None),
             page: List::default(),
             whole: e.gfx.layer()?,
             spoilt: true,
@@ -344,7 +371,9 @@ impl Face {
     }
     /// Tell something in a few words, for a moment.
     pub fn say(&mut self, s: impl Into<String>) {
-        self.word = Some(s.into());
+        let s = s.into();
+        uia::say(self.h(), &s);
+        self.word = Some(s);
         self.s.timer(3, Some(2600));
         self.fresh = true;
     }
@@ -436,7 +465,7 @@ impl Face {
         scroll.to(y, None)?;
         self.scroll = scroll;
         let c = &self.pal(e);
-        let t = if c.dark { rgb(0x1f1f22).alpha(0.62) } else { rgb(0xfafafc).alpha(0.70) };
+        let t = c.sheet(rgb(0x1f1f22).alpha(0.62), rgb(0xfafafc).alpha(0.70));
         let k = self.s.scale;
         let frost = || Frost::new(&e.gfx, 16.0 * k, t, e.clear);
         self.frost = [frost()?, frost()?];
@@ -445,7 +474,7 @@ impl Face {
             v.visual.SetOpacity(1.0)?;
         }
         self.lights.layer.visual.SetOpacity(1.0)?;
-        let light = |a: f32| if c.dark { Color::WHITE.alpha(a) } else { Color::BLACK.alpha(a * 0.8) };
+        let light = |a: f32| c.wash(a);
         self.here.color(&e.gfx, light(0.12))?;
         self.hover.color(&e.gfx, light(0.075))?;
         self.ring.color(&e.gfx, c.accent)?;
@@ -474,7 +503,7 @@ impl Face {
     /// Tell Windows where the window can be taken hold of.
     fn hold(&self) {
         let k = self.s.scale;
-        let mut h = win::Hold { bar: vec![rect(0.0, 0.0, self.s.w, TOP).scale(k)], spots: vec![], big: self.lights.r[2].scale(k) };
+        let mut h = win::Hold { bar: vec![rect(0.0, 0.0, self.s.w, TOP).scale(k)], spots: vec![], big: self.lights.r[2].scale(k), fingers: None, pace: self.pace.get() };
         h.spots.extend(self.lists.iter().flat_map(|l| &l.places).map(|p| p.r.scale(k)));
         h.spots.push(self.lights.all().inset(-4.0, -4.0).scale(k));
         if self.busy() || self.plain || self.full {
@@ -592,6 +621,45 @@ impl Face {
             Part::Panel => self.panel.as_ref().map_or(&self.page, |p| &p.list),
         }
     }
+    /// What is in this part, for those who cannot see it.
+    fn read(&self, part: Part, name: &str) -> uia::Group {
+        let k = self.s.scale;
+        let heard = &self.heard[part as usize];
+        let thing = |p: &Place| {
+            let role = match p.kind {
+                Kind::Button => Role::Button,
+                Kind::Switch(on) => Role::Toggle(on),
+                Kind::Pick(on) => Role::Radio(on),
+                Kind::Slider(_) => Role::Slider,
+                Kind::Field => Role::Field,
+            };
+            let r = self.cut(part, p.r);
+            let mut t = uia::Thing::new(r.unwrap_or_else(|| self.at(part, p.r)).scale(k), kit::called(p.r, Some(&p.name), heard), role);
+            t.hidden = r.is_none();
+            if let Kind::Slider(v) = p.kind {
+                t.value = v;
+            }
+            if let Does::Field(id) = p.does {
+                t.secret = self.texts.get(&id).is_some_and(|t| t.secret);
+                t.text = Some(if t.secret { String::new() } else { self.text(id).into() });
+            }
+            t
+        };
+        let things = self.of(part).places.iter().map(thing).collect();
+        let words = heard.iter().map(|h| (Heard { r: self.at(part, h.r).scale(k), ..h.clone() }, self.cut(part, h.r).is_some())).collect();
+        uia::Group { name: name.into(), r: self.lies(part).scale(k), things, heard: words, ..Default::default() }
+    }
+    /// Where a part of the window is.
+    fn lies(&self, part: Part) -> Rect {
+        let a = self.area();
+        match part {
+            Part::Side => rect(0.0, 0.0, a.x, self.s.hgt),
+            Part::Top => rect(a.x, 0.0, a.w, self.top),
+            Part::Foot => rect(a.x, a.bottom() - self.foot, a.w, self.foot),
+            Part::Page => rect(a.x, self.top, a.w, a.h - self.top - self.foot),
+            Part::Panel => self.panel.as_ref().map_or(a, |p| p.r),
+        }
+    }
     /// On to the next place, or the one before.
     fn step(&mut self, e: &Env, back: bool) -> Result<()> {
         let parts: &[Part] = if self.panel.is_some() { &[Part::Panel] } else { &[Part::Side, Part::Top, Part::Page, Part::Foot] };
@@ -622,11 +690,7 @@ impl Face {
 }
 
 fn plate(c: &Palette) -> Color {
-    if c.dark {
-        rgb(0x1b1b1e).alpha(0.86)
-    } else {
-        rgb(0xfdfdfe).alpha(0.96)
-    }
+    c.sheet(rgb(0x1b1b1e).alpha(0.86), rgb(0xfdfdfe).alpha(0.96))
 }
 fn sizes() -> std::path::PathBuf {
     rancor_platform::util::data_dir().join("windows.json")
@@ -659,6 +723,8 @@ trait Inner {
     fn dropped(&mut self, e: &mut Env, f: &mut Face, files: Vec<String>);
     fn dress(&mut self, e: &Env, f: &mut Face) -> Result<()>;
     fn paint(&mut self, e: &mut Env, f: &mut Face) -> Result<()>;
+    fn aloud(&self, f: &Face) -> Option<(uia::Group, Option<usize>)>;
+    fn asked(&mut self, e: &mut Env, f: &mut Face, n: usize, a: &uia::Ask) -> bool;
     fn portrait(&mut self, e: &Env, f: &Face, p: &mut Painter);
     fn show(&mut self, e: &mut Env, f: &mut Face);
     fn shut(&mut self, e: &mut Env, f: &mut Face) -> bool;
@@ -693,7 +759,9 @@ impl<B: Body> Inner for B {
         fn behind(&self, p: &mut Painter, pal: &Palette);
         fn panel(&self, e: &Env) -> Option<f32>;
         fn in_panel(&self, e: &Env, t: &mut Sheet);
+        fn aloud(&self, f: &Face) -> Option<(uia::Group, Option<usize>)>;
         mut
+        fn asked(&mut self, e: &mut Env, f: &mut Face, n: usize, a: &uia::Ask) -> bool;
         fn placed(&mut self, f: &mut Face);
         fn step(&mut self, f: &mut Face, s: Step) -> Option<Item>;
         fn shut_panel(&mut self, e: &mut Env, f: &mut Face);
@@ -716,6 +784,8 @@ impl<B: Body> Inner for B {
 pub struct Room {
     f: Face,
     b: Box<dyn Inner>,
+    /// The letter that comes with a key already dealt with.
+    eat: bool,
 }
 impl Room {
     pub fn new<B: Body>(e: &mut Env, what: &str) -> Result<Room> {
@@ -727,7 +797,7 @@ impl Room {
         win::least(f.h(), B::LEAST);
         f.dress(e)?;
         let b = Box::new(B::new(e, &mut f, what)?);
-        Room { f, b }.ready(e)
+        Room { f, b, eat: false }.ready(e)
     }
     fn ready(mut self, e: &mut Env) -> Result<Room> {
         self.b.dress(e, &mut self.f)?;
@@ -756,7 +826,10 @@ impl Room {
         let mut t = Sheet::new(e, rect(card.x, from, card.w, to - from), &f.texts, f.focus);
         t.draw(card, move |p| {
             let q = 14.0;
-            p.fill(card, q, if c.dark { Color::WHITE.alpha(0.055) } else { Color::WHITE.alpha(0.55) });
+            p.fill(card, q, if c.stark { c.solid.alpha(0.0) } else { c.sheet(Color::WHITE.alpha(0.055), Color::WHITE.alpha(0.55)) });
+            if c.stark {
+                return p.stroke(card.inset(0.5, 0.5), q - 0.5, 1.0, c.line);
+            }
             let w = |a: f32| Color::WHITE.alpha(if c.dark { a } else { a * 3.0 });
             p.stroke(card.inset(-0.5, -0.5), q + 0.5, 1.0, Color::BLACK.alpha(if c.dark { 0.28 } else { 0.07 }));
             p.stroke_gradient(card.inset(0.5, 0.5), q - 0.5, 1.0, &[(0.0, w(0.24)), (0.3, w(0.08)), (0.7, w(0.05)), (1.0, w(0.12))], true);
@@ -793,7 +866,9 @@ impl Room {
             Some(r) => f.here.go(f.px(r), 8.0 * f.s.scale, e.motion.follow(), Duration::from_millis(100))?,
             None => f.here.hide(Duration::from_millis(100))?,
         }
-        f.layers[0].paint(SIDE + 2.0, f.s.hgt, f.s.scale, |p| list.paint(p, &c, &HashMap::new()))?;
+        let mut heard = vec![];
+        f.layers[0].paint(SIDE + 2.0, f.s.hgt, f.s.scale, |p| heard = p.hear(uia::heard(), |p| list.paint(p, &c, &HashMap::new())))?;
+        f.heard[0] = heard;
         f.lists[0] = list;
         Ok(())
     }
@@ -816,7 +891,9 @@ impl Room {
         let list = t.done();
         let faces = list.faces(e, 0.0, f.s.hgt);
         f.layers[2].visual.SetOffset(Vector3 { X: (r.x * f.s.scale).round(), Y: (r.y * f.s.scale).round(), Z: 0.0 })?;
-        f.layers[2].paint(r.w, r.h, f.s.scale, |p| p.inner(rect(-r.x, -r.y, f.s.w, f.s.hgt), |p| list.paint(p, &c, &faces)))?;
+        let mut heard = vec![];
+        f.layers[2].paint(r.w, r.h, f.s.scale, |p| p.inner(rect(-r.x, -r.y, f.s.w, f.s.hgt), |p| heard = p.hear(uia::heard(), |p| list.paint(p, &c, &faces))))?;
+        f.heard[2] = heard;
         f.lists[2] = list;
         f.frost[1].place(f.px(r))
     }
@@ -837,7 +914,9 @@ impl Room {
         }
         let list = t.done();
         f.layers[1].visual.SetOffset(Vector3 { X: (a.x * f.s.scale).round(), Y: 0.0, Z: 0.0 })?;
-        f.layers[1].paint(a.w, f.top, f.s.scale, |p| p.inner(rect(-a.x, 0.0, f.s.w, f.s.hgt), |p| list.paint(p, &c, &HashMap::new())))?;
+        let mut heard = vec![];
+        f.layers[1].paint(a.w, f.top, f.s.scale, |p| p.inner(rect(-a.x, 0.0, f.s.w, f.s.hgt), |p| heard = p.hear(uia::heard(), |p| list.paint(p, &c, &HashMap::new()))))?;
+        f.heard[1] = heard;
         f.lists[1] = list;
         Ok(())
     }
@@ -852,6 +931,7 @@ impl Room {
             f.page.high = 1.0;
         }
         f.spoilt = true;
+        f.heard[3].clear();
         f.scroll.spoil();
         f.whole.visual.SetIsVisible(f.bare)?;
         f.scroll.root.SetIsVisible(!f.bare)?;
@@ -868,13 +948,22 @@ impl Room {
             let a = f.room();
             let faces = f.page.faces(e, 0.0, f.s.hgt);
             f.whole.visual.SetOffset(Vector3 { X: (a.x * f.s.scale).round(), Y: (a.y * f.s.scale).round(), Z: 0.0 })?;
-            f.whole.paint(a.w, a.h, f.s.scale, |p| p.inner(rect(-a.x, -a.y, f.s.w, f.s.hgt), |p| f.page.paint(p, &pal, &faces)))
+            let mut heard = vec![];
+            f.whole.paint(a.w, a.h, f.s.scale, |p| p.inner(rect(-a.x, -a.y, f.s.w, f.s.hgt), |p| heard = p.hear(uia::heard(), |p| f.page.paint(p, &pal, &faces))))?;
+            f.heard[3] = heard;
+            Ok(())
         } else {
             let (from, to) = f.scroll.alive();
             let faces = f.page.faces(e, from, to);
+            let heard = &mut f.heard[3];
             f.scroll.paint(|p| {
                 self.b.behind(p, &pal);
-                f.page.paint(p, &pal, &faces)
+                for h in p.hear(uia::heard(), |p| f.page.paint(p, &pal, &faces)) {
+                    // What lies across two bands is painted twice.
+                    if !heard.contains(&h) {
+                        heard.push(h);
+                    }
+                }
             })
         }
     }
@@ -927,8 +1016,10 @@ impl Room {
         let p = f.panel.as_mut().unwrap();
         p.glass.move_to(Shape { rect: px, radius: 20.0 * k }, e.motion.follow())?;
         p.layer.visual.SetOffset(Vector3 { X: px.x, Y: px.y, Z: 0.0 })?;
-        p.layer.paint(r.w, r.h, k, |q| q.inner(rect(-r.x, -r.y, f.s.w, f.s.hgt), |q| list.paint(q, &e.pal, &faces)))?;
+        let mut heard = vec![];
+        p.layer.paint(r.w, r.h, k, |q| q.inner(rect(-r.x, -r.y, f.s.w, f.s.hgt), |q| heard = q.hear(uia::heard(), |q| list.paint(q, &e.pal, &faces))))?;
         (p.list, p.r) = (list, r);
+        f.heard[4] = heard;
         Ok(())
     }
     fn paint_word(&mut self, e: &Env) -> Result<()> {
@@ -1274,7 +1365,7 @@ impl Room {
         let shown = self.f.s.hgt;
         let bgra = gfx.offscreen(w, h, k, |p| {
             let all = rect(0.0, 0.0, f.s.w, shown);
-            p.fill(all, 0.0, if c.dark { rgb(0x1f1f23) } else { rgb(0xf6f6f8) });
+            p.fill(all, 0.0, c.sheet(rgb(0x1f1f23), rgb(0xf6f6f8)));
             if f.bare {
                 self.b.portrait(e, f, p);
                 f.page.paint(p, &c, &faces);
@@ -1288,16 +1379,16 @@ impl Room {
                 self.b.portrait(e, f, p);
             }
             if !f.bare && f.scroll.goal() > 1.0 {
-                p.fill(rect(a.x, 0.0, a.w, f.top), 0.0, if c.dark { rgb(0x222226).alpha(0.95) } else { rgb(0xfafafc).alpha(0.95) });
+                p.fill(rect(a.x, 0.0, a.w, f.top), 0.0, c.sheet(rgb(0x222226).alpha(0.95), rgb(0xfafafc).alpha(0.95)));
             }
             f.lists[1].paint(p, &d, &none);
             if f.foot > 0.0 {
-                p.fill(rect(a.x, a.bottom() - f.foot, a.w, f.foot), 0.0, if d.dark { rgb(0x222226).alpha(0.93) } else { rgb(0xfafafc).alpha(0.94) });
+                p.fill(rect(a.x, a.bottom() - f.foot, a.w, f.foot), 0.0, d.sheet(rgb(0x222226).alpha(0.93), rgb(0xfafafc).alpha(0.94)));
                 f.lists[2].paint(p, &d, &below);
             }
             if f.has_side() {
                 if let Some(i) = f.lists[0].places.iter().find(|p| p.kind == Kind::Pick(true)) {
-                    p.fill(i.r, 8.0, if c.dark { Color::WHITE.alpha(0.12) } else { Color::BLACK.alpha(0.10) });
+                    p.fill(i.r, 8.0, c.mark(0.12, 0.10));
                 }
                 f.lists[0].paint(p, &c, &none);
             }
@@ -1306,7 +1397,7 @@ impl Room {
             }
             if let Some(q) = &f.panel {
                 p.fill(all, 0.0, Color::BLACK.alpha(0.22));
-                p.fill(q.r, 20.0, if c.dark { rgb(0x2b2b30) } else { rgb(0xfafafc) });
+                p.fill(q.r, 20.0, c.sheet(rgb(0x2b2b30), rgb(0xfafafc)));
                 q.list.paint(p, &c, &inside);
             }
             if let Some(m) = &f.menu {
@@ -1371,7 +1462,102 @@ impl Window for Room {
     fn restyle(&mut self, e: &Env) {
         let _ = self.f.dress(e).and_then(|_| self.b.dress(e, &mut self.f));
     }
+    fn read(&self) -> super::Read {
+        let f = &self.f;
+        let k = f.s.scale;
+        let mut v = vec![];
+        if let Some(m) = &f.menu {
+            // Its parts have numbers of their own, so that nobody takes them for others.
+            v.extend((0..MENU).map(|_| uia::Group::default()));
+            let now = m.read(k, &mut v);
+            return (v, now);
+        }
+        let there = if f.panel.is_some() { &[Part::Panel][..] } else { &[Part::Side, Part::Top, Part::Foot, Part::Page] };
+        let title = self.b.title();
+        let names = [tr("Side bar"), "", "", "", ""];
+        for (i, p) in [Part::Side, Part::Top, Part::Foot, Part::Page, Part::Panel].into_iter().enumerate() {
+            v.push(if there.contains(&p) { f.read(p, if p == Part::Page { &title } else { names[i] }) } else { uia::Group::default() });
+        }
+        let mut at = None;
+        if let Some((g, n)) = self.b.aloud(f).filter(|_| f.panel.is_none()) {
+            v.push(g);
+            at = n;
+        }
+        let mut now = f.ringed.map(|(p, i)| (p as usize, i));
+        if let Some(id) = f.focus {
+            now = there.iter().find_map(|p| Some((*p as usize, f.of(*p).places.iter().position(|x| x.does == Does::Field(id))?)));
+        }
+        (v, now.or(at.map(|n| (ALOUD, n))).filter(|_| f.active))
+    }
+    fn asked(&mut self, e: &mut Env, part: usize, n: usize, a: &uia::Ask) -> bool {
+        let f = &mut self.f;
+        let Some(p) = [Part::Side, Part::Top, Part::Foot, Part::Page, Part::Panel].get(part).copied() else {
+            return part == ALOUD && f.menu.is_none() && self.b.asked(e, f, n, a);
+        };
+        let Some(place) = f.of(p).places.get(n).cloned() else { return true };
+        f.fresh = true;
+        let done = match (a, place.does) {
+            (uia::Ask::Press, Does::Act(a)) => self.act(e, a),
+            (uia::Ask::Value(v), Does::Slide(id)) => {
+                self.b.slid(e, f, id, *v, true);
+                Ok(())
+            }
+            (uia::Ask::Text(s), Does::Field(id)) => {
+                f.go_to(id);
+                f.set(id, s);
+                self.b.typed(e, f, id);
+                Ok(())
+            }
+            (_, Does::Field(id)) => {
+                f.go_to(id);
+                Ok(())
+            }
+            _ => {
+                if p == Part::Page && !f.bare {
+                    let _ = f.scroll.show(place.r.y - 12.0, place.r.bottom() + 12.0, None);
+                }
+                f.no_focus();
+                f.ringed = Some((p, n));
+                f.paint_ring()
+            }
+        };
+        if let Err(e) = done {
+            eprintln!("{e}");
+        }
+        true
+    }
     fn event(&mut self, e: &mut Env, ev: Ev) -> Result<()> {
+        if let Ev::Key(k) = ev {
+            let (f, k) = (&mut self.f, VIRTUAL_KEY(k));
+            self.eat = false;
+            // Programs in the terminal know F6 too, so there it is Ctrl+F6.
+            if f.menu.is_none() && k == VK_F6 && (held(VK_CONTROL) || !matches!(f.which, super::which::Which::Terminal | super::which::Which::Drop)) {
+                self.eat = true;
+                return f.step(e, held(VK_SHIFT));
+            }
+            if f.ringed.is_some() && f.menu.is_none() && f.focus.is_none() {
+                match k {
+                    VK_ESCAPE => {
+                        (f.ringed, self.eat) = (None, true);
+                        return f.paint_ring();
+                    }
+                    VK_RETURN | VK_SPACE | VK_LEFT | VK_RIGHT | VK_TAB if !held(VK_CONTROL) => {
+                        self.eat = true;
+                        return self.key(e, k);
+                    }
+                    VK_SHIFT | VK_CONTROL | VK_MENU => {}
+                    // Whoever types is back in the text.
+                    _ if win::has_alt(f.h()) => {
+                        f.ringed = None;
+                        f.paint_ring()?;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if matches!(ev, Ev::Char(_)) && std::mem::take(&mut self.eat) {
+            return Ok(());
+        }
         if self.b.event(e, &mut self.f, &ev)? {
             return Ok(());
         }

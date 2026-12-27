@@ -4,7 +4,8 @@ use super::kit::{self, capsule, entry, glyph, spot, style, sub, tick, Did, Entry
 use super::scroll::Scroll;
 use super::win::{self, Button, Ev, Stage};
 use super::{art, drag, Env, Wish};
-use crate::ui::g;
+use crate::ui::{g, Role};
+use crate::uia::{self, Group};
 use crate::win::{capture, held};
 pub use asking::begin;
 use asking::Asking;
@@ -449,14 +450,10 @@ impl Browser {
         self.s.h
     }
     fn plate(c: &Palette) -> Color {
-        if c.dark {
-            rgb(0x1b1b1e).alpha(0.86)
-        } else {
-            rgb(0xfdfdfe).alpha(0.96)
-        }
+        c.sheet(rgb(0x1b1b1e).alpha(0.86), rgb(0xfdfdfe).alpha(0.96))
     }
     fn frosts(e: &Env, k: f32) -> Result<[Frost; 2]> {
-        let t = if e.pal.dark { rgb(0x1f1f22).alpha(0.62) } else { rgb(0xfafafc).alpha(0.70) };
+        let t = e.pal.sheet(rgb(0x1f1f22).alpha(0.62), rgb(0xfafafc).alpha(0.70));
         Ok([Frost::new(&e.gfx, 16.0 * k, t, e.clear)?, Frost::new(&e.gfx, 16.0 * k, t, e.clear)?])
     }
     /// Put the parts on top of each other, in the colours of now.
@@ -468,7 +465,7 @@ impl Browser {
         root.Children()?.RemoveAll()?;
         self.base = behind(&e.gfx, Self::plate(c), e.clear)?;
         self.frost = Self::frosts(e, self.s.scale)?;
-        let light = |a: f32| if c.dark { Color::WHITE.alpha(a) } else { Color::BLACK.alpha(a * 0.8) };
+        let light = |a: f32| c.wash(a);
         self.here.color(&e.gfx, light(0.12))?;
         self.hover.color(&e.gfx, light(0.075))?;
         self.pointed.color(&e.gfx, light(0.05))?;
@@ -479,6 +476,8 @@ impl Browser {
         self.caret = Caret::new(&e.gfx, c.accent)?;
         kit::above(root, &self.base)?;
         self.leaving.clear();
+        // What was in the old one has to leave it first, or it cannot go into another.
+        self.page.Children()?.RemoveAll()?;
         self.page = e.gfx.compositor.CreateContainerVisual()?;
         kit::above(root, &self.page)?;
         self.clear_cols();
@@ -499,8 +498,69 @@ impl Browser {
         self.dirty = Dirty::ALL;
         Ok(())
     }
+    pub fn stage(&self) -> &Stage {
+        &self.s
+    }
+    /// Whether a menu is open, and whether somebody types or Tab goes to the name.
+    pub fn taken(&self) -> (bool, bool) {
+        (self.menu.is_some(), self.edit.is_some() || self.saving())
+    }
     pub fn restyle(&mut self, e: &Env) {
-        let _ = self.dress(e);
+        if let Err(e) = self.dress(e) {
+            eprintln!("{e}");
+        }
+    }
+    /// What is in it, for those who cannot see it.
+    pub fn read(&self) -> super::Read {
+        let k = self.s.scale;
+        let mut v = vec![];
+        if let Some(m) = &self.menu {
+            let now = m.read(k, &mut v);
+            return (v, now);
+        }
+        let v_ = self.area();
+        let (from, to) = self.scroll.alive();
+        let mut list = Group { name: self.title(), r: v_.scale(k), ..Default::default() };
+        let mut now = None;
+        let there = self.grid.between(from, to);
+        list.first = there.start;
+        for i in there {
+            let Some(it) = self.items.get(i) else { continue };
+            let r = self.scroll.seen(self.grid.of(i));
+            let mut t = uia::Thing::new(r.scale(k), format!("{}, {}", it.shown(), it.kind.label()), Role::Item(self.picks.has(i)));
+            t.hidden = r.bottom() < self.pads().0 || r.y > self.s.hgt - self.low();
+            if self.picks.lead == Some(i) {
+                now = Some((0, i));
+            }
+            list.things.push(t);
+        }
+        v.push(list);
+        if let Some(d) = &self.edit {
+            let name = match d.what {
+                What::Search => tr("Search"),
+                What::Path => tr("Path"),
+                _ => tr("Name"),
+            };
+            let mut t = uia::Thing::new(self.text_at.0.scale(k), name, Role::Field);
+            t.text = Some(d.text.text.clone());
+            now = Some((v.len(), 0));
+            v.push(Group { things: vec![t], ..Default::default() });
+        }
+        v.push(Group { name: tr("Side bar").into(), ..self.side.read(k, |a| matches!(a, Do::Eject(_)).then(|| tr("Eject"))) });
+        v.push(self.top.read(k, |a| matches!(a, Do::ShutTab(_)).then(|| tr("Close"))));
+        v.push(self.foot.read(k, |_| None::<&str>));
+        if self.info_of.is_some() {
+            v.push(self.info.read(k, |_| None::<&str>));
+        }
+        v.push(kit::read_lights(&self.lights, k));
+        (v, now.filter(|_| self.active))
+    }
+    /// Put this into the field that is open.
+    pub fn write(&mut self, e: &mut Env, s: &str) {
+        if let Some(d) = &mut self.edit {
+            d.text = TextBox::new(s);
+            self.typed_in(e, true);
+        }
     }
     /// A new scroller for what comes; the old one is on its way out.
     fn fresh_page(&mut self, e: &Env) -> Result<()> {
@@ -1507,6 +1567,7 @@ impl Browser {
 
     pub fn event(&mut self, e: &mut Env, ev: Ev) -> Result<()> {
         match ev {
+            Ev::Read(..) => {}
             Ev::Size => {
                 if self.s.measure() {
                     if !self.s.big() {
@@ -1556,7 +1617,7 @@ impl Browser {
                 let p = self.s.point(x, y);
                 self.released(e, b, p)?;
             }
-            Ev::Side(_) | Ev::Up(_) => {}
+            Ev::Side(_) | Ev::Pinch(..) | Ev::Up(_) => {}
             Ev::Lost => {
                 self.press = None;
                 self.band.hide(Duration::from_millis(120))?;
@@ -2342,7 +2403,7 @@ impl Browser {
     /// Tell Windows where the window can be taken hold of.
     fn hold(&self) {
         let k = self.s.scale;
-        let mut h = win::Hold { bar: vec![rect(0.0, 0.0, self.s.w, TOP).scale(k)], spots: vec![], big: self.lights.r[2].scale(k) };
+        let mut h = win::Hold { bar: vec![rect(0.0, 0.0, self.s.w, TOP).scale(k)], spots: vec![], big: self.lights.r[2].scale(k), ..Default::default() };
         h.spots.extend(self.side.spots.iter().chain(&self.top.spots).map(|s| s.r.scale(k)));
         h.spots.push(self.lights.all().inset(-4.0, -4.0).scale(k));
         if let Some(m) = &self.menu {
@@ -2413,10 +2474,13 @@ impl Browser {
         let here = here.map(|s| s.r);
         self.side.paint(&self.s, at, |p, v| {
             let q = 14.0;
-            p.fill(card, q, if c.dark { Color::WHITE.alpha(0.055) } else { Color::WHITE.alpha(0.55) });
+            p.fill(card, q, if c.stark { c.solid.alpha(0.0) } else { c.sheet(Color::WHITE.alpha(0.055), Color::WHITE.alpha(0.55)) });
             let w = |a: f32| Color::WHITE.alpha(if c.dark { a } else { a * 3.0 });
+            if c.stark {
+                p.stroke(card.inset(0.5, 0.5), q - 0.5, 1.0, c.line);
+            }
             p.stroke(card.inset(-0.5, -0.5), q + 0.5, 1.0, Color::BLACK.alpha(if c.dark { 0.28 } else { 0.07 }));
-            p.stroke_gradient(card.inset(0.5, 0.5), q - 0.5, 1.0, &[(0.0, w(0.24)), (0.3, w(0.08)), (0.7, w(0.05)), (1.0, w(0.12))], true);
+            p.stroke_gradient(card.inset(0.5, 0.5), q - 0.5, if c.stark { 0.0 } else { 1.0 }, &[(0.0, w(0.24)), (0.3, w(0.08)), (0.7, w(0.05)), (1.0, w(0.12))], true);
             for (r, t) in heads.into_iter().filter(|h| h.0.bottom() < card.bottom() - 4.0) {
                 p.text(t, r.inset(9.0, 0.0), style(12.0, 600, c.faint, Align::Left));
             }
@@ -2510,7 +2574,7 @@ impl Browser {
             for (i, (r, name)) in tabs.iter().enumerate() {
                 let on = i == tab;
                 if on {
-                    p.fill(*r, 9.0, if c.dark { Color::WHITE.alpha(0.13) } else { Color::BLACK.alpha(0.075) });
+                    p.fill(*r, 9.0, c.mark(0.13, 0.075));
                 } else if i + 1 != tab && i + 1 < tabs.len() {
                     p.fill(rect(r.right() + 1.5, r.y + 7.0, 1.0, r.h - 14.0), 0.0, c.line);
                 }
@@ -2633,7 +2697,7 @@ impl Browser {
                     let s = ICONS[self.keep.zoom];
                     let pic = rect(r.cx() - s / 2.0, r.y + 8.0, s, s);
                     if on {
-                        p.fill(pic.inset(-6.0, -5.0), 10.0, if c.dark { Color::WHITE.alpha(0.11) } else { Color::BLACK.alpha(0.075) });
+                        p.fill(pic.inset(-6.0, -5.0), 10.0, c.mark(0.11, 0.075));
                     }
                     draw_picture(p, it, t, pic, k, mark);
                     if named {
@@ -2668,7 +2732,7 @@ impl Browser {
                             p.fill(rect(q.x, r.bottom() - 11.0, q.w, 12.0), 0.0, fill);
                         }
                     } else if i % 2 == 1 {
-                        p.fill(q, 7.0, if c.dark { Color::WHITE.alpha(0.026) } else { Color::BLACK.alpha(0.024) });
+                        p.fill(q, 7.0, c.mark(0.026, 0.024));
                     }
                     draw_picture(p, it, t, rect(r.x + 8.0, r.cy() - 11.0, 22.0, 22.0), k, None);
                     let v = self.view_rect();
@@ -2749,7 +2813,7 @@ impl Browser {
                 if plate {
                     let q = (r.h / 2.0).min(8.0);
                     p.fill(r.inset(-3.0, -3.0), q + 3.0, c.accent.alpha(0.35));
-                    p.fill(r, q, if c.dark { rgb(0x2a2a2e) } else { Color::WHITE });
+                    p.fill(r, q, c.sheet(rgb(0x2a2a2e), Color::WHITE));
                     p.stroke(r.inset(0.5, 0.5), q, 1.0, c.accent);
                 }
                 caret = kit::edit(p, &c, &t, text, size);
@@ -2821,7 +2885,7 @@ pub fn dots(p: &Painter, c: &Palette, tags: u8, x: f32, y: f32, left: bool, ring
     let x = if left { x - wide } else { x };
     for (i, col) in v.iter().enumerate().rev() {
         let r = rect(x + i as f32 * 5.0, y - D / 2.0, D, D);
-        p.fill(r.inset(-1.0, -1.0), D / 2.0 + 1.0, ring.unwrap_or(if c.dark { rgb(0x232326) } else { Color::WHITE }));
+        p.fill(r.inset(-1.0, -1.0), D / 2.0 + 1.0, ring.unwrap_or(c.sheet(rgb(0x232326), Color::WHITE)));
         p.fill(r, D / 2.0, rgb(*col));
     }
     wide

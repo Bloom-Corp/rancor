@@ -40,6 +40,29 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked --keep-going
       - run: cargo test --workspace --locked --no-fail-fast
 
+  # The same on a computer with an ARM processor, and what comes out of it.
+  arm:
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.91.1 --profile minimal
+      - uses: actions/cache@v4
+        id: ghostty
+        with:
+          path: vendor
+          key: ghostty-arm64-${{ hashFiles('tools/ghostty.sh') }}
+      - if: steps.ghostty.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash tools/ghostty.sh arm64
+      - run: rustc -vV
+      - run: cargo build --release --locked --no-default-features -p rancor-shell
+      - run: target\release\rancor.exe --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rancor-arm64
+          path: target/release/rancor.exe
+      - run: cargo test --workspace --locked --no-fail-fast
+
   release:
     runs-on: windows-latest
     steps:

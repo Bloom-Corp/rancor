@@ -195,7 +195,7 @@ fn once(j: &Job, tools: &[Value], said: &[Value], d: &Desk) -> Result<Reply, Str
         // Too many at once, or a moment of weakness there: that often passes.
         let busy = match got {
             Err(e) if again == 0 => {
-                return Err(format!("{} ({})", if j.mind.brain == Brain::Here { tr("No model answers on this computer. Is its program running?") } else { tr("There is no connection") }, e.code()))
+                return Err(format!("{} ({})", if j.mind.brain == Brain::Here { tr("No local model responding. Is its server running?") } else { tr("There is no connection") }, e.code()))
             }
             Err(_) => j.mind.brain != Brain::Here,
             Ok((200, _)) => {
@@ -214,7 +214,7 @@ fn once(j: &Job, tools: &[Value], said: &[Value], d: &Desk) -> Result<Reply, Str
             }
         };
         if !busy {
-            return Err(tr("No model answers on this computer. Is its program running?").into());
+            return Err(tr("No local model responding. Is its server running?").into());
         }
         d.say(News::Void);
         let until = Instant::now() + Duration::from_secs(again);
@@ -230,9 +230,9 @@ pub fn refused(code: u32, text: &str) -> String {
     let said = v["error"]["message"].as_str().or(v["error"].as_str()).or(v["message"].as_str()).unwrap_or("").trim();
     let known = match code {
         401 | 403 => tr("The key is not accepted"),
-        402 => tr("There is no money left in that account"),
-        404 => tr("There is no such model, or no such address"),
-        429 => tr("Too much was asked at once. Try again in a minute"),
+        402 => tr("Insufficient balance on that account"),
+        404 => tr("Model or endpoint address not found"),
+        429 => tr("Rate limit reached. Try again in a minute"),
         500..=599 => tr("The server has a problem at the moment"),
         _ => tr("The server does not accept this"),
     };
@@ -286,7 +286,7 @@ fn with_model(j: &Job, d: &Arc<Desk>, over: &Arc<Mutex<HashSet<String>>>, hands:
                 if r.calls.is_empty() && !r.text.is_empty() {
                     add(&mut said, vec![r.message]);
                 }
-                return wrong(tr("The answer became too long and stops here"));
+                return wrong(tr("Response reached the length limit and stopped"));
             }
             Stop::End => return add(&mut said, vec![r.message]),
             Stop::Tools => {
@@ -310,7 +310,7 @@ fn with_model(j: &Job, d: &Arc<Desk>, over: &Arc<Mutex<HashSet<String>>>, hands:
             }
         }
     }
-    wrong(tr("That took very many steps, so it stops here. Say “go on” if it should"));
+    wrong(tr("Paused after many steps. Type “go on” to continue"));
 }
 fn with_hands(c: &Call, d: &Desk, hands: &mut Agent) -> Done {
     let on = hands.about(&c.name, &c.args);

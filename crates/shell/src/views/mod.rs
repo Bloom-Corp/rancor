@@ -94,7 +94,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Welcome(_) => rancor_core::APP.into(),
         What::Switcher => tr("Switch windows").into(),
         What::Menu(Menu::Uninstall(id)) => menu::question(st, id),
-        What::Menu(Menu::EmptyBin) => tr("Delete everything in it for good?").into(),
+        What::Menu(Menu::EmptyBin) => tr("Delete everything inside for good?").into(),
         What::Menu(Menu::Force(exe)) => menu::force(st, exe),
         What::Menu(_) => tr("Menu").into(),
         What::Tip(t) | What::Label(t) => t.clone(),
@@ -296,7 +296,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 Edge::Right => rect(a.right() - 0.5, a.cy() - 8.0, 6.5, 16.0),
                 _ => rect(a.cx() - 8.0, a.bottom() - 0.5, 16.0, 6.5),
             };
-            let fill = if ui.c.dark { rgb(0x1d2023).alpha(0.9) } else { rgb(0xf4f4f6).alpha(0.86) };
+            let fill = ui.c.sheet(rgb(0x1d2023).alpha(0.9), rgb(0xf4f4f6).alpha(0.86));
             ui.out.sprites.push(Sprite { key: "tail:".into(), r, draw: Drawn::Tail(fill, Color::WHITE.alpha(0.16), to), magnify: false });
             ui.center(t, a.inset(6.0, 0.0), 13.0, 400, ui.c.text)
         }

@@ -205,8 +205,8 @@ fn list(ui: &mut Ui, r: Rect, on: Tab) {
         return;
     }
     match on {
-        Tab::Stash => ui.empty(a, g::STASH, tr("Nothing here yet"), tr("What you copy waits here for you")),
-        Tab::Todo => ui.empty(a, g::TODO, tr("All done"), tr("Write down what you must not forget")),
+        Tab::Stash => ui.empty(a, g::STASH, tr("Nothing here yet"), tr("Items you copy appear here")),
+        Tab::Todo => ui.empty(a, g::TODO, tr("All done"), tr("Jot down reminders here")),
         _ if st.notes_denied => {
             ui.empty(rect(a.x, a.y, a.w, a.h - 40.0), g::BELL, tr("Windows is not sharing notifications"), tr("Allow access in Windows settings"));
             let b = rect(a.cx() - 80.0, a.cy() + 34.0, 160.0, 32.0);
@@ -513,7 +513,7 @@ mod tests {
 
     #[test]
     fn nothing_falls_off_a_small_screen() {
-        let look = rancor_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false };
+        let look = rancor_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, stark: None };
         let mut st = State::new(Default::default(), look);
         st.track = Some(rancor_platform::media::Track {
             app: String::new(),

@@ -100,7 +100,7 @@ fn bytes(link: &Link, r: &Release) -> Result<Vec<u8>, String> {
         b => b.map_err(|e| e.message())?,
     };
     if b.len() as u64 != r.size || sha256(&b) != r.sum {
-        return Err(tr("What arrived is not what was published").into());
+        return Err(tr("Downloaded file did not match the release").into());
     }
     let s = match web::fetch(&r.sig.0, 4096, |_| {}) {
         Err(e) if web::missing(&e) => {
@@ -110,7 +110,7 @@ fn bytes(link: &Link, r: &Release) -> Result<Vec<u8>, String> {
         s => s.map_err(|e| e.message())?,
     };
     if !genuine(release::KEY, r, &s) {
-        return Err(tr("Its signature is not that of whoever makes Rancor").into());
+        return Err(tr("Signature does not match Rancor’s publisher key").into());
     }
     Ok(b)
 }
@@ -131,7 +131,7 @@ fn replace(exe: &Path, bytes: &[u8], r: &Release, trial: bool) -> Result<(), Str
     write().map_err(|e| format!("{} {e}", tr("Rancor cannot change its own file:")))?;
     if says(&new).as_deref() != Some(&format!("{} {}", rancor_core::APP, r.version)) {
         let _ = std::fs::remove_file(&new);
-        return Err(tr("The new version does not start on this computer").into());
+        return Err(tr("The new version failed to start on this PC").into());
     }
     if std::fs::remove_file(&old).is_err() && old.exists() {
         aside(&old);

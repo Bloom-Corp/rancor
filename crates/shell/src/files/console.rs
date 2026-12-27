@@ -4,7 +4,8 @@ use super::room::{hint, Body, Face, TOP};
 use super::sheet::{Look, Sheet, Tabbed};
 use super::win::{self, Button, Cursor, Ev};
 use super::{Env, Which, Wish};
-use crate::ui::g;
+use crate::ui::{g, Role};
+use crate::uia;
 use crate::win::{capture, held};
 use rancor_compose::parts::{glide, Caret};
 use rancor_compose::{Cells, Layer, Painter};
@@ -191,6 +192,8 @@ pub struct Console {
     /// The link under the pointer while Ctrl is held: its row, from where to where.
     link: Option<(u64, usize, usize, String)>,
     told: (usize, usize),
+    /// What is left of the wheel, for programs that hear of it and for those that get keys instead.
+    turned: (i32, i32),
     out: bool,
     glided: Instant,
     /// The last name a program gave itself.
@@ -217,6 +220,9 @@ impl Looks {
             Colours::Dark => true,
             Colours::Light => false,
         };
+        if c.stark && k.colours == Colours::Same {
+            return Looks { dark, text: c.text, back: c.solid, accent: c.accent };
+        }
         Looks { dark, text: if dark { rgb(0xe4e4e8) } else { rgb(0x1d1d1f) }, back: if dark { rgb(0x1c1c20) } else { rgb(0xfcfcfd) }, accent: c.accent }
     }
     fn ink(&self, i: Ink, text: bool) -> Color {
@@ -387,7 +393,7 @@ impl Console {
         match Pty::open(&t.shell.command, &t.folder, size, heard, over) {
             Ok(p) => t.pty = Some(p),
             Err(e) => {
-                t.term.lock().unwrap().feed(format!("{}\r\n{}\r\n", tr("This command line does not start."), e.message()).as_bytes());
+                t.term.lock().unwrap().feed(format!("{}\r\n{}\r\n", tr("Failed to start this shell."), e.message()).as_bytes());
                 t.over = Some(1);
             }
         }
@@ -436,7 +442,7 @@ impl Console {
         if code != 0 && self.tabs[i].since.elapsed() < Duration::from_secs(3) {
             let t = &mut self.tabs[i];
             (t.over, t.pty) = (Some(code), None);
-            let s = format!("\r\n\x1b[0;2m{}\x1b[0m\r\n", tr("It has ended with {}. Enter starts it again.").replace("{}", &(code as i32).to_string()));
+            let s = format!("\r\n\x1b[0;2m{}\x1b[0m\r\n", tr("Exited with code {}. Press Enter to restart.").replace("{}", &(code as i32).to_string()));
             t.term.lock().unwrap().feed(s.as_bytes());
             self.dirty = true;
             return;
@@ -490,6 +496,7 @@ impl Console {
     }
     fn letters(&mut self, e: &Env, f: &Face) {
         if let Ok(c) = Cells::new(&e.gfx.shared, &self.k.font, self.k.size, 400, 1.0, f.s.scale) {
+            f.pace.set(Some(c.h / 40.0));
             self.cells = c;
         }
         self.size(f);
@@ -1020,7 +1027,17 @@ impl Console {
                     self.zoom(e, f, d.signum());
                     return Ok(true);
                 }
-                let notch = (d as f32 / 120.0).abs().ceil() as usize;
+                // Fingers speak in small steps; programs only know whole ones.
+                let whole = |had: &mut i32, one: i32| {
+                    *had = if *had * d < 0 { d } else { *had + d };
+                    let n = *had / one;
+                    *had %= one;
+                    n.unsigned_abs() as usize
+                };
+                let (notch, rows) = (whole(&mut self.turned.0, 120), whole(&mut self.turned.1, 40));
+                if self.tab().term.lock().unwrap().mode.mouse != Mouse::Off && !held(VK_SHIFT) && notch == 0 {
+                    return Ok(true);
+                }
                 if (0..notch).any(|_| self.told(f, if d > 0 { 64 } else { 65 }, p, true, false)) {
                     // Every notch is one of its own.
                     return Ok(true);
@@ -1031,7 +1048,7 @@ impl Console {
                     whole.then(|| t.key(&press(if d > 0 { VK_UP } else { VK_DOWN }, 0)))
                 };
                 if let Some(b) = m {
-                    self.tab().send(b.repeat(3 * notch));
+                    self.tab().send(b.repeat(rows));
                 } else {
                     self.scroll(f, d as f32 / 40.0, d.abs() >= 120);
                 }
@@ -1108,6 +1125,18 @@ fn from_end(r: &term::Row) -> usize {
 impl super::sheet::Acts for Act {}
 impl Body for Console {
     type Act = Act;
+    fn aloud(&self, f: &Face) -> Option<(uia::Group, Option<usize>)> {
+        let tab = self.tabs.get(self.here)?;
+        let mut t = uia::Thing::new(f.room().scale(f.s.scale), tab.title(), Role::Field);
+        let m = tab.term.lock().unwrap();
+        // The lines that can be seen.
+        let last = (m.rows() - 1).saturating_sub(tab.goal.max(0.0) as usize);
+        t.text = Some(m.text((last.saturating_sub(m.h - 1), 0), (last, usize::MAX)).trim_end().into());
+        Some((uia::Group { things: vec![t], ..Default::default() }, Some(0)))
+    }
+    fn asked(&mut self, _: &mut Env, _: &mut Face, _: usize, _: &uia::Ask) -> bool {
+        true
+    }
     const WHICH: Which = Which::Terminal;
     const SIZE: (f32, f32) = (900.0, 580.0);
     const LEAST: (f32, f32) = (360.0, 200.0);
@@ -1122,6 +1151,7 @@ impl Body for Console {
             f.s.hang(k.high as f32 / 10.0);
         }
         let cells = Cells::new(&e.gfx.shared, &k.font, k.size, 400, 1.0, f.s.scale)?;
+        f.pace.set(Some(cells.h / 40.0));
         let mut me = Console {
             drop,
             k,
@@ -1145,6 +1175,7 @@ impl Body for Console {
             down: 0,
             link: None,
             told: (usize::MAX, 0),
+            turned: (0, 0),
             out: false,
             glided: Instant::now(),
             titles: String::new(),
@@ -1207,7 +1238,7 @@ impl Body for Console {
         let r = rect(a.right() - 356.0, a.y + 10.0, 340.0, 44.0);
         t.draw(r, move |p| {
             p.fill(r.inset(-1.0, -1.0).offset(0.0, 2.0), 23.0, Color::BLACK.alpha(0.16));
-            p.fill(r, 22.0, if c.dark { rgb(0x333338) } else { rgb(0xffffff) });
+            p.fill(r, 22.0, c.sheet(rgb(0x333338), rgb(0xffffff)));
             p.stroke(r.inset(0.5, 0.5), 21.5, 1.0, c.line);
         });
         t.icon(g::SEARCH, rect(r.x + 14.0, r.y, 16.0, r.h), 13.0, c.dim);
@@ -1248,7 +1279,7 @@ impl Body for Console {
         let mut y = a.y + 54.0;
         let ok = match p {
             Panel::Paste(s) => {
-                y += t.para(tr("The command line runs every line as soon as it is pasted."), (x, y), w, 13.0, 400, c.dim) + 12.0;
+                y += t.para(tr("The shell executes each line immediately when pasted."), (x, y), w, 13.0, 400, c.dim) + 12.0;
                 let lines: Vec<String> = s.trim_end().lines().take(8).map(|l| l.chars().take(200).collect()).collect();
                 let r = rect(x, y, w, lines.len() as f32 * 19.0 + 18.0);
                 t.fill(r, 10.0, c.well);
@@ -1260,7 +1291,7 @@ impl Body for Console {
                 Some((tr("Paste"), Look::Strong))
             }
             Panel::Shut(one) => {
-                let s = if one.is_some() { tr("If the tab is closed, what runs in it ends.") } else { tr("If the window is closed, what runs in it ends.") };
+                let s = if one.is_some() { tr("Closing this tab ends the running process.") } else { tr("Closing this window ends the running process.") };
                 y += t.para(s, (x, y), w, 13.0, 400, c.dim) + 20.0;
                 Some((tr("Close"), Look::Bad))
             }

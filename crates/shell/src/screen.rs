@@ -241,9 +241,9 @@ impl View {
             let say = if self.gone {
                 tr("The agent has left")
             } else if self.taken {
-                tr("The screen is yours. The agent waits")
+                tr("You have control; the agent is waiting")
             } else {
-                tr("The agent works here. You are looking on")
+                tr("Agent is working; you are watching")
             };
             // The dot tells from afar whose it is.
             let dot = if self.gone {
