@@ -38,9 +38,18 @@ fn old(exe: &Path) -> PathBuf {
 }
 /// Once nobody needs them any more.
 pub fn clean() {
-    for f in [new(&exe()), old(&exe())] {
-        let _ = std::fs::remove_file(f);
+    let exe = exe();
+    let _ = std::fs::remove_file(new(&exe));
+    let _ = std::fs::remove_file(old(&exe));
+    for f in exe.parent().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten() {
+        if f.file_name().to_string_lossy().starts_with("rancor.older") {
+            let _ = std::fs::remove_file(f.path());
+        }
     }
+}
+/// A command line or a text may still run from this file. It can keep it, under another name; `clean` finds it later.
+pub fn aside(file: &Path) -> bool {
+    std::fs::rename(file, file.with_file_name(format!("rancor.older-{}.exe", rancor_platform::util::now()))).is_ok()
 }
 
 /// GitHub shows a private repository only to those who have signed in, and `gh` has, if it is there.
@@ -124,7 +133,9 @@ fn replace(exe: &Path, bytes: &[u8], r: &Release, trial: bool) -> Result<(), Str
         let _ = std::fs::remove_file(&new);
         return Err(tr("The new version does not start on this computer").into());
     }
-    let _ = std::fs::remove_file(&old);
+    if std::fs::remove_file(&old).is_err() && old.exists() {
+        aside(&old);
+    }
     // Windows lets a program that is running be renamed, but not overwritten.
     let swapped = std::fs::rename(exe, &old).and_then(|_| std::fs::rename(&new, exe).inspect_err(|_| drop(std::fs::rename(&old, exe))));
     swapped.map_err(|e| format!("{} {e}", tr("Rancor cannot change its own file:")))?;

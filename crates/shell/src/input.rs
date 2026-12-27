@@ -15,6 +15,7 @@ use rancor_core::dock::{Line, Thing};
 use rancor_core::edit::{Move, TextBox};
 use rancor_core::i18n::tr;
 use rancor_core::layout::{drop_index, move_item};
+use rancor_core::night::WARM;
 use rancor_core::{rect, Rect};
 use rancor_platform::{audio, clipboard, keys, util, wins};
 use std::sync::atomic::Ordering::Relaxed;
@@ -889,8 +890,16 @@ impl App {
             Slide::Growth => self.set(|c| c.bar.growth = GROWTH.0 + (GROWTH.1 - GROWTH.0) * v),
             Slide::Pointer => self.st.sys.input.speed = 1 + (v * 19.0).round() as u32,
             Slide::Repeat => self.st.sys.input.repeat = (v * 31.0).round() as u32,
+            Slide::Warm => {
+                if let Some(n) = &mut self.st.sys.night {
+                    n.1 = (WARM.0 as f32 - v * (WARM.0 - WARM.1) as f32) as u32;
+                }
+            }
+            Slide::Text => self.st.knobs.ease.text = 100 + (v * 25.0).round() as u32 * 5,
+            Slide::Arrow => self.st.knobs.ease.pointer = 1 + (v * 14.0).round() as u32,
+            Slide::Caret => self.st.knobs.ease.caret = 1 + (v * 19.0).round() as u32,
         }
-        if matches!(s, Slide::Pointer | Slide::Repeat) {
+        if matches!(s, Slide::Pointer | Slide::Repeat | Slide::Warm | Slide::Text | Slide::Arrow | Slide::Caret) {
             self.dirty |= topic::VIEW;
             // With the keyboard there is no button to let go of.
             if !matches!(self.grab, Grab::Slide(..)) {
@@ -908,9 +917,21 @@ impl App {
         if let (Slide::Seek, Some(t)) = (s, &self.st.track) {
             let _ = self.to.media.send(rancor_platform::media::Cmd::Seek(t.position));
         }
-        if matches!(s, Slide::Pointer | Slide::Repeat) && !self.run.hands_off {
-            crate::jobs::system(&self.link, Some(rancor_platform::system::Do::Input(self.st.sys.input.clone())));
+        if self.run.hands_off {
+            return;
         }
+        use rancor_platform::knobs::{ease, Do as Knob, Side as Which};
+        use rancor_platform::system::Do;
+        let e = &self.st.knobs.ease;
+        let knob = match s {
+            Slide::Pointer | Slide::Repeat => return crate::jobs::system(&self.link, Some(Do::Input(self.st.sys.input.clone()))),
+            Slide::Warm => return crate::jobs::system(&self.link, self.st.sys.night.map(|n| Do::Warm(n.1))),
+            Slide::Text => ease::Do::Text(e.text),
+            Slide::Arrow => ease::Do::Pointer(e.pointer),
+            Slide::Caret => ease::Do::Caret(e.caret),
+            _ => return,
+        };
+        crate::jobs::knob(&self.link, Which::Ease, Some(Knob::Ease(knob)));
     }
 
     /// How far a point is from the edge of the screen that the dock stands on.

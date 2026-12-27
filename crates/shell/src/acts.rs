@@ -619,6 +619,7 @@ impl App {
                 jobs::system(&self.link, Some(d));
                 self.dirty |= topic::VIEW;
             }
+            Act::Knob(d) => self.knob(d),
             Act::Url(u) => {
                 self.expect();
                 self.close(false);
@@ -696,6 +697,11 @@ impl App {
             Act::Basket => self.toggle_basket(),
             Act::Sketch => self.toggle_sketch(),
             Act::Board => self.board(),
+            Act::Own(w, with) => {
+                self.expect();
+                self.close(false);
+                util::thread("app", move || _ = crate::files::app(w, &with));
+            }
             Act::Dim => self.toggle_dim(),
             Act::Clean => self.begin_clean(),
             Act::QuietFor(secs) => {
@@ -1012,6 +1018,25 @@ impl App {
         }
         clipboard::write(self.link_host(), &clipboard::Clip::Text(t.into()))
     }
+    /// Change something else in Windows.
+    fn knob(&mut self, d: rancor_platform::knobs::Do) {
+        use rancor_platform::knobs::{region, Do};
+        if self.shown.menu.is_some() {
+            self.close_menu();
+        }
+        if self.run.hands_off {
+            return;
+        }
+        let side = d.side();
+        match d {
+            Do::Region(region::Do::Zone(_)) => _ = self.st.drafts.insert(Field::Zone, TextBox::default()),
+            Do::Region(region::Do::Country(_)) => _ = self.st.drafts.insert(Field::Country, TextBox::default()),
+            _ => {}
+        }
+        self.st.asking = Some(side);
+        jobs::knob(&self.link, side, Some(d));
+        self.dirty |= topic::VIEW;
+    }
     fn todos_changed(&mut self) {
         self.unsaved.todos = true;
         self.after(Tick::Save, 500);
@@ -1031,7 +1056,12 @@ impl App {
             a.dirty |= topic::EDIT;
         };
         match f {
-            Field::Search | Field::Filter | Field::Clips | Field::Emoji | Field::Activity | Field::Settings | Field::Apps | Field::Talks | Field::Jot | Field::Jots => {}
+            Field::Proxy | Field::Script => {
+                use rancor_platform::knobs::{links, Do};
+                self.set_field(None);
+                self.knob(Do::Links(if f == Field::Proxy { links::Do::Server(text) } else { links::Do::Script(text) }));
+            }
+            Field::Zone | Field::Country | Field::Search | Field::Filter | Field::Clips | Field::Emoji | Field::Activity | Field::Settings | Field::Apps | Field::Talks | Field::Jot | Field::Jots => {}
             Field::Reply => {
                 if let Some(to) = self.st.phone.who.clone().filter(|_| !text.is_empty()) {
                     clear(self);

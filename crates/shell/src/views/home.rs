@@ -432,6 +432,7 @@ pub fn calendar(ui: &mut Ui, r: Rect, shown: usize) {
     let step = |n: i64| Act::Day(if st.month { st.day.add_months(n as i32) } else { st.day.add(n * 7) });
     ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::RIGHT, tr("Later"), step(1));
     ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::LEFT, tr("Earlier"), step(-1));
+    ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::OPEN, tr("Open the calendar"), Act::Own(crate::files::Which::Calendar, format!("day {}", st.day.key())));
     if st.day != today {
         ui.button(head.cut_right(68.0).inset(2.0, 2.0), None, tr("Today"), Kind::Normal, Act::Day(today));
     }

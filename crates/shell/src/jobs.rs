@@ -156,6 +156,9 @@ pub enum Msg {
     Bin(bool),
     /// What Windows' settings say now; `false`: a change was not taken.
     System(Box<os::system::System>, bool),
+    Knob(Box<os::knobs::Found>, bool),
+    /// That was all about it.
+    Asked,
     /// How much of the disk something takes; `None`: that was all.
     Part(Option<(Part, u64)>),
     ChosenIcon(String, String),
@@ -558,6 +561,24 @@ pub fn system(link: &Link, change: Option<os::system::Do>) {
     thread("system", move || {
         let ok = change.is_none_or(|c| os::system::change(&c));
         link.send(Msg::System(Box::new(os::system::look()), ok));
+    });
+}
+
+/// Look at another part of the settings of Windows, after changing something there.
+pub fn knob(link: &Link, side: os::knobs::Side, change: Option<os::knobs::Do>) {
+    use os::knobs::{updates, Do, Found, Side};
+    let link = link.clone();
+    thread("knob", move || {
+        let ok = change.as_ref().is_none_or(os::knobs::change);
+        if side == Side::Updates {
+            link.send(Msg::Knob(Box::new(Found::When(updates::when())), ok));
+            // Asking for all of it again takes long, and pausing changes nothing about it.
+            if matches!(change, Some(Do::Updates(updates::Do::Pause(_) | updates::Do::Hours(..)))) {
+                return link.send(Msg::Asked);
+            }
+        }
+        link.send(Msg::Knob(Box::new(os::knobs::look(side)), ok));
+        link.send(Msg::Asked);
     });
 }
 

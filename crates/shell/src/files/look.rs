@@ -658,10 +658,23 @@ impl Look {
 
     // Films, sounds and documents that are changed.
 
+    /// It is words in a file that can be changed.
+    fn is_text(&self) -> bool {
+        match self.body {
+            Body::Text { .. } => true,
+            Body::Rich { .. } => matches!(extension(&self.item.name).as_str(), "md" | "markdown"),
+            _ => false,
+        }
+    }
     fn edit(&mut self, e: &mut Env) -> Result<()> {
         (self.word, self.dirty, self.bars) = (None, true, true);
         match &mut self.body {
             Body::Picture { .. } => self.draw(e)?,
+            Body::Text { .. } | Body::Rich { .. } => {
+                let p = self.item.path.clone();
+                util::thread("text", move || _ = super::app(super::Which::Text, &p));
+                e.wishes.push(Wish::Unlook);
+            }
             Body::Media { video, length, .. } if *length > 0.3 && self.reel.is_none() => {
                 // The clicks of a recording become places to come closer to.
                 let clicks = if *video { rancor_platform::film::clicks(&self.item.path) } else { vec![] };
@@ -1449,6 +1462,7 @@ impl Look {
                     }
                     VK_ESCAPE if self.words.chosen.take().is_some() => self.mark(e)?,
                     VK_E if matches!(self.body, Body::Picture { flat: true, .. }) => self.act(e, Act::Draw)?,
+                    VK_E if self.is_text() => self.act(e, Act::Edit)?,
                     VK_E => self.edit(e)?,
                     VK_ESCAPE | VK_SPACE => self.act(e, Act::Shut)?,
                     VK_W if ctrl => self.act(e, Act::Shut)?,
@@ -1937,6 +1951,7 @@ impl Look {
         // While something is drawn: how to get out of it, and how to keep it.
         let flat = matches!(self.body, Body::Picture { flat: true, .. });
         let reads = !self.words.list.is_empty();
+        let text = self.is_text();
         let film = matches!(self.body, Body::Media { length, .. } if length > 0.5) || matches!(&self.body, Body::Pdf { leaf, .. } if leaf.count() > 0);
         let video = matches!(self.body, Body::Media { video: true, .. });
         let pages = matches!(self.body, Body::Pdf { .. });
@@ -2031,6 +2046,11 @@ impl Look {
                 b = rect(b.x - 38.0, 9.0, 30.0, 30.0);
                 capsule(p, &c, b);
                 glyph(p, &c, s, b, g::EDIT, true, Act::Draw);
+            }
+            if text {
+                b = rect(b.x - 38.0, 9.0, 30.0, 30.0);
+                capsule(p, &c, b);
+                glyph(p, &c, s, b, g::EDIT, true, Act::Edit);
             }
             if film {
                 b = rect(b.x - 38.0, 9.0, 30.0, 30.0);

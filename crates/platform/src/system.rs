@@ -19,6 +19,12 @@ pub struct Display {
     pub name: String,
     pub primary: bool,
     pub size: (u32, u32),
+    /// Where its corner is among the others.
+    pub at: (i32, i32),
+    /// Turned by so many quarters.
+    pub turned: u32,
+    /// Brighter and deeper colours; `None`: it cannot.
+    pub hdr: Option<bool>,
     pub hz: u32,
     /// What it can show, the largest first.
     pub sizes: Vec<(u32, u32)>,
@@ -75,6 +81,9 @@ pub struct Computer {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct System {
     pub displays: Vec<Display>,
+    /// The night light: whether it is on, and how warm. `None`: Windows keeps it in a way we do not know.
+    pub night: Option<(bool, u32)>,
+    pub beam: Option<crate::beam::Way>,
     pub startup: Vec<Startup>,
     /// On the cable, on battery.
     pub rest: [Rest; 2],
@@ -100,6 +109,14 @@ pub enum Do {
     Keep(String),
     Back(String),
     Scale(String, u32),
+    /// The same, for how it stands.
+    Turn(String, u32),
+    /// Where each of them is; the main one is at the start.
+    Place(Vec<(String, i32, i32)>),
+    Hdr(String, bool),
+    Night(bool),
+    /// In kelvin.
+    Warm(u32),
     Startup(Startup, bool),
     /// On battery? The new times.
     Rest(bool, Rest),
@@ -117,6 +134,8 @@ pub enum Do {
 pub fn look() -> System {
     System {
         displays: displays(),
+        night: night(),
+        beam: crate::beam::now(),
         startup: startup(),
         rest: [rest(false), rest(true)],
         input: input(),
@@ -140,6 +159,11 @@ pub fn change(d: &Do) -> bool {
         Do::Keep(id) => current(id).is_some_and(|m| set_mode(id, m.dmPelsWidth, m.dmPelsHeight, m.dmDisplayFrequency, CDS_UPDATEREGISTRY)),
         Do::Back(id) => unsafe { ChangeDisplaySettingsExW(&HSTRING::from(id), None, None, CDS_TYPE(0), None) == DISP_CHANGE_SUCCESSFUL },
         Do::Scale(id, s) => set_scale(id, *s),
+        Do::Turn(id, q) => turn(id, *q),
+        Do::Place(all) => place(all),
+        Do::Hdr(id, on) => set_hdr(id, *on),
+        Do::Night(on) => night_record(NIGHT, |b, now| rancor_core::night::set(b, *on, now)),
+        Do::Warm(k) => night_record(WARMTH, |b, now| rancor_core::night::set_warmth(b, *k, now)),
         Do::Startup(s, on) => approve(s, *on),
         Do::Rest(battery, r) => set_rest(*battery, *r),
         Do::Input(i) => set_input(i),
@@ -169,7 +193,7 @@ const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Per
 const SAVE: SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS = SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(3);
 
 /// Every window hears that a setting is different. One that hangs is not waited for.
-fn tell(what: &str) {
+pub(crate) fn tell(what: &str) {
     let what = HSTRING::from(what);
     unsafe {
         SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(what.as_ptr() as isize), SMTO_ABORTIFHUNG, 200, None);
@@ -200,6 +224,8 @@ struct Path_ {
     name: String,
     adapter: LUID,
     source: u32,
+    target: u32,
+    hdr: Option<bool>,
 }
 fn paths() -> Vec<Path_> {
     unsafe {
@@ -221,7 +247,20 @@ fn paths() -> Vec<Path_> {
                 let mut t =
                     DISPLAYCONFIG_TARGET_DEVICE_NAME { header: head(DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>(), p.targetInfo.id), ..Default::default() };
                 DisplayConfigGetDeviceInfo(&mut t.header);
-                Path_ { gdi: text(&s.viewGdiDeviceName), name: text(&t.monitorFriendlyDeviceName), adapter: p.sourceInfo.adapterId, source: p.sourceInfo.id }
+                let mut c = DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO {
+                    header: head(DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO, size_of::<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO>(), p.targetInfo.id),
+                    ..Default::default()
+                };
+                // It can; it is on.
+                let c = if DisplayConfigGetDeviceInfo(&mut c.header) == 0 { c.Anonymous.value } else { 0 };
+                Path_ {
+                    gdi: text(&s.viewGdiDeviceName),
+                    name: text(&t.monitorFriendlyDeviceName),
+                    adapter: p.sourceInfo.adapterId,
+                    source: p.sourceInfo.id,
+                    target: p.targetInfo.id,
+                    hdr: (c & 1 != 0).then_some(c & 2 != 0),
+                }
             })
             .collect()
     }
@@ -282,6 +321,60 @@ fn set_mode(id: &str, w: u32, h: u32, hz: u32, how: CDS_TYPE) -> bool {
         DEVMODEW { dmSize: size_of::<DEVMODEW>() as u16, dmPelsWidth: w, dmPelsHeight: h, dmDisplayFrequency: hz, dmFields: DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY, ..Default::default() };
     unsafe { ChangeDisplaySettingsExW(&id, Some(&m), None, CDS_TEST, None) == DISP_CHANGE_SUCCESSFUL && ChangeDisplaySettingsExW(&id, Some(&m), None, how, None) == DISP_CHANGE_SUCCESSFUL }
 }
+const NIGHT: &str = "state";
+const WARMTH: &str = "settings";
+fn night_key(which: &str) -> String {
+    let n = "windows.data.bluelightreduction.";
+    let part = if which == NIGHT { "bluelightreductionstate" } else { "settings" };
+    format!(r"Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\default${n}{part}\{n}{part}")
+}
+pub fn night() -> Option<(bool, u32)> {
+    let get = |w| reg_bytes(HKEY_CURRENT_USER, &night_key(w), "Data");
+    let on = rancor_core::night::on(&get(NIGHT)?)?;
+    Some((on, get(WARMTH).and_then(|b| rancor_core::night::warmth(&b)).unwrap_or(4832)))
+}
+fn night_record(which: &str, f: impl Fn(&[u8], u64) -> Option<Vec<u8>>) -> bool {
+    let key = night_key(which);
+    let Some(new) = reg_bytes(HKEY_CURRENT_USER, &key, "Data").and_then(|b| f(&b, now() as u64)) else { return false };
+    reg_set_bytes(HKEY_CURRENT_USER, &key, "Data", &new).is_ok()
+}
+fn turn(id: &str, quarters: u32) -> bool {
+    let Some(mut m) = current(id) else { return false };
+    let was = unsafe { m.Anonymous1.Anonymous2.dmDisplayOrientation.0 };
+    if (was + quarters) % 2 == 1 {
+        std::mem::swap(&mut m.dmPelsWidth, &mut m.dmPelsHeight);
+    }
+    m.Anonymous1.Anonymous2.dmDisplayOrientation = DEVMODE_DISPLAY_ORIENTATION(quarters % 4);
+    m.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYORIENTATION;
+    unsafe { ChangeDisplaySettingsExW(&HSTRING::from(id), Some(&m), None, CDS_TYPE(0), None) == DISP_CHANGE_SUCCESSFUL }
+}
+/// All of them at once: first each is told, then Windows moves them.
+fn place(all: &[(String, i32, i32)]) -> bool {
+    let mut ok = true;
+    for (id, x, y) in all {
+        let Some(mut m) = current(id) else { return false };
+        m.Anonymous1.Anonymous2.dmPosition = POINTL { x: *x, y: *y };
+        m.dmFields = DM_POSITION;
+        let how = CDS_UPDATEREGISTRY | CDS_NORESET | if (*x, *y) == (0, 0) { CDS_SET_PRIMARY } else { CDS_TYPE(0) };
+        ok &= unsafe { ChangeDisplaySettingsExW(&HSTRING::from(id), Some(&m), None, how, None) } == DISP_CHANGE_SUCCESSFUL;
+    }
+    ok && unsafe { ChangeDisplaySettingsExW(PCWSTR::null(), None, None, CDS_TYPE(0), None) } == DISP_CHANGE_SUCCESSFUL
+}
+fn set_hdr(id: &str, on: bool) -> bool {
+    let all = paths();
+    let Some(p) = all.iter().find(|p| p.gdi == id) else { return false };
+    let mut s = DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE {
+        header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+            r#type: DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE,
+            size: size_of::<DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE>() as u32,
+            adapterId: p.adapter,
+            id: p.target,
+        },
+        ..Default::default()
+    };
+    s.Anonymous.value = on as u32;
+    unsafe { DisplayConfigSetDeviceInfo(&s.header) == 0 }
+}
 fn displays() -> Vec<Display> {
     let paths = paths();
     let first = monitors();
@@ -314,6 +407,9 @@ fn displays() -> Vec<Display> {
             id: p.gdi.clone(),
             name: p.name.clone(),
             size: (now.dmPelsWidth, now.dmPelsHeight),
+            at: unsafe { (now.Anonymous1.Anonymous2.dmPosition.x, now.Anonymous1.Anonymous2.dmPosition.y) },
+            turned: unsafe { now.Anonymous1.Anonymous2.dmDisplayOrientation.0 },
+            hdr: p.hdr,
             hz: now.dmDisplayFrequency,
             sizes,
             rates,

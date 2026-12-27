@@ -84,6 +84,18 @@ pub fn stamp(secs: i64) -> String {
     format!("{} {:02}{:02}{:02}", Date::of(secs).key(), s / 3600, s / 60 % 60, s % 60)
 }
 
+/// `2026-12-25T14:03:22Z`, as Windows writes a moment down.
+pub fn to_iso(secs: i64) -> String {
+    let s = secs.rem_euclid(DAY);
+    format!("{}T{:02}:{:02}:{:02}Z", Date::of(secs).key(), s / 3600, s / 60 % 60, s % 60)
+}
+pub fn iso(s: &str) -> Option<i64> {
+    let (d, t) = s.trim().trim_end_matches('Z').split_once('T')?;
+    let mut t = t.splitn(3, ':').map(|x| x.split('.').next().unwrap_or(x).parse::<i64>().ok());
+    let (h, m, s) = (t.next()??, t.next()??, t.next()??);
+    Some(Date::parse(d)?.days() * DAY + h * 3600 + m * 60 + s)
+}
+
 pub fn clock(minutes: i64, h24: bool) -> String {
     let (h, m) = (minutes / 60 % 24, minutes % 60);
     if h24 {
@@ -129,6 +141,13 @@ pub fn exact(secs: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn moments_as_text() {
+        assert_eq!(to_iso(1_766_671_402), "2025-12-25T14:03:22Z");
+        assert_eq!(iso("2025-12-25T14:03:22Z"), Some(1_766_671_402));
+        assert_eq!(iso("2025-12-25T14:03:22.5Z"), Some(1_766_671_402));
+        assert_eq!((iso(""), iso("2025-12-25"), iso("2025-12-25T14:xx:22Z")), (None, None, None));
+    }
     #[test]
     fn round_trips_and_weekdays() {
         for z in -200_000..200_000 {

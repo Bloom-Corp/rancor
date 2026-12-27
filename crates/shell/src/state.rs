@@ -17,6 +17,7 @@ use rancor_core::tasks::Task;
 use rancor_core::usage::Plan;
 use rancor_platform as os;
 use rancor_platform::image::Pixels;
+use rancor_platform::knobs::Side;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
@@ -134,6 +135,8 @@ impl Menu {
 pub enum Page {
     Wifi,
     Bluetooth,
+    /// VPN, proxy and hotspot.
+    Links,
     Sound,
     Display,
     Wallpaper,
@@ -141,12 +144,21 @@ pub enum Page {
     Lock,
     Power,
     Storage,
+    Updates,
     Startup,
     Apps,
     Opens,
-    Tidy,
+    Printers,
     Input,
+    Ease,
+    /// What programs may use.
+    Rights,
+    Account,
+    Region,
+    Tidy,
     Computer,
+    /// Every page Windows has.
+    Every,
     General,
     Look,
     Desktop,
@@ -168,21 +180,29 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 33] = [
+    pub const ALL: [Page; 41] = [
         Page::Wifi,
         Page::Bluetooth,
+        Page::Links,
         Page::Sound,
         Page::Display,
         Page::Wallpaper,
         Page::Lock,
         Page::Power,
         Page::Storage,
+        Page::Updates,
         Page::Startup,
         Page::Apps,
         Page::Opens,
-        Page::Tidy,
+        Page::Printers,
         Page::Input,
+        Page::Ease,
+        Page::Rights,
+        Page::Account,
+        Page::Region,
+        Page::Tidy,
         Page::Computer,
+        Page::Every,
         Page::General,
         Page::Look,
         Page::Desktop,
@@ -203,6 +223,19 @@ impl Page {
         Page::Privacy,
         Page::About,
     ];
+    /// Which part of the settings of Windows it needs.
+    pub fn side(self) -> Option<Side> {
+        Some(match self {
+            Page::Links => Side::Links,
+            Page::Updates => Side::Updates,
+            Page::Printers => Side::Printers,
+            Page::Ease => Side::Ease,
+            Page::Rights => Side::Rights,
+            Page::Account => Side::Account,
+            Page::Region => Side::Region,
+            _ => return None,
+        })
+    }
     /// About Windows and the computer, not about the bar.
     pub fn of_windows(self) -> bool {
         (self as usize) < Page::General as usize
@@ -286,6 +319,12 @@ pub enum Field {
     Profile,
     Font,
     Filter,
+    /// A time zone and a country, by a few letters of them.
+    Zone,
+    Country,
+    /// The server between this computer and the internet, or a script that says which.
+    Proxy,
+    Script,
     /// The search in what was copied.
     Clips,
     Emoji,
@@ -313,6 +352,11 @@ pub enum Slide {
     /// How fast the pointer is, and how fast a held key repeats.
     Pointer,
     Repeat,
+    /// How warm the night light is; how large text and the pointer are, and how wide the line where one types.
+    Warm,
+    Text,
+    Arrow,
+    Caret,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -462,6 +506,8 @@ pub enum Act {
     DressForget(usize),
     /// A window with files.
     Files,
+    /// One of the small programs, and what it is to begin with.
+    Own(crate::files::Which, String),
     /// Start what was typed; as administrator?
     Run(String, bool),
     /// Get a stick or a disk ready to be pulled out.
@@ -478,6 +524,7 @@ pub enum Act {
     EmptyBin,
     /// Change something in Windows.
     System(os::system::Do),
+    Knob(os::knobs::Do),
     Url(String),
     Reveal(String),
     Copy(String),
@@ -957,6 +1004,9 @@ pub struct State {
 
     // For the pages about Windows.
     pub sys: os::system::System,
+    pub knobs: os::knobs::Knobs,
+    /// Windows is being asked about this.
+    pub asking: Option<Side>,
     pub drives: Vec<os::stats::Disk>,
     pub parts: Vec<(Part, u64)>,
     pub weighing: bool,
@@ -1108,6 +1158,8 @@ impl State {
             autostart: false,
             bin_full: false,
             sys: Default::default(),
+            knobs: Default::default(),
+            asking: None,
             drives: vec![],
             parts: vec![],
             weighing: false,

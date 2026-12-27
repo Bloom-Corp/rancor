@@ -342,7 +342,20 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 36] = [
+    use crate::files::Which;
+    let app = |w, with: &str| Act::Own(w, with.into());
+    let commands: [(&'static str, char, Act); 47] = [
+        ("App centre", g::DOWNLOAD, app(Which::Store, "")),
+        ("New event", g::CALENDAR, app(Which::Calendar, "new")),
+        ("New text", g::TEXT, app(Which::Text, "")),
+        ("Record a voice memo", g::MIC, app(Which::Voice, "record")),
+        ("Take a picture with the camera", g::CAMERA, app(Which::Camera, "photo")),
+        ("Make a film with the camera", g::VIDEO, app(Which::Camera, "film")),
+        ("Alarms", g::BELL, app(Which::Clock, "alarms")),
+        ("Stopwatch", g::TIMER, app(Which::Clock, "stopwatch")),
+        ("Calculator", g::CALC, app(Which::Sums, "")),
+        ("Terminal", g::PROMPT, app(Which::Terminal, "")),
+        ("Player", g::PLAY, app(Which::Player, "")),
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
@@ -425,6 +438,12 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
                 h.more = vec![(g::GLOBE, tr("Open in the browser"), Act::Url(u.into()))];
             }
             v.push(h);
+        }
+    }
+    for (name, page) in crate::views::windows::EVERY.iter().flat_map(|g| g.1) {
+        let url = format!("ms-settings:{page}");
+        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)).filter(|_| !PAGES.iter().any(|p| p.1 == url)) {
+            v.push(hit(tr(name), tr("Windows settings"), IconRef::Glyph(g::SETTINGS), tr("Settings"), Act::Url(url), s - 50));
         }
     }
     for (name, url, glyph) in PAGES {
@@ -572,6 +591,10 @@ mod tests {
             }
         }
         let mut all: Vec<String> = PAGES.iter().map(|p| p.0.to_string()).collect();
+        for (group, pages) in crate::views::windows::EVERY {
+            all.push(group.to_string());
+            all.extend(pages.iter().map(|p| p.0.to_string()));
+        }
         walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
         walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/src"), &mut all);
         all.retain(|t| !t.contains("\").skip"));

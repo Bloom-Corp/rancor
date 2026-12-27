@@ -1,5 +1,6 @@
 //! Everything written outside the data folder: starting with Windows, the installed copy, and
 //! the connection to Claude Code. All of it belongs to the current user and can be undone.
+use crate::files::Which;
 use crate::win::{call, Call};
 use rancor_core::i18n::tr;
 use rancor_core::store::write_atomic;
@@ -58,6 +59,40 @@ fn shortcut() -> PathBuf {
 fn files_shortcut() -> PathBuf {
     folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Files.lnk")
 }
+fn apps_folder() -> PathBuf {
+    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Rancor")
+}
+/// Our small programs in Start, or no longer.
+pub fn show_apps(on: bool) {
+    let dir = apps_folder();
+    let to = home().join("rancor.exe");
+    // A copy that is only being tried out has no place there.
+    if on && exe() != to && !to.exists() {
+        return;
+    }
+    let path = to.to_string_lossy();
+    let wanted: Vec<_> = Which::ALL.iter().map(|w| (format!("{}.lnk", w.name()), *w)).collect();
+    // Also those with a name in another language.
+    for f in std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|f| f.path()) {
+        let name = f.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let ours = apps::link_target(&f.to_string_lossy()).is_some_and(|t| t.to_lowercase().ends_with("rancor.exe"));
+        if ours && !(on && wanted.iter().any(|w| w.0 == name)) {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+    if !on {
+        // Only when nothing else is in it.
+        let _ = std::fs::remove_dir(&dir);
+        return;
+    }
+    let _ = std::fs::create_dir_all(&dir);
+    for (name, w) in wanted {
+        let at = dir.join(name);
+        if !at.exists() {
+            let _ = apps::write_link(&at, &path, &format!("--app {}", w.id()), w.about(), Some((w.index(), w.app_id())));
+        }
+    }
+}
 /// Files is an app that Windows knows.
 pub fn has_files() -> bool {
     apps::link_target(&files_shortcut().to_string_lossy()).is_some_and(|t| t.to_lowercase().ends_with("rancor.exe"))
@@ -72,6 +107,10 @@ fn stop(file: &Path) -> Done {
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(100));
+    }
+    // What runs in a terminal, and what is not saved yet, is not ended for this.
+    if !crate::win::there() && crate::update::aside(file) {
+        return Ok(());
     }
     Err(wrong(tr("Rancor is still running")))
 }
@@ -133,6 +172,7 @@ pub fn install() -> Done {
         util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, k, v)?;
     }
     let _ = defaults::boards(&to, tr("Board"));
+    show_apps(rancor_core::config::Config::load(&crate::app::file("config.toml")).general.apps);
     if from != to {
         if defaults::registered() {
             let _ = defaults::register(&to, tr("A shell for Windows 11"));
@@ -153,6 +193,11 @@ pub fn refresh() {
         return;
     }
     let _ = defaults::boards(&to, tr("Board"));
+    // What each kind of file is opened with may be another part of us now.
+    if defaults::registered() {
+        let _ = defaults::register(&to, tr("A shell for Windows 11"));
+    }
+    show_apps(rancor_core::config::Config::load(&crate::app::file("config.toml")).general.apps);
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
     let _ = util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion", env!("CARGO_PKG_VERSION"));
     let _ = util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, "EstimatedSize", size);
@@ -166,9 +211,12 @@ pub fn uninstall() -> Done {
     }
     let to = home().join("rancor.exe");
     call(Call::Quit);
-    crate::files::leave();
+    // A text that is not saved stays open and asks.
+    crate::files::leave_all();
     std::thread::sleep(Duration::from_millis(1500));
     rancor_platform::restore();
+    rancor_platform::alarm::forget_all();
+    show_apps(false);
     let _ = claude_undo();
     for t in [Tool::Claude, Tool::Codex] {
         // Only where we stand in there.

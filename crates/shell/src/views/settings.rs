@@ -25,6 +25,11 @@ const GROUP: f32 = 30.0;
 fn tint(p: Page) -> Color {
     rgb(match p {
         Page::Wifi | Page::Bluetooth | Page::Display | Page::Input => 0x0a84ff,
+        Page::Links | Page::Rights => 0x0a84ff,
+        Page::Updates | Page::Printers | Page::Every => 0x8e8e93,
+        Page::Ease => 0x0a84ff,
+        Page::Account => 0x64748b,
+        Page::Region => 0x32ade6,
         Page::Sound | Page::Alerts => 0xff375f,
         Page::Wallpaper | Page::Feeds => 0x32ade6,
         Page::Lock => 0x5856d6,
@@ -52,6 +57,14 @@ pub fn page(p: Page) -> (char, &'static str) {
     match p {
         Page::Wifi => (g::WIFI[4], "Wi-Fi"),
         Page::Bluetooth => (g::BLUETOOTH, "Bluetooth"),
+        Page::Links => (g::SHIELD, tr("VPN and proxy")),
+        Page::Updates => (g::DOWNLOAD, tr("Windows updates")),
+        Page::Printers => (g::PRINT, tr("Printers")),
+        Page::Ease => (g::ACCESS, tr("Accessibility")),
+        Page::Rights => (g::HAND, tr("What programs may use")),
+        Page::Account => (g::PERSON, tr("Account and sign-in")),
+        Page::Region => (g::GLOBE, tr("Language, date and region")),
+        Page::Every => (g::MORE, tr("Everything in Windows")),
         Page::Sound => (g::SPEAKER, tr("Sound")),
         Page::Display => (g::SUN, tr("Screens")),
         Page::Wallpaper => (g::PICTURE, tr("Wallpaper")),
@@ -236,6 +249,10 @@ pub(super) struct List<'u, 'a, 'p> {
     first: bool,
 }
 
+pub(super) enum Pic {
+    Icon(IconRef),
+    Glyph(char),
+}
 type Pick<'x> = (&'x str, bool, Change);
 
 impl<'u, 'a, 'p> List<'u, 'a, 'p> {
@@ -370,6 +387,17 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
         if let Some((on, act)) = switch {
             self.ui.toggle(q, on, title, act);
         }
+    }
+    /// An app that can be allowed something, or not.
+    pub fn package(&mut self, pic: Pic, title: &str, sub: &str, on: bool, act: Act) {
+        let Some((i, q)) = self.led(title, sub, 48.0) else { return };
+        if self.ui.p.sees(q) {
+            match pic {
+                Pic::Icon(x) => self.ui.picture(&x, i.center(26.0, 26.0)),
+                Pic::Glyph(gl) => self.ui.p.icon(gl, i, 17.0, self.ui.c.dim),
+            }
+        }
+        self.ui.toggle(q, on, title, act);
     }
     /// An app or a file, with a button.
     pub fn thing(&mut self, icon: &IconRef, title: &str, sub: &str, label: &str, act: Act) {
@@ -592,6 +620,9 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Text in pictures"), tr("Preview finds it, and it can be selected and copied. Nothing leaves this computer"), cfg.general.words, |c| c.general.words ^= true);
             l.toggle(tr("Open folders in Files"), tr("From the dock, the menus and search; otherwise in Explorer"), cfg.general.files, |c| c.general.files ^= true);
+            l.toggle(tr("Rancor's apps in Start"), tr("Photos, calendar, clock, calculator, text, terminal, player, voice memos, camera and the app centre"), cfg.general.apps, |c| {
+                c.general.apps ^= true
+            });
             l.toggle(tr("Command lines in Rancor's Terminal"), tr("“Open in Terminal” in Files and the menus; otherwise the terminal of Windows"), cfg.general.terminal, |c| {
                 c.general.terminal ^= true
             });

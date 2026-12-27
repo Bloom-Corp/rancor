@@ -22,11 +22,19 @@ impl Kind {
             Kind::Pdf => &["pdf"],
             Kind::Videos => &["mp4", "mov", "mkv", "avi", "webm", "wmv", "m4v", "mpg", "mpeg", "3gp"],
             Kind::Music => &["mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "wma", "aiff"],
-            Kind::Text => &["txt", "md", "log"],
+            Kind::Text => &["txt", "md", "log", "ini", "csv", "json", "toml", "yaml", "yml", "xml"],
         }
     }
     fn id(self) -> String {
         format!("Rancor.{self:?}")
+    }
+    /// Which part of us opens it, and the number of its picture.
+    fn how(self) -> (&'static str, i32) {
+        match self {
+            Kind::Pictures | Kind::Pdf => ("--preview", 0),
+            Kind::Videos | Kind::Music => ("--app player", 9),
+            Kind::Text => ("--app text", 7),
+        }
     }
 }
 
@@ -70,8 +78,9 @@ pub fn register(exe: &Path, about: &str) -> Result<()> {
     for k in Kind::ALL {
         let c = format!(r"{CLASSES}\{}", k.id());
         reg_set_text(u, &c, "", NAME)?;
-        reg_set_text(u, &format!(r"{c}\DefaultIcon"), "", &format!("\"{exe}\",0"))?;
-        reg_set_text(u, &format!(r"{c}\shell\open\command"), "", &format!("\"{exe}\" --preview \"%1\""))?;
+        let (how, icon) = k.how();
+        reg_set_text(u, &format!(r"{c}\DefaultIcon"), "", &format!("\"{exe}\",{icon}"))?;
+        reg_set_text(u, &format!(r"{c}\shell\open\command"), "", &format!("\"{exe}\" {how} \"%1\""))?;
         for e in k.endings() {
             reg_set_text(u, &format!(r"{CAN}\FileAssociations"), &format!(".{e}"), &k.id())?;
         }

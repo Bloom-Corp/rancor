@@ -16,7 +16,7 @@ use rancor_platform::system::{Display, Do, Input, Rest};
 use rancor_platform::tidy::{Junk, To};
 use std::rc::Rc;
 
-fn windows(l: &mut List, title: &str, sub: &str, page: &str) {
+pub(super) fn windows(l: &mut List, title: &str, sub: &str, page: &str) {
     l.link(title, sub, Act::Url(format!("ms-settings:{page}")));
 }
 
@@ -36,7 +36,7 @@ pub(super) fn rows(l: &mut List, p: Page) {
         Page::Tidy => tidy(l),
         Page::Input => input(l),
         Page::Computer => computer(l),
-        _ => {}
+        _ => super::windows::rows(l, p),
     }
 }
 
@@ -72,10 +72,8 @@ fn wifi(l: &mut List) {
         }
     }
     l.section(tr("More in Windows"));
-    windows(l, tr("Known networks"), "", "network-wifisettings");
-    windows(l, "VPN", "", "network-vpn");
-    windows(l, tr("Mobile hotspot"), "", "network-mobilehotspot");
-    windows(l, tr("Addresses, proxy and adapters"), "", "network-status");
+    l.link(tr("VPN, hotspot, proxy and known networks"), "", Act::Open(What::Settings(Page::Links)));
+    windows(l, tr("Everything else"), "", "network-status");
 }
 
 fn bluetooth(l: &mut List) {
@@ -131,6 +129,8 @@ fn displays(l: &mut List) {
         l.item(g::SCREEN, true, tr("Does it look right?"), tr("If nobody answers, it goes back by itself after 15 seconds"), tr("Keep it"), Act::System(Do::Keep(id.clone())));
         l.button(tr("Go back to what it was"), "", tr("Go back"), Act::System(Do::Back(id.clone())));
     }
+    super::windows::shown(l);
+    super::windows::several(l, &st.sys.displays, name);
     for d in &st.sys.displays {
         l.section(&name(d));
         // Which of the brightness controls belongs to it, only Windows' name for the screen tells.
@@ -149,11 +149,17 @@ fn displays(l: &mut List) {
         } else {
             l.value(tr("Refresh rate"), &format!("{} Hz", d.hz));
         }
+        let v = [tr("As it is built"), tr("Turned to the right"), tr("Upside down"), tr("Turned to the left")];
+        let v: Vec<_> = v.iter().enumerate().map(|(n, s)| (s.to_string(), n as u32 == d.turned, Act::System(Do::Turn(d.id.clone(), n as u32)))).collect();
+        l.menu(tr("How it stands"), "", &v);
+        if let Some(on) = d.hdr {
+            l.switch("HDR", tr("Brighter lights and deeper colours in films and games"), on, Act::System(Do::Hdr(d.id.clone(), !on)));
+        }
     }
+    super::windows::night(l);
     l.section(tr("More in Windows"));
-    windows(l, tr("Night light"), tr("Warmer colours in the evening"), "nightlight");
-    windows(l, tr("Arrange screens"), "", "display");
-    windows(l, "HDR", "", "display-hdr");
+    windows(l, tr("Colours of the screen"), tr("Profiles and measuring"), "display-advanced");
+    windows(l, tr("Graphics of single programs"), "", "display-advancedgraphics");
 }
 fn name(d: &Display) -> String {
     match (d.name.is_empty(), d.primary) {
@@ -313,6 +319,7 @@ fn storage(l: &mut List) {
 /// Everything that was installed and can go again.
 fn apps(l: &mut List) {
     let st = l.ui.st;
+    l.link(tr("App centre"), tr("Find new ones, and update those that are here"), Act::Own(crate::files::Which::Store, String::new()));
     l.field(tr("Find an app"), "", Field::Apps, tr("Name"));
     let wanted = st.draft(Field::Apps).trim();
     let mut v: Vec<_> = st.apps.iter().filter(|a| a.remove != Remove::No && (wanted.is_empty() || rancor_core::search::score(wanted, &a.name).is_some())).collect();
@@ -335,6 +342,7 @@ fn apps(l: &mut List) {
     });
     l.section(tr("More in Windows"));
     windows(l, tr("Parts of Windows and everything else"), "", "appsfeatures");
+    windows(l, tr("Optional features"), "", "optionalfeatures");
 }
 
 fn startup(l: &mut List) {
@@ -480,7 +488,7 @@ fn input(l: &mut List) {
     }
     l.section(tr("More in Windows"));
     windows(l, tr("Touchpad gestures"), "", "devices-touchpad");
-    windows(l, tr("Languages and layouts"), "", "regionlanguage");
+    l.link(tr("Languages and layouts"), "", Act::Open(What::Settings(Page::Region)));
 }
 
 fn computer(l: &mut List) {
@@ -501,13 +509,10 @@ fn computer(l: &mut List) {
         }
     }
     l.section(tr("What only Windows can do"));
-    windows(l, "Windows Update", "", "windowsupdate");
-    windows(l, tr("Accounts and sign-in"), "", "yourinfo");
-    windows(l, tr("Date, time and region"), "", "dateandtime");
-    windows(l, tr("Printers and scanners"), "", "printers");
-    windows(l, tr("Permissions of apps"), "", "privacy");
     windows(l, tr("Recovery"), "", "recovery");
-    windows(l, tr("Everything else"), "", "");
+    windows(l, tr("Activation"), "", "activation");
+    windows(l, tr("Encryption"), "", "deviceencryption");
+    l.link(tr("Everything in Windows"), "", Act::Open(What::Settings(Page::Every)));
 }
 
 /// The glyph of the network page follows the connection.

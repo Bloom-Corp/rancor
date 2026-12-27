@@ -23,6 +23,7 @@ pub mod system;
 pub mod update;
 pub mod welcome;
 pub mod widgets;
+pub mod windows;
 
 use crate::state::*;
 use crate::ui::{Ctx, Drawn, Sprite, Ui};

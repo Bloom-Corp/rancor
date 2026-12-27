@@ -185,6 +185,22 @@ impl Drop for Wlan {
         }
     }
 }
+/// The networks this computer joins by itself.
+pub fn known() -> Vec<String> {
+    let Some(w) = Wlan::open() else { return vec![] };
+    unsafe {
+        let mut l = std::ptr::null_mut();
+        if WlanGetProfileList(w.handle, &w.interface, None, &mut l) != 0 || l.is_null() {
+            return vec![];
+        }
+        let v = std::slice::from_raw_parts((*l).ProfileInfo.as_ptr(), (*l).dwNumberOfItems as usize).iter().map(|p| crate::util::text(&p.strProfileName)).collect();
+        WlanFreeMemory(l as _);
+        v
+    }
+}
+pub fn forget(name: &str) -> bool {
+    Wlan::open().map(|w| w.forget(name)).is_some()
+}
 fn profile(ssid: &str, password: &str) -> String {
     let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
     let security = if password.is_empty() {

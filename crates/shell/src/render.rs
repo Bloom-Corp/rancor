@@ -1168,6 +1168,9 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     {
         use os::system::*;
         let screen = |id: &str, name: &str, primary| Display {
+            at: if primary { (0, 0) } else { (1920, 0) },
+            turned: 0,
+            hdr: (!primary).then_some(true),
             id: id.into(),
             name: name.into(),
             primary,
@@ -1180,7 +1183,11 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
             best: 125,
         };
         let starts = |name: &str, on, shared| Startup { name: name.into(), exe: name.into(), on, shared, ..Default::default() };
+        st.beams = 2;
+        st.knobs = knobs(os::util::now());
         st.sys = System {
+            night: Some((true, 3600)),
+            beam: Some(os::beam::Way::More),
             pointers: (vec!["Windows Aero".into(), "Windows Black".into()], "Windows Aero".into()),
             sounds: (vec![(".Default".into(), "Windows".into()), (".None".into(), tr("None").into())], ".Default".into()),
             displays: vec![screen(r"\\.\DISPLAY1", "", true), screen(r"\\.\DISPLAY2", "Studio 27", false)],
@@ -1274,4 +1281,55 @@ fn find(st: &mut State, what: &str) {
     st.drafts.insert(Field::Search, TextBox::new(what));
     st.results = crate::search::results(st, what);
     st.selected = 0;
+}
+
+/// The settings of Windows of a computer that does not exist.
+fn knobs(now: i64) -> os::knobs::Knobs {
+    use os::knobs::*;
+    let printer = |name: &str, main, jobs, offline| printers::Printer { name: name.into(), main, jobs, offline, ..Default::default() };
+    let app = |id: &str, file, on, last| rights::App { id: id.into(), file, on, last };
+    let right = |what, on, desktop, apps| rights::Right { what, on, barred: false, desktop, apps };
+    Knobs {
+        links: links::Links {
+            vpns: vec![("Office".into(), true), ("Home".into(), false)],
+            proxy: links::Proxy::default(),
+            hotspot: Some(links::Hotspot { on: true, name: "LIGHTHOUSE 4021".into(), password: "correcthorse".into(), guests: 2 }),
+            known: ["Lighthouse", "Library", "Trainstation"].map(String::from).into(),
+            ip: vec!["192.168.1.24".into(), "2001:db8::4b2e".into()],
+            router: "192.168.1.1".into(),
+            dns: vec!["1.1.1.1".into(), "9.9.9.9".into()],
+        },
+        printers: printers::Printers { all: vec![printer("Brother HL-L2350DW", true, 2, false), printer("Label printer", false, 0, true)], by_itself: false },
+        region: region::Region {
+            speaks: "English (United States)".into(),
+            writes: "Polish (Poland)".into(),
+            country: "Poland".into(),
+            long_day: true,
+            metric: true,
+            date: "dd.MM.yyyy".into(),
+            dates: vec![("dd.MM.yyyy".into(), "27.12.2026".into()), ("d MMM yyyy".into(), "27 Dec 2026".into())],
+            zone: "Central European Standard Time".into(),
+            zones: vec![("Central European Standard Time".into(), "(UTC+01:00) Sarajevo, Skopje, Warsaw, Zagreb".into())],
+            by_net: true,
+            ..Default::default()
+        },
+        rights: vec![
+            right(rights::What::Camera, true, Some(true), vec![app("Zoom_8wekyb3d8bbwe", false, true, Some(0)), app(r"C:\Programs\Drawing board.exe", true, true, Some(now - 90_000))]),
+            right(rights::What::Microphone, true, Some(true), vec![app("Recorder_8wekyb3d8bbwe", false, false, Some(now - 7000))]),
+            right(rights::What::Place, false, Some(true), vec![]),
+            right(rights::What::Contacts, true, None, vec![]),
+            right(rights::What::Calendar, true, None, vec![]),
+        ],
+        ease: ease::Ease { text: 115, pointer: 3, caret: 1, transparency: true, animations: true, messages: 5, shortcuts: true, ..Default::default() },
+        updates: updates::Updates {
+            waiting: Some(vec![
+                updates::Update { title: "2026-12 Cumulative Update for Windows 11 (KB5071234)".into(), size: 780 << 20, here: true, extra: false },
+                updates::Update { title: "Realtek - Net - 10.77".into(), size: 3 << 20, here: false, extra: true },
+            ]),
+            came: vec![("2026-11 Cumulative Update for Windows 11 (KB5068861)".into(), now - 30 * 86400, true), (".NET 10.0.1 Security Update".into(), now - 32 * 86400, false)],
+            restart: true,
+            when: updates::When { paused: None, hours: (8, 23) },
+        },
+        account: account::Account { name: "Robin Hale".into(), login: "robin".into(), microsoft: String::new(), admin: true, asks: Some(300), walks: false },
+    }
 }

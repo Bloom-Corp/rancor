@@ -227,6 +227,8 @@ pub struct General {
     pub media_keys: bool,
     /// Folders open in Files instead of Explorer, when it is we who open them.
     pub files: bool,
+    /// Our small programs have a place in Start.
+    pub apps: bool,
     /// Command lines open in our terminal.
     pub terminal: bool,
     /// Text in pictures can be chosen in Preview.
@@ -823,6 +825,7 @@ impl Default for General {
             film_face: false,
             media_keys: true,
             files: true,
+            apps: true,
             terminal: true,
             words: true,
             folders: false,

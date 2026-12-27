@@ -1,6 +1,7 @@
 //! The few things only an administrator may do. Windows asks once; the helper that starts then stays for a few minutes
 //! and does the next ones without asking again. It listens to nobody but the program that started it, knows only the
 //! jobs below, and ends with that program. Nothing of it is installed, so nothing is left for others to use.
+use crate::knobs::{region, updates};
 use crate::tidy::{self, Raw};
 use crate::util::{hwnd, process_path, thread};
 use std::fs::File;
@@ -25,6 +26,13 @@ pub enum Job {
     End(u32),
     /// Something that starts for everybody: its list, its name, on or off.
     Startup(String, String, bool),
+    /// The clock is set over the internet, the zone by the place; set the clock now.
+    ByNet(bool),
+    ByPlace(bool),
+    Sync,
+    /// No updates for so many days; and no restart between these hours.
+    Pause(u32),
+    Hours(u32, u32),
     /// One value of `tidy`: which, which of its values, and what it is to be.
     Tidy(usize, usize, Raw),
 }
@@ -33,6 +41,11 @@ impl Job {
         match self {
             Job::End(p) => format!("end {p}"),
             Job::Startup(list, key, on) => format!("start {list} {} {}", *on as u8, key.replace(['\r', '\n'], " ")),
+            Job::ByNet(on) => format!("bynet {}", *on as u8),
+            Job::ByPlace(on) => format!("byplace {}", *on as u8),
+            Job::Sync => "sync 1".into(),
+            Job::Pause(days) => format!("pause {days}"),
+            Job::Hours(a, b) => format!("hours {a} {b}"),
             Job::Tidy(j, n, to) => format!("tidy {j} {n} {}", tidy::say(to)),
         }
     }
@@ -45,6 +58,11 @@ impl Job {
                 let (list, on, key) = (w.next()?, w.next()?, w.next()?);
                 Job::Startup(["Run", "Run32", "StartupFolder"].into_iter().find(|x| *x == list)?.into(), key.into(), on == "1")
             }
+            "bynet" => Job::ByNet(rest == "1"),
+            "byplace" => Job::ByPlace(rest == "1"),
+            "sync" => Job::Sync,
+            "pause" => Job::Pause(rest.parse().ok().filter(|d| *d <= 35)?),
+            "hours" => Job::Hours(w.next()?.parse().ok().filter(|h| *h < 24)?, w.next()?.parse().ok().filter(|h| *h < 24)?),
             "tidy" => Job::Tidy(w.next()?.parse().ok()?, w.next()?.parse().ok()?, tidy::hear(w.next()?)?),
             _ => return None,
         })
@@ -53,6 +71,11 @@ impl Job {
         match self {
             Job::End(p) => end(*p) == End::Done,
             Job::Startup(list, key, on) => crate::system::approve_at(windows::Win32::System::Registry::HKEY_LOCAL_MACHINE, list, key, *on),
+            Job::ByNet(on) => region::by_net(*on),
+            Job::ByPlace(on) => region::by_place(*on),
+            Job::Sync => region::sync(),
+            Job::Pause(days) => updates::pause(*days),
+            Job::Hours(a, b) => updates::hours(*a, *b),
             Job::Tidy(j, n, to) => tidy::write_for(sid, *j, *n, to),
         }
     }
@@ -228,6 +251,11 @@ mod tests {
             Job::End(77),
             Job::Startup("Run32".into(), "Some App (x86)".into(), false),
             Job::Startup("StartupFolder".into(), "a.lnk".into(), true),
+            Job::ByNet(true),
+            Job::ByPlace(false),
+            Job::Sync,
+            Job::Pause(7),
+            Job::Hours(8, 23),
             Job::Tidy(3, 1, None),
             Job::Tidy(3, 1, Some((4, vec![1, 0, 0, 0]))),
         ] {

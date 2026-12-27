@@ -28,6 +28,7 @@ pub mod git;
 pub mod helper;
 pub mod image;
 pub mod keys;
+pub mod knobs;
 pub mod langs;
 pub mod left;
 pub mod library;

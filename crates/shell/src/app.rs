@@ -1727,6 +1727,18 @@ impl App {
                     self.say(tr("Windows did not take that"), "");
                 }
             }
+            Msg::Knob(f, ok) => {
+                if st.knobs.take(*f) {
+                    self.dirty |= topic::VIEW;
+                }
+                if !ok {
+                    self.say(tr("Windows did not take that"), "");
+                }
+            }
+            Msg::Asked => {
+                st.asking = None;
+                self.dirty |= topic::VIEW;
+            }
             Msg::Part(p) => {
                 match p {
                     Some(p) => st.parts.push(p),
@@ -2820,6 +2832,7 @@ impl App {
                 self.st.now = util::local_now();
             }
             What::Quick(q) => {
+                self.st.sys.night = os::system::night();
                 self.st.mode = power::mode();
                 self.st.plans = power::plans();
                 let _ = self.to.light.send(power::Cmd::Refresh);
@@ -2870,9 +2883,15 @@ impl App {
                     }
                     _ => {}
                 }
-                {
-                    jobs::system(&self.link, None);
+                jobs::system(&self.link, None);
+                if let Some(s) = p.side().filter(|s| self.st.asking != Some(*s)) {
+                    self.st.asking = Some(s);
+                    jobs::knob(&self.link, s, None);
                 }
+                self.st.drafts.insert(Field::Proxy, TextBox::new(&self.st.knobs.links.proxy.server));
+                self.st.drafts.insert(Field::Script, TextBox::new(&self.st.knobs.links.proxy.script));
+                self.st.drafts.remove(&Field::Zone);
+                self.st.drafts.remove(&Field::Country);
                 let c = &self.st.cfg;
                 for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
                     self.st.drafts.insert(f, TextBox::new(t));
@@ -3313,6 +3332,10 @@ impl App {
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
+        }
+        if was.general.apps != now.general.apps && !self.run.hands_off && !self.run.trial {
+            let on = now.general.apps;
+            os::util::thread("apps", move || crate::install::show_apps(on));
         }
         if was.tiles != now.tiles {
             self.frames();

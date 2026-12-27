@@ -61,6 +61,15 @@ pub fn set(id: u32, at: i64, days: u8) -> bool {
 pub fn forget(id: u32) {
     tasks(&["/delete", "/f", "/tn", &name(id)]);
 }
+/// All of them, when the program goes for good. Only Windows can say which there still are.
+pub fn forget_all() {
+    let Ok(out) = Command::new("schtasks.exe").args(["/query", "/fo", "csv", "/nh", "/tn", "\\Rancor\\"]).creation_flags(0x0800_0000).stdin(Stdio::null()).stderr(Stdio::null()).output() else {
+        return;
+    };
+    for id in String::from_utf8_lossy(&out.stdout).lines().filter_map(|l| l.split('"').nth(1)?.strip_prefix("\\Rancor\\alarm ")?.parse().ok()) {
+        forget(id);
+    }
+}
 
 /// The files with sounds for alarms that are on this computer, and what to call them.
 pub fn sounds() -> Vec<String> {
