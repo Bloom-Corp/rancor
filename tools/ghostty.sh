@@ -20,7 +20,8 @@ fetch "$from/libghostty-vt-$v-deps.tar.gz" a4165a3ad16193a0740eb77d1b1379d43cfd9
 fetch "https://ziglang.org/download/$zig/zig-x86_64-windows-$zig.zip" b5663f69581dcf391293fbf16c06cb80d81d806545ce618b4d0bab7f0eb8c428
 tar -xzf "libghostty-vt-$v.tar.gz"
 tar -xzf "libghostty-vt-$v-deps.tar.gz"
-unzip -q "zig-x86_64-windows-$zig.zip"
+# The tar of Windows reads zip files as well, and unlike unzip it is always there.
+"$(cygpath "$SYSTEMROOT")/System32/tar.exe" -xf "zig-x86_64-windows-$zig.zip"
 here="$(cygpath -m "$work")"
 mkdir -p global local
 cd "libghostty-vt-$v"
