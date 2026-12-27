@@ -826,12 +826,15 @@ mod tests {
         assert_eq!((clicks(&q.to_string_lossy()), std::fs::read(&q).unwrap()), (vec![(1.5, 0.25, 0.75)], b"film".to_vec()));
         std::fs::remove_file(&q).unwrap();
     }
+    /// Every film is made in a process of its own, so never two in one. Here they take turns.
+    static ONE: Mutex<()> = Mutex::new(());
     /// Films a corner of the screen for a second and plays the file back in its mind.
     #[test]
     fn a_short_film() {
         if !can() {
             return;
         }
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         let m = crate::util::monitors().into_iter().next().unwrap();
         let path = std::env::temp_dir().join(format!("rancor-film-{}.mp4", std::process::id())).to_string_lossy().into_owned();
         let o = Order { of: Of::Screen(m.id, rect(0.0, 0.0, 641.0, 121.0)), path: path.clone(), sound: true, mic: false, pointer: true, clicks: true };
@@ -874,6 +877,7 @@ mod tests {
         if !can() {
             return;
         }
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         let m = crate::util::monitors().into_iter().next().unwrap();
         let path = std::env::temp_dir().join(format!("rancor-replay-{}.mp4", std::process::id())).to_string_lossy().into_owned();
         let o = Order { of: Of::Screen(m.id, rect(0.0, 0.0, 1e5, 1e5)), path: MEMORY.into(), sound: true, mic: false, pointer: true, clicks: false };
