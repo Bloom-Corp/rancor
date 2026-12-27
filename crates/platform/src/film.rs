@@ -158,7 +158,7 @@ fn clock() -> i64 {
     (t as i128 * 10_000_000 / f.max(1) as i128) as i64
 }
 
-fn device() -> Result<(ID3D11Device, ID3D11DeviceContext)> {
+pub(crate) fn device() -> Result<(ID3D11Device, ID3D11DeviceContext)> {
     unsafe {
         let flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT;
         let make = |kind, flags| {
@@ -173,7 +173,7 @@ fn device() -> Result<(ID3D11Device, ID3D11DeviceContext)> {
     }
 }
 
-fn pair(a: u32, b: u32) -> u64 {
+pub(crate) fn pair(a: u32, b: u32) -> u64 {
     (a as u64) << 32 | b as u64
 }
 

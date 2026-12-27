@@ -29,6 +29,7 @@ pub mod listing;
 pub mod lyrics;
 pub mod markdown;
 pub mod marks;
+pub mod media;
 pub mod mcp;
 pub mod menubar;
 pub mod mission;
