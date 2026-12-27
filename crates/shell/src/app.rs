@@ -55,6 +55,9 @@ pub enum Tick {
     Itself,
     /// The keys shown in a film go.
     Caps,
+    /// Are the letters still wanted, and the bar at the marked text?
+    Letters,
+    Words,
     /// Keep the last moments again.
     Replay,
     /// A file is old enough for a rule, or something came into a folder with one.
@@ -246,6 +249,8 @@ pub struct App {
     pub film: Option<os::film::Film>,
     /// The keys and the camera beside it.
     pub beside: Option<crate::filming::Beside>,
+    pub letters: Option<crate::letters::Letters>,
+    pub textbar: Option<crate::textbar::Bar>,
     /// The last moments of a screen, which screen, and how often that was begun.
     pub replay: Option<(os::film::Replay, isize)>,
     pub replay_turn: u32,
@@ -444,6 +449,8 @@ impl App {
             film_next: false,
             film: None,
             beside: None,
+            letters: None,
+            textbar: None,
             replay: None,
             replay_turn: 0,
             rules: Default::default(),
@@ -961,6 +968,9 @@ impl App {
             Tick::Snap => self.snap_tick(),
             Tick::Caps => self.caps_gone(),
             Tick::Replay => self.take_over(),
+            Tick::Letters if self.letters.is_none() => self.toggle_letters(),
+            Tick::Letters => self.letters_tick(),
+            Tick::Words => self.bar_tick(),
             Tick::Rules => self.run_rules(),
             Tick::Passing => {
                 if let Some(p) = self.passing.take() {
@@ -1155,6 +1165,7 @@ impl App {
             || self.sketch_event(&e)
             || self.mission_event(&e)
             || self.float_event(&e)
+            || self.bar_event(&e)
             || self.beside_event(&e)
             || self.basket_event(&e)
         {
@@ -1631,9 +1642,15 @@ impl App {
                 Err(e) => self.say(tr("That did not work"), &e),
             },
             Msg::Restored(b) => self.restored(b),
-            Msg::Shaken(true) => self.shaken_hand(),
-            Msg::Shaken(false) if !st.cfg.input.seek => {}
-            Msg::Shaken(false) => self.shaken(),
+            Msg::Mouse(m) => match m {
+                os::seek::Mouse::Shaken(true) => self.shaken_hand(),
+                os::seek::Mouse::Shaken(false) if !st.cfg.input.seek => {}
+                os::seek::Mouse::Shaken(false) => self.shaken(),
+                os::seek::Mouse::Marked(m) => self.text_marked(m),
+                os::seek::Mouse::Next => self.mouse_next(),
+            },
+            Msg::Words(c) => self.text_chosen(c),
+            Msg::Spots(s) => self.spotted(s),
             Msg::Hands(n, a, tx) => self.handed(n, a, tx),
             Msg::Handle(n, f, say, tx) => self.handle_now(n, f, say, tx),
             Msg::HandsDone(n, say, d, tx) => self.hands_done(n, say, d, tx),
@@ -2035,6 +2052,10 @@ impl App {
     /// Hide the taskbar, take the keys: whatever the settings say.
     pub fn take_over(&mut self) {
         self.look_at_replay();
+        let marks = self.bar_wanted();
+        if !marks {
+            self.end_bar();
+        }
         let g = &self.st.cfg.general;
         let on = !self.run.trial;
         keys::WIN.store(on && g.win_key, Relaxed);
@@ -2073,10 +2094,15 @@ impl App {
         os::seek::HAND.store(r.shake, Relaxed);
         let (hand, shake) = (r.files || r.windows, r.shake);
         // It takes nothing from Windows, so it is there beside its taskbar as well.
-        if !self.run.hands_off && !self.game && (i.seek || shake) {
-            os::seek::start(self.link.post(Msg::Shaken));
+        os::seek::SHAKES.store(i.seek || shake, Relaxed);
+        os::seek::MARKS.store(marks, Relaxed);
+        if !self.run.hands_off && !self.game && (i.seek || shake || marks) {
+            os::seek::start(self.link.post(Msg::Mouse));
         } else {
             os::seek::stop();
+        }
+        if !marks && !self.st.cfg.keys.letters {
+            os::reader::rest();
         }
         if on && !self.game && i.smooth {
             wheel::start();

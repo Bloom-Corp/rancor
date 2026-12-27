@@ -99,8 +99,11 @@ pub enum Msg {
     /// Everything out of one file; nothing if it is none of ours.
     Restored(Option<std::collections::BTreeMap<String, String>>),
     BackedUp(Result<String, String>),
-    /// The mouse is being shaken; `true`: with something on it.
-    Shaken(bool),
+    Mouse(os::seek::Mouse),
+    /// The text that was marked with it.
+    Words(os::reader::Chosen),
+    /// What can be clicked in a window.
+    Spots(os::reader::Spots),
     /// A long picture is being taken.
     Rolled(os::roll::Seen),
     Recent(Vec<(String, String)>),

@@ -344,6 +344,8 @@ pub enum Act {
     Film,
     /// Keep the last moments of it.
     Replay,
+    /// Letters on everything that can be clicked.
+    Letters,
     /// This window, or the one in front, as a small picture in a corner; or no longer.
     Float(Option<isize>),
     Launch(String),

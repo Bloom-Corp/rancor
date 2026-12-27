@@ -318,7 +318,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             ];
             st.rule = 1;
             st.kept = (true, false);
-            st.diary.add(rancor_core::rules::Deed { at: st.now - 7000, files: 12, rule: format!("{}: {}", crate::rules::title(&st.cfg.rules[0]), crate::rules::what(&st.cfg.rules[0])), ..Default::default() });
+            st.diary.add(rancor_core::rules::Deed {
+                at: st.now - 7000,
+                files: 12,
+                rule: format!("{}: {}", crate::rules::title(&st.cfg.rules[0]), crate::rules::what(&st.cfg.rules[0])),
+                ..Default::default()
+            });
             What::Settings(Page::Files)
         }
         "settings-agents" => {

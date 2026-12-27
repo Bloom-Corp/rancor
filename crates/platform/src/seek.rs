@@ -1,6 +1,8 @@
-//! The mouse is shaken: somebody looks for the pointer. Listens to its movements, which costs nothing while it rests.
+//! What the mouse does, wherever it is: somebody shakes it and looks for the pointer, or marks text with it. Costs nothing
+//! while it rests. Windows tells only one window of a program about the mouse, so everybody who wants to know asks here.
 use crate::util::cursor;
 use crate::Post;
+use rancor_core::letters::{Marked, Marking};
 use rancor_core::shake::Shake;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::time::Duration;
@@ -15,8 +17,24 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 static THREAD: AtomicU32 = AtomicU32::new(0);
 /// Somebody wants to know as well when it is shaken with something on it.
 pub static HAND: AtomicBool = AtomicBool::new(false);
+/// Which of it is wanted.
+pub static SHAKES: AtomicBool = AtomicBool::new(false);
+pub static MARKS: AtomicBool = AtomicBool::new(false);
+/// Tell of the next press or turn of the wheel, once.
+pub static NEXT: AtomicBool = AtomicBool::new(false);
 /// A fast mouse moves a thousand times a second. So often is enough.
 const EVERY: Duration = Duration::from_millis(9);
+/// The same while nobody waits for it to be shaken.
+const RARELY: Duration = Duration::from_millis(24);
+
+pub enum Mouse {
+    /// Shaken, `true`: with something on it. Again and again.
+    Shaken(bool),
+    /// Perhaps text was marked.
+    Marked(Marked),
+    /// A button went down, or the wheel was turned; see `NEXT`.
+    Next,
+}
 
 fn down(k: VIRTUAL_KEY) -> bool {
     unsafe { GetAsyncKeyState(k.0 as i32) < 0 }
@@ -32,8 +50,20 @@ fn free() -> bool {
     there && ![VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].into_iter().any(down)
 }
 
-/// Say so again and again while it is shaken; `true`: with something on it. Does nothing if it listens already.
-pub fn start(post: Post<bool>) {
+/// The buttons and the wheel in one message of the mouse.
+fn buttons(l: LPARAM) -> u32 {
+    let (mut r, mut n) = (RAWINPUT::default(), size_of::<RAWINPUT>() as u32);
+    unsafe {
+        let got = GetRawInputData(HRAWINPUT(l.0 as _), RID_INPUT, Some(&mut r as *mut _ as _), &mut n, size_of::<RAWINPUTHEADER>() as u32);
+        if got == u32::MAX || r.header.dwType != RIM_TYPEMOUSE.0 {
+            return 0;
+        }
+        r.data.mouse.Anonymous.Anonymous.usButtonFlags as u32
+    }
+}
+
+/// Listen, and say what it does. Does nothing if it listens already.
+pub fn start(post: Post<Mouse>) {
     if THREAD.load(Relaxed) != 0 {
         return;
     }
@@ -46,26 +76,52 @@ pub fn start(post: Post<bool>) {
         let _ = RegisterRawInputDevices(&[mouse(RIDEV_INPUTSINK, h)], size_of::<RAWINPUTDEVICE>() as u32);
         THREAD.store(GetCurrentThreadId(), Relaxed);
         let _ = tx.send(());
-        let (mut m, mut s) = (MSG::default(), Shake::default());
+        let (mut m, mut s, mut marking) = (MSG::default(), Shake::default(), Marking::default());
+        let mut press = |l: LPARAM| {
+            let b = buttons(l);
+            if b == 0 {
+                return;
+            }
+            if b & (RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_RIGHT_BUTTON_DOWN | RI_MOUSE_BUTTON_4_DOWN | RI_MOUSE_MIDDLE_BUTTON_DOWN | RI_MOUSE_WHEEL | RI_MOUSE_HWHEEL) != 0 && NEXT.swap(false, Relaxed)
+            {
+                post(Mouse::Next);
+            }
+            if MARKS.load(Relaxed) {
+                let other = GetSystemMetrics(SM_SWAPBUTTON) != 0;
+                let (down, up) = if other { (RI_MOUSE_RIGHT_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_UP) } else { (RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_LEFT_BUTTON_UP) };
+                if b & down != 0 {
+                    marking.down(GetTickCount64(), cursor(), GetDoubleClickTime() as u64);
+                }
+                if let Some(m) = Some(()).filter(|_| b & up != 0).and_then(|_| marking.up(cursor())) {
+                    post(Mouse::Marked(m));
+                }
+            }
+        };
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
+            // It has to be read before Windows clears it away.
+            if m.message == WM_INPUT {
+                press(m.lParam);
+            }
             DispatchMessageW(&m);
             if m.message != WM_INPUT {
                 continue;
             }
             let (x, y) = cursor();
-            if s.at(GetTickCount64(), x as f32, y as f32) {
+            let shakes = SHAKES.load(Relaxed);
+            if shakes && s.at(GetTickCount64(), x as f32, y as f32) {
                 if free() {
-                    post(false);
+                    post(Mouse::Shaken(false));
                 } else if HAND.load(Relaxed) && pulling() {
-                    post(true);
+                    post(Mouse::Shaken(true));
                     s.forget();
                 } else {
                     s.forget();
                 }
             }
-            std::thread::sleep(EVERY);
-            // Those that came in the meantime say nothing new.
+            std::thread::sleep(if shakes { EVERY } else { RARELY });
+            // Of those that came in the meantime only the buttons say something new.
             while PeekMessageW(&mut m, Some(h), WM_INPUT, WM_INPUT, PM_REMOVE).as_bool() {
+                press(m.lParam);
                 DispatchMessageW(&m);
             }
         }

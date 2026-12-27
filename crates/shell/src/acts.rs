@@ -130,6 +130,11 @@ impl App {
                 self.close(false);
                 self.float(h);
             }
+            Act::Letters => {
+                self.close(false);
+                // The program that was in front has to be there again.
+                self.later(Tick::Letters, 350);
+            }
             Act::Replay => {
                 self.close(false);
                 self.save_replay();

@@ -433,6 +433,23 @@ fn input(l: &mut List) {
     let k = &l.ui.st.cfg.input;
     l.section(tr("Pointer"));
     l.toggle(tr("Shake to find the pointer"), tr("It grows while the mouse is shaken, and rests while a button is held or a game runs"), k.seek, |c| c.input.seek ^= true);
+    l.section(tr("Marked text"));
+    let t = &l.ui.st.cfg.text;
+    l.toggle(tr("A small bar at the text you mark"), tr("Copy, search, translate or keep it, in any program. Never in fields for passwords"), t.on, |c| c.text.on ^= true);
+    if t.on {
+        for (n, exe) in t.off.iter().enumerate() {
+            let name = rancor_platform::util::file_stem(exe);
+            let back = Act::Set(std::rc::Rc::new(move |c| {
+                if n < c.text.off.len() {
+                    c.text.off.remove(n);
+                }
+            }));
+            l.thing(&IconRef::File(exe.clone()), &name, tr("The bar stays away"), tr("Remove"), back);
+        }
+        l.note(tr(
+            "Windows is asked what is marked; nothing is copied and nothing leaves the computer before you press a button. To leave a program out, mark something there and choose “…” in the bar.",
+        ));
+    }
     l.section(tr("Three fingers on the touchpad"));
     l.toggle(tr("Swipe with three fingers"), tr("Up for all windows, down for those of the app, pinch with four for Start"), k.gestures, |c| c.input.gestures ^= true);
     if k.gestures {

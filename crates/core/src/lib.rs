@@ -27,6 +27,7 @@ pub mod ics;
 pub mod json;
 pub mod layout;
 pub mod leftover;
+pub mod letters;
 pub mod listing;
 pub mod lyrics;
 pub mod markdown;

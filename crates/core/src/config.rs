@@ -191,6 +191,7 @@ pub struct Config {
     pub themes: Themes,
     pub input: Input,
     pub keys: Keys,
+    pub text: Marked,
     /// What happens by itself to files in folders.
     pub rules: Vec<crate::rules::Rule>,
     pub feeds: Feeds,
@@ -564,12 +565,27 @@ pub struct Keys {
     pub board: bool,
     /// Win+Shift+G: what has just been on the screen becomes a film, if a profile keeps it.
     pub replay: bool,
+    /// Win+F: letters on everything that can be clicked.
+    pub letters: bool,
     /// The Windows key itself does nothing, as games like it.
     pub no_win: bool,
 }
 impl Default for Keys {
     fn default() -> Self {
-        Self { run: true, files: true, settings: true, tools: true, widgets: true, note: true, beam: true, lang: true, draw: true, board: true, replay: true, no_win: false }
+        Self { run: true, files: true, settings: true, tools: true, widgets: true, note: true, beam: true, lang: true, draw: true, board: true, replay: true, letters: true, no_win: false }
+    }
+}
+/// The small bar that comes when text is marked with the mouse.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Marked {
+    pub on: bool,
+    /// Programs in which it stays away.
+    pub off: Vec<String>,
+}
+impl Default for Marked {
+    fn default() -> Self {
+        Self { on: true, off: vec![] }
     }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -946,6 +962,7 @@ impl Config {
             input: section(&t, "input"),
             keys: section(&t, "keys"),
             rules: section(&t, "rules"),
+            text: section(&t, "text"),
             feeds: section(&t, "feeds"),
             hands: section(&t, "hands"),
             ai: section(&t, "ai"),

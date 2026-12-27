@@ -435,7 +435,7 @@ impl Eyes {
 }
 
 /// Some buttons only answer when the question they have asked is over. Nobody waits for that.
-fn patient<T: Clone + 'static>(p: T, f: impl FnOnce(T) -> Result<()> + 'static) -> Said<()> {
+pub(crate) fn patient<T: Clone + 'static>(p: T, f: impl FnOnce(T) -> Result<()> + 'static) -> Said<()> {
     let (tx, rx) = channel();
     let job = Loose((p, f));
     crate::util::thread("press", move || {
@@ -490,11 +490,11 @@ fn role(k: UIA_CONTROLTYPE_ID) -> Role {
 }
 
 /// Is a browser drawing this window?
-fn browser(h: isize) -> bool {
+pub(crate) fn browser(h: isize) -> bool {
     matches!(wins::class(hwnd(h)).as_str(), "Chrome_WidgetWin_1" | "Chrome_WidgetWin_0" | "MozillaWindowClass")
 }
 /// Menus, lists that drop down, and questions: windows of their own that belong to this one.
-fn belonging(h: isize) -> Vec<isize> {
+pub(crate) fn belonging(h: isize) -> Vec<isize> {
     unsafe extern "system" fn add(h: HWND, l: LPARAM) -> BOOL {
         unsafe { (*(l.0 as *mut Vec<HWND>)).push(h) };
         true.into()

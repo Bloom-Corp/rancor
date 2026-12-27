@@ -169,6 +169,17 @@ pub struct SystemLook {
     pub h24: bool,
     pub polish: bool,
 }
+/// The language Windows speaks, in two letters.
+pub fn tongue() -> String {
+    let mut lang = [0u16; 85];
+    unsafe { windows::Win32::Globalization::GetUserDefaultLocaleName(&mut lang) };
+    let t = text(&lang).split('-').next().unwrap_or("").to_lowercase();
+    if t.is_empty() {
+        "en".into()
+    } else {
+        t
+    }
+}
 pub fn system_look() -> SystemLook {
     const P: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     unsafe {
@@ -254,6 +265,10 @@ pub fn terminal(dir: &str) {
 /// Whether a key was pressed since this was last asked, whoever has the keyboard.
 pub fn pressed(k: VIRTUAL_KEY) -> bool {
     unsafe { GetAsyncKeyState(k.0 as i32) != 0 }
+}
+/// Is it down at this moment?
+pub fn holds(k: VIRTUAL_KEY) -> bool {
+    unsafe { GetAsyncKeyState(k.0 as i32) < 0 }
 }
 pub fn monitor_at(x: i32, y: i32) -> isize {
     unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST).0 as isize }

@@ -88,11 +88,15 @@ pub enum Key {
     Shown(u16, u8),
     /// Win+Shift+G: keep what has just been on the screen.
     Replay,
+    /// Win+F: letters on everything that can be clicked.
+    Letters,
+    /// Some key went down after `NEXT` was set.
+    Any,
     /// The keyboard has been cleaned: both Shift keys were pressed, or the time was up.
     Cleaned,
 }
 /// Those with Win, each on its own switch: the key, whether Shift is held, what it is.
-pub const EXTRA: [(u16, bool, Key); 18] = [
+pub const EXTRA: [(u16, bool, Key); 19] = [
     (0x52, false, Key::Run),
     (0x45, false, Key::Files),
     (0x49, false, Key::Settings),
@@ -111,6 +115,7 @@ pub const EXTRA: [(u16, bool, Key); 18] = [
     (0x1b, false, Key::Halt),
     (0x42, true, Key::Board),
     (0x47, true, Key::Replay),
+    (0x46, false, Key::Letters),
 ];
 /// A bit for each of those that are on, in the same order.
 pub static MORE: AtomicU32 = AtomicU32::new(0);
@@ -136,6 +141,8 @@ pub fn set_shorts(v: Vec<(String, String)>) {
 }
 /// The shell hears of every key that goes down: a film is made that shows them.
 pub static SHOWN: AtomicBool = AtomicBool::new(false);
+/// Tell of the next key that goes down, whichever it is, once.
+pub static NEXT: AtomicBool = AtomicBool::new(false);
 /// What is printed on this key.
 pub fn face(vk: u16) -> Option<char> {
     char::from_u32(unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_CHAR) } & 0x7fff_ffff).filter(|c| *c != '\0')
@@ -689,6 +696,10 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     }
                     if v == VK_SNAPSHOT || down && v == VK_S && held(VK_SHIFT) && (held(VK_LWIN) || held(VK_RWIN)) {
                         SNIP.store(GetTickCount64(), Relaxed);
+                    }
+                    if let (true, Some(p)) = (down && NEXT.load(Relaxed), post.as_ref()) {
+                        NEXT.store(false, Relaxed);
+                        p(Key::Any);
                     }
                     if down && SHOWN.load(Relaxed) && !m.down[k.vkCode as usize & 255] {
                         // The right Alt writes letters in many languages, and comes with Ctrl.

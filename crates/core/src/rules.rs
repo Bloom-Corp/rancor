@@ -34,7 +34,7 @@ impl Of {
         }
     }
     /// The one that a file belongs to; `None`: nobody knows what it is.
-    fn of(k: Kind) -> Option<Of> {
+    fn sort(k: Kind) -> Option<Of> {
         Some(match k {
             Kind::Image => Of::Images,
             Kind::Video => Of::Films,
@@ -135,7 +135,7 @@ pub fn plan(r: &Rule, dir: &str, to: &str, items: &[Item], now: i64, spared: &dy
         return out;
     }
     for (n, i) in items.iter().enumerate() {
-        let kind = Of::of(i.kind);
+        let kind = Of::sort(i.kind);
         let ours = !i.folder() && !i.hidden && i.kind != Kind::Link && finished(&i.name).is_none() && (r.of == Of::Any || kind == Some(r.of)) && !i.name.eq_ignore_ascii_case("desktop.ini");
         if !ours || spared(&i.path) {
             continue;

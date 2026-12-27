@@ -1705,6 +1705,8 @@ impl App {
             Key::Draw => self.toggle_sketch(),
             Key::Board => self.board(),
             Key::Replay => self.save_replay(),
+            Key::Letters => self.toggle_letters(),
+            Key::Any => self.end_bar(),
             Key::Shown(k, with) => self.key_shown(k, with),
             Key::Profile(n) => {
                 if let Some(p) = self.st.cfg.profiles.all.get(n) {
@@ -1712,6 +1714,7 @@ impl App {
                 }
             }
             Key::Tap => self.ring_catch(),
+            Key::Taken(vk, shift) if self.letters.is_some() => self.letters_key(vk, shift),
             Key::Taken(vk, shift) if self.sketch_on() => self.board_key(vk, shift),
             Key::Taken(vk, shift) => self.ring_key(vk, shift),
             Key::Pick => self.ring_pick(),

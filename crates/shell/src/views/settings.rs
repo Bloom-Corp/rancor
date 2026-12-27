@@ -933,6 +933,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle("Win+Shift+D", tr("Draw on the screen: arrows, boxes and notes over everything"), k.draw, |c| c.keys.draw ^= true);
             l.toggle("Win+Shift+B", tr("The board: an endless page for boxes, arrows, cards and pictures"), k.board, |c| c.keys.board ^= true);
             l.toggle("Win+Shift+G", tr("Keep the last 30 seconds, while a profile has them"), k.replay, |c| c.keys.replay ^= true);
+            l.toggle("Win+F", tr("Letters on everything that can be clicked; type them to click, with Shift for the other button"), k.letters, |c| c.keys.letters ^= true);
             l.toggle(tr("The Windows key does nothing"), tr("For games. Ring and profiles still answer"), k.no_win, |c| c.keys.no_win ^= true);
             l.section(tr("All shortcuts"));
             for (k, t) in [

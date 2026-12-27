@@ -133,6 +133,7 @@ pub mod g {
     pub const GRID: char = '\u{F0E2}';
     pub const FORWARD: char = '\u{EB9D}';
     /// Somebody, without what is behind them.
+    pub const TRANSLATE: char = '\u{F2B7}';
     pub const CUTOUT: char = '\u{EE57}';
     pub const FULL: char = '\u{E740}';
     pub const SMILE: char = '\u{E76E}';

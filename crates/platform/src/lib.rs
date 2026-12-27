@@ -45,6 +45,7 @@ pub mod ports;
 pub mod power;
 pub mod privacy;
 pub mod procs;
+pub mod reader;
 pub mod remake;
 pub mod roll;
 pub mod room;

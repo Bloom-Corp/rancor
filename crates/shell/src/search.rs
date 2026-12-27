@@ -342,7 +342,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 35] = [
+    let commands: [(&'static str, char, Act); 36] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
@@ -355,6 +355,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Float in a corner", g::FLOAT, Act::Float(None)),
         (if st.film.is_some() { "Stop the recording" } else { "Record the screen" }, g::VIDEO, Act::Film),
         ("Keep the last 30 seconds", g::VIDEO, Act::Replay),
+        ("Click with the keyboard", g::KEYBOARD, Act::Letters),
         (if st.awake.is_some() { "Let the computer sleep" } else { "Stay awake" }, g::CUP, Act::Awake(if st.awake.is_some() { None } else { Some(i64::MAX) })),
         (if st.sound.deaf == Some(true) { "Turn the microphone on" } else { "Turn the microphone off" }, g::MIC, Act::Deafen),
         ("Do not disturb", g::MOON, Act::Set(std::rc::Rc::new(|c| c.alerts.do_not_disturb ^= true))),

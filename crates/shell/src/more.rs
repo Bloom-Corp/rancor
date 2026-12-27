@@ -57,6 +57,7 @@ impl App {
             Key::Draw => k.draw,
             Key::Board => k.board,
             Key::Replay => k.replay && self.st.replay,
+            Key::Letters => k.letters,
             Key::Halt => self.st.cfg.hands.on && !self.st.crew.guests.is_empty(),
             Key::Profile(n) => self.st.cfg.profiles.on && self.st.cfg.profiles.all.len() > n,
             _ => false,
