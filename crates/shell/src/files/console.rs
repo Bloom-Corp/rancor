@@ -1,7 +1,7 @@
 //! The terminal: command lines in tabs, or one that comes down from the top of the screen.
 use super::kit::{entry, sub, tick, Entry};
 use super::room::{hint, Body, Face, TOP};
-use super::sheet::{Look, Sheet};
+use super::sheet::{Look, Sheet, Tabbed};
 use super::win::{self, Button, Cursor, Ev};
 use super::{Env, Which, Wish};
 use crate::ui::g;
@@ -1164,42 +1164,14 @@ impl<const DROP: bool> Body for Console<DROP> {
         }
     }
     fn bar(&self, _: &Env, t: &mut Sheet<Act>) {
-        let c = t.c;
         let a = t.area;
         let items = vec![(g::SEARCH, tr("Find"), true, self.found.is_some(), Find), (g::SETTINGS, tr("Settings"), true, false, Tune), (g::ADD, tr("New tab"), true, false, New), (g::DOWN, tr("Other command lines"), true, false, Kinds)];
         let end = t.tools(a.right() - 4.0, a.cy(), items) - 12.0;
         if self.tabs.len() < 2 {
             return;
         }
-        let n = self.tabs.len() as f32;
-        let x = a.x - 6.0;
-        let w = ((end - x) / n).clamp(38.0, 210.0);
-        for (i, tab) in self.tabs.iter().enumerate() {
-            let r = rect(x + i as f32 * w, a.cy() - 15.0, w - 6.0, 30.0);
-            if r.right() > end {
-                break;
-            }
-            let on = i == self.here;
-            let title = tab.title();
-            if on {
-                t.draw(r, move |p| {
-                    p.fill(r.offset(0.0, 1.0), 15.0, Color::BLACK.alpha(if c.dark { 0.25 } else { 0.07 }));
-                    p.fill(r, 15.0, if c.dark { Color::WHITE.alpha(0.14) } else { Color::WHITE });
-                });
-            }
-            let shut = w > 90.0;
-            let label = rect(r.x + 14.0, r.y, r.w - if shut { 42.0 } else { 20.0 }, r.h);
-            if tab.news {
-                t.fill(rect(r.x + 6.0, r.cy() - 2.5, 5.0, 5.0), 2.5, c.accent);
-            }
-            t.text(&title, label, 12.5, if on { 600 } else { 450 }, if on { c.text } else { c.dim });
-            t.place(r, &title, if on { -1.0 } else { 15.0 }, Tab(tab.id));
-            if shut {
-                let b = rect(r.right() - 25.0, r.cy() - 10.0, 20.0, 20.0);
-                t.icon(g::CLOSE, b, 8.5, c.dim);
-                t.place(b, tr("Close"), 10.0, Shut(tab.id));
-            }
-        }
+        let v = self.tabs.iter().enumerate().map(|(i, x)| Tabbed { name: x.title(), on: i == self.here, dot: x.news, act: Tab(x.id), shut: Shut(x.id) }).collect();
+        t.tabs(end, v);
     }
     fn page(&self, _: &Env, t: &mut Sheet<Act>) {
         let Some(v) = &self.found else { return };
@@ -1641,7 +1613,7 @@ impl<const DROP: bool> Body for Console<DROP> {
         }
         Ok(())
     }
-    fn portrait(&self, e: &Env, f: &Face<Act>, p: &mut Painter) {
+    fn portrait(&mut self, e: &Env, f: &Face<Act>, p: &mut Painter) {
         if self.tabs.is_empty() {
             return;
         }

@@ -270,6 +270,47 @@ pub fn pressed(k: VIRTUAL_KEY) -> bool {
 pub fn holds(k: VIRTUAL_KEY) -> bool {
     unsafe { GetAsyncKeyState(k.0 as i32) < 0 }
 }
+/// Text in the old code of this computer's language.
+pub fn old_text(b: &[u8]) -> String {
+    use windows::Win32::Globalization::*;
+    if b.is_empty() {
+        return String::new();
+    }
+    unsafe {
+        let mut v = vec![0u16; MultiByteToWideChar(CP_ACP, Default::default(), b, None) as usize];
+        MultiByteToWideChar(CP_ACP, Default::default(), b, Some(&mut v));
+        String::from_utf16_lossy(&v)
+    }
+}
+/// The other way round. `None`: it has no sign for one of the letters.
+pub fn to_old(s: &str) -> Option<Vec<u8>> {
+    use windows::Win32::Globalization::*;
+    if s.is_empty() {
+        return Some(vec![]);
+    }
+    unsafe {
+        let w: Vec<u16> = s.encode_utf16().collect();
+        let mut v = vec![0u8; WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, &w, None, None, None) as usize];
+        let mut lost = BOOL(0);
+        WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, &w, Some(&mut v), None, Some(&mut lost));
+        (!lost.as_bool()).then_some(v)
+    }
+}
+/// Write a file so that the old one is whole until the new one is, and who may read it stays as it was.
+pub fn write_over(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use windows::Win32::Storage::FileSystem::{ReplaceFileW, REPLACE_FILE_FLAGS};
+    let beside = path.with_file_name(format!("~{}.{}.tmp", path.file_name().unwrap_or_default().to_string_lossy(), std::process::id()));
+    let whole = path.exists() && std::fs::File::create(&beside).and_then(|mut f| f.write_all(bytes).and_then(|_| f.sync_all())).is_ok() && unsafe { ReplaceFileW(&HSTRING::from(path), &HSTRING::from(beside.as_path()), None, REPLACE_FILE_FLAGS(0), None, None) }.is_ok();
+    if whole {
+        return Ok(());
+    }
+    let _ = std::fs::remove_file(&beside);
+    // A new file, or a place where only this very file may be written.
+    let mut f = std::fs::File::create(path)?;
+    f.write_all(bytes)?;
+    f.sync_all()
+}
 pub fn monitor_at(x: i32, y: i32) -> isize {
     unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST).0 as isize }
 }

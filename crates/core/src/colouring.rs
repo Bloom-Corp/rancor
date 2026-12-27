@@ -53,6 +53,11 @@ pub enum Inside {
     Ticks,
 }
 
+/// Words with a meaning of their own, in any language.
+fn is_word(w: &str) -> bool {
+    static ALL: std::sync::LazyLock<std::collections::HashSet<&str>> = std::sync::LazyLock::new(|| WORDS.split_whitespace().collect());
+    ALL.contains(w)
+}
 /// The coloured parts of one line, in order, as bytes of it.
 pub fn line(s: &str, t: Tongue, state: &mut Inside) -> Vec<(Range<usize>, Tint)> {
     let mut out = vec![];
@@ -138,7 +143,7 @@ pub fn line(s: &str, t: Tongue, state: &mut Inside) -> Vec<(Range<usize>, Tint)>
                     Some(Tint::Name)
                 } else if t.tags {
                     after.starts_with('=').then_some(Tint::Name)
-                } else if WORDS.contains(&format!(" {w} ")) {
+                } else if is_word(w) {
                     Some(Tint::Word)
                 } else {
                     (s[i + n..].starts_with(['(', '!']) || (w.starts_with(|c: char| c.is_ascii_uppercase()) && w.bytes().any(|c| c.is_ascii_lowercase()))).then_some(Tint::Name)

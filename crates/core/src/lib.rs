@@ -13,6 +13,7 @@ pub mod config;
 pub mod convert;
 pub mod date;
 pub mod desk;
+pub mod doc;
 pub mod dock;
 pub mod edit;
 pub mod emoji;

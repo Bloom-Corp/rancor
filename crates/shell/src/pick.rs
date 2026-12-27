@@ -70,6 +70,21 @@ pub fn place(name: &str) -> Option<String> {
     }
 }
 
+/// Let the user choose where any file goes. Blocks as well.
+pub fn put(name: &str, folder: &str) -> Option<String> {
+    unsafe {
+        CoUninitialize();
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let d: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_ALL).ok()?;
+        d.SetFileName(&HSTRING::from(name)).ok()?;
+        if let Ok(f) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(folder), None) {
+            let _ = d.SetFolder(&f);
+        }
+        d.Show(None).ok()?;
+        d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok().map(rancor_platform::util::take)
+    }
+}
+
 /// Where the pointer is while a colour is being picked: x above, y below.
 static AT: AtomicI64 = AtomicI64::new(0);
 static STATE: AtomicU8 = AtomicU8::new(IDLE);

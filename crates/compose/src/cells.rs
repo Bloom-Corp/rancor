@@ -122,6 +122,45 @@ impl Cells {
         let ids: Vec<u16> = ids.into_iter().map(|i| if i == 0 { blank } else { i }).collect();
         p.glyphs(&self.faces[bold as usize + slant as usize * 2], self.size, &ids, &wide, (x, y + self.base), color);
     }
+    /// Any text from a column on: with tabs, wide letters and those of other faces. `wide` says how many columns a
+    /// letter takes there. Answers the column after it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn write(&self, p: &Painter, s: &str, (x, y): (f32, f32), mut col: usize, wide: impl Fn(char, usize) -> usize, scale: f32, color: Color, bold: bool, slant: bool) -> usize {
+        let at = |col: usize| x + col as f32 * self.w;
+        let mut run: Vec<char> = vec![];
+        let mut from = col;
+        let mut it = s.chars().peekable();
+        while let Some(c) = it.next() {
+            let n = wide(c, col);
+            if n == 1 && c >= ' ' && !(0x2500..0x25A0).contains(&(c as u32)) && self.has(c) && it.peek().is_none_or(|d| wide(*d, col + 1) > 0) {
+                if run.is_empty() {
+                    from = col;
+                }
+                run.push(c);
+                col += 1;
+                continue;
+            }
+            self.draw(p, &run, at(from), y, color, bold, slant);
+            run.clear();
+            if c == '\t' {
+                col += n;
+                continue;
+            }
+            if !self.shape(p, c, at(col), y, scale, color) {
+                // With everything that is put on top of it.
+                let mut g = String::from(c);
+                while let Some(d) = it.next_if(|d| wide(*d, col) == 0 || g.ends_with('\u{200d}')) {
+                    g.push(d);
+                }
+                if c >= ' ' {
+                    self.guest(p, &g, at(col), y, n.max(1), color);
+                }
+            }
+            col += n;
+        }
+        self.draw(p, &run, at(from), y, color, bold, slant);
+        col
+    }
     /// One letter of another face, in this many cells.
     pub fn guest(&self, p: &Painter, s: &str, x: f32, y: f32, cells: usize, color: Color) {
         let r = rect(x, y, self.w * cells as f32, self.h);

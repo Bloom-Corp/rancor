@@ -86,7 +86,7 @@ pub trait Body: Sized + 'static {
         Ok(())
     }
     /// What has layers of its own paints them into a picture of the window here.
-    fn portrait(&self, e: &Env, f: &Face<Self::Act>, p: &mut Painter) {}
+    fn portrait(&mut self, e: &Env, f: &Face<Self::Act>, p: &mut Painter) {}
     /// It is made and painted, and is to be seen.
     fn show(&mut self, e: &mut Env, f: &mut Face<Self::Act>) {
         f.s.show();

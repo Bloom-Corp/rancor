@@ -716,7 +716,7 @@ impl Body for Clock {
         }
         Ok(())
     }
-    fn portrait(&self, e: &Env, f: &Face<Act>, p: &mut Painter) {
+    fn portrait(&mut self, e: &Env, f: &Face<Act>, p: &mut Painter) {
         if self.tab == self::Tab::Watch {
             let a = f.area();
             self.digits(p, a.x + (a.w - (6.0 * 42.0 + 40.0)) / 2.0, super::room::TOP + 18.0, e.pal.text);

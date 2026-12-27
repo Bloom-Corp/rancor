@@ -22,6 +22,7 @@ mod centre;
 mod clock;
 mod console;
 mod sums;
+mod text;
 
 pub use art::app as icon;
 use board::Paper;
@@ -168,6 +169,7 @@ fn room(e: &mut Env, which: Which, what: &str) -> Result<Box<dyn Window>> {
         Which::Clock => Box::new(Room::<clock::Clock>::new(e, what)?),
         Which::Terminal => Box::new(Room::<console::Console<false>>::new(e, what)?),
         Which::Drop => Box::new(Room::<console::Console<true>>::new(e, what)?),
+        Which::Text => Box::new(Room::<text::Text>::new(e, what)?),
         _ => Box::new(Room::<sums::Sums>::new(e, what)?),
     })
 }
@@ -180,7 +182,7 @@ pub fn terminal(dir: &str) {
 }
 /// Does this one run in a process of its own? `what`: its name, and what it is to open.
 pub fn apart(what: &str) -> bool {
-    matches!(what.split('\n').next().and_then(Which::from), Some(Which::Terminal | Which::Drop))
+    matches!(what.split('\n').next().and_then(Which::from), Some(Which::Terminal | Which::Drop | Which::Text))
 }
 /// Is it a file with a board in it?
 pub fn is_board(path: &str) -> bool {

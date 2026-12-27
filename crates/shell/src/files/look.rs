@@ -65,8 +65,8 @@ enum Found {
 }
 
 /// A piece of a Markdown document in its place.
-struct Laid {
-    r: Rect,
+pub(super) struct Laid {
+    pub r: Rect,
     what: Block,
     size: f32,
     /// Columns of a table and heights of its rows.
@@ -2189,7 +2189,7 @@ fn svg_size(b: &[u8]) -> (f32, f32) {
 fn mono(at: Range<usize>, color: Option<Color>) -> Run {
     Run { at, mono: true, color, ..Default::default() }
 }
-fn tint(t: Tint, c: &Palette) -> Color {
+pub(super) fn tint(t: Tint, c: &Palette) -> Color {
     let (d, l) = match t {
         Tint::Word => (0xff7ab2, 0xad3da4),
         Tint::String => (0xff8170, 0xd12f1b),
@@ -2271,7 +2271,7 @@ fn runs(l: &Line, c: Option<&Palette>) -> Vec<Run> {
         .collect()
 }
 const BODY: f32 = 14.5;
-fn lay(sh: &rancor_compose::painter::Shared, blocks: &[Block], w: f32) -> Vec<Laid> {
+pub(super) fn lay(sh: &rancor_compose::painter::Shared, blocks: &[Block], w: f32) -> Vec<Laid> {
     let wide = (w - 72.0).min(720.0);
     let x = (w - wide) / 2.0;
     let mut y = 26.0;
@@ -2309,7 +2309,7 @@ fn lay(sh: &rancor_compose::painter::Shared, blocks: &[Block], w: f32) -> Vec<La
     }
     out
 }
-fn draw_block(p: &Painter, c: &Palette, l: &Laid) {
+pub(super) fn draw_block(p: &Painter, c: &Palette, l: &Laid) {
     let r = l.r;
     let text = |t: &Line, r: Rect, size: f32, weight: u16, col: Color| {
         p.rich(&t.text, r, TextStyle { wrap: true, ..style(size, weight, col, Align::Left) }, &runs(t, Some(c)));

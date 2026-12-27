@@ -7,6 +7,7 @@ use rancor_compose::painter::Shared;
 use rancor_compose::{Align, Bitmap, Painter, TextStyle};
 use rancor_core::color::{rgb, Color, Palette};
 use rancor_core::edit::TextBox;
+use rancor_core::i18n::tr;
 use rancor_core::listing::Item;
 use rancor_core::{rect, Rect};
 use std::collections::HashMap;
@@ -121,6 +122,14 @@ pub enum Look {
     Bad,
 }
 
+pub struct Tabbed<A> {
+    pub name: String,
+    pub on: bool,
+    /// Something is new or not saved in it.
+    pub dot: bool,
+    pub act: A,
+    pub shut: A,
+}
 /// What an app writes on.
 pub struct Sheet<'a, A> {
     pub c: Palette,
@@ -373,6 +382,36 @@ impl<'a, A> Sheet<'a, A> {
         let h = self.sh.measure(sub, 13.0, 400, Some(w)).1;
         self.put(sub, rect(a.cx() - w / 2.0, y + 86.0, w, h + 4.0), TextStyle { size: 13.0, weight: 400, align: Align::Center, color: c.dim, wrap: true });
         self.y = y + 100.0 + h;
+    }
+    /// Tabs in the bar, from the beginning of the area to `end`.
+    pub fn tabs(&mut self, end: f32, v: Vec<Tabbed<A>>) {
+        let c = self.c;
+        let a = self.area;
+        let x = a.x - 6.0;
+        let w = ((end - x) / v.len().max(1) as f32).clamp(38.0, 210.0);
+        // The one that is open can always be seen.
+        let fit = (((end - x) / w) as usize).max(1);
+        let skip = v.iter().position(|t| t.on).map_or(0, |i| (i + 1).saturating_sub(fit));
+        for (i, tab) in v.into_iter().skip(skip).take(fit).enumerate() {
+            let r = rect(x + i as f32 * w, a.cy() - 15.0, w - 6.0, 30.0);
+            if tab.on {
+                self.draw(r, move |p| {
+                    p.fill(r.offset(0.0, 1.0), 15.0, Color::BLACK.alpha(if c.dark { 0.25 } else { 0.07 }));
+                    p.fill(r, 15.0, if c.dark { Color::WHITE.alpha(0.14) } else { Color::WHITE });
+                });
+            }
+            let wide = w > 90.0;
+            if tab.dot {
+                self.fill(rect(r.x + 6.0, r.cy() - 2.5, 5.0, 5.0), 2.5, c.accent);
+            }
+            self.text(&tab.name, rect(r.x + 14.0, r.y, r.w - if wide { 42.0 } else { 20.0 }, r.h), 12.5, if tab.on { 600 } else { 450 }, if tab.on { c.text } else { c.dim });
+            self.place(r, &tab.name, if tab.on { -1.0 } else { 15.0 }, tab.act);
+            if wide {
+                let b = rect(r.right() - 25.0, r.cy() - 10.0, 20.0, 20.0);
+                self.icon(g::CLOSE, b, 8.5, c.dim);
+                self.place(b, tr("Close"), 10.0, tab.shut);
+            }
+        }
     }
     /// Buttons in one piece of glass at the right end of `x`. Answers where they begin.
     pub fn tools(&mut self, x: f32, cy: f32, items: Vec<(char, &str, bool, bool, A)>) -> f32 {
