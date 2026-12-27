@@ -23,6 +23,19 @@ impl Camera {
     /// Switches it on, which takes a moment. The thread that did it also switches it off.
     pub fn open(tell: impl FnOnce(std::result::Result<Camera, Why>) + Send + 'static) {
         crate::util::thread("camera", move || {
+            // For tests: a film in place of whoever sits there.
+            if let Some(p) = std::env::var_os("RANCOR_CAMERA") {
+                let film = || -> Result<MediaPlayer> {
+                    let p = windows::Storage::StorageFile::GetFileFromPathAsync(&HSTRING::from(p.as_os_str()))?.join()?;
+                    let player = MediaPlayer::new()?;
+                    player.SetIsMuted(true)?;
+                    player.SetIsLoopingEnabled(true)?;
+                    player.SetSource(&MediaSource::CreateFromStorageFile(&p)?.cast::<windows::Media::Playback::IMediaPlaybackSource>()?)?;
+                    player.Play()?;
+                    Ok(player)
+                };
+                return tell(film().map(|player| Camera { player, _on: channel().0 }).map_err(|_| Why::None));
+            }
             let it = find().and_then(|f| f.map(|(group, id)| start(&group, &id)).transpose());
             let (player, capture) = match it {
                 Ok(Some(x)) => x,

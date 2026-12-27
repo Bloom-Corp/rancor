@@ -120,6 +120,9 @@ fn blocks(st: &State) -> Vec<Block> {
             if let Some(m) = st.mode {
                 v.push(Block::Modes(m));
             }
+            if st.replay {
+                v.push(Block::Button(g::VIDEO, tr("Keep the last 30 seconds"), Act::Replay));
+            }
             let free = !st.cfg.keys.no_win;
             let film = st.film.is_some();
             v.push(Block::Tiles(vec![
@@ -438,6 +441,13 @@ pub(super) fn page(l: &mut List) {
     l.switch(tr("Stay awake"), "", p.awake, change(n, |p| p.awake ^= true));
     l.switch(tr("Dim the rest"), tr("Everything but the window in front gets darker"), p.dim, change(n, |p| p.dim ^= true));
     l.switch(tr("The Windows key does nothing"), tr("For games. Ring and profiles still answer"), p.no_win, change(n, |p| p.no_win ^= true));
+
+    l.switch(
+        &crate::filming::kept_name(),
+        tr("They stay in memory and are gone unless you press Win+Shift+G. The graphics card films all the time for that"),
+        p.replay,
+        change(n, |p| p.replay ^= true),
+    );
 
     l.section(tr("Opens with it"));
     for t in &p.open {

@@ -47,6 +47,7 @@ pub mod release;
 pub mod removal;
 pub mod repo;
 pub mod ring;
+pub mod rules;
 pub mod run;
 pub mod search;
 pub mod shake;

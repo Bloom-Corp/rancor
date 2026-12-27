@@ -305,6 +305,22 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Live
         }
+        "settings-files" => {
+            let mut v = rancor_core::rules::ready();
+            v[0].on = true;
+            v.truncate(4);
+            v.remove(2);
+            st.cfg.rules = v;
+            st.sights = vec![
+                crate::rules::Sight { next: Some(st.now + 90_000), ..Default::default() },
+                crate::rules::Sight { files: ["Steam Setup.exe", "OBS-31.exe", "vc_redist.x64.exe", "python-3.13.msi", "Zed.exe"].map(String::from).to_vec(), ..Default::default() },
+                crate::rules::Sight { trouble: Some(crate::rules::Trouble::Gone), ..Default::default() },
+            ];
+            st.rule = 1;
+            st.kept = (true, false);
+            st.diary.add(rancor_core::rules::Deed { at: st.now - 7000, files: 12, rule: format!("{}: {}", crate::rules::title(&st.cfg.rules[0]), crate::rules::what(&st.cfg.rules[0])), ..Default::default() });
+            What::Settings(Page::Files)
+        }
         "settings-agents" => {
             crate::hands::sample(st, "ask");
             What::Settings(Page::Agents)

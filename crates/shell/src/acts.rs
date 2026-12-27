@@ -130,6 +130,10 @@ impl App {
                 self.close(false);
                 self.float(h);
             }
+            Act::Replay => {
+                self.close(false);
+                self.save_replay();
+            }
             Act::Film if self.st.film.is_some() => {
                 self.close(false);
                 self.end_film();
@@ -728,6 +732,24 @@ impl App {
                 self.st.drafts.remove(&Field::Profile);
                 self.st.editing = n;
                 self.dirty |= topic::VIEW;
+            }
+            Act::Rule(n) => {
+                self.st.rule = n;
+                self.dirty |= topic::VIEW;
+            }
+            Act::NewRule(r) => {
+                self.st.rule = self.st.cfg.rules.len();
+                self.set(move |c| c.rules.push(r));
+            }
+            Act::RuleFolder(n, to) => jobs::choose_rule(&self.link, n, to),
+            Act::Unrule(at, rule) => self.unrule(at, &rule),
+            Act::Forget(model) => {
+                if model {
+                    rancor_platform::cutout::forget();
+                } else {
+                    rancor_platform::paper::Signature::forget();
+                }
+                self.look_at_rules();
             }
             Act::NewProfile => {
                 let names: Vec<String> = self.st.cfg.profiles.all.iter().map(|p| p.name.clone()).collect();

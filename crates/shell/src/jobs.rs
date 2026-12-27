@@ -56,6 +56,10 @@ pub enum Msg {
     /// A film has begun; it is complete, or what went wrong.
     Rolling,
     Filmed(String, Result<(), String>),
+    /// The camera for a film.
+    Face(Result<rancor_platform::camera::Camera, rancor_platform::camera::Why>),
+    /// What became of the last moments, and of which turn.
+    Kept(u32, rancor_platform::film::Kept),
     Read(String),
     /// The pointer moves with something dragged out of the stash.
     Dragged,
@@ -154,6 +158,14 @@ pub enum Msg {
     ChosenFilm(String),
     /// This opens with that profile.
     ChosenOpen(usize, String),
+    /// A folder for a rule, and whether things go there.
+    ChosenRule(Option<usize>, bool, String),
+    RulesMoved,
+    /// What the rules have done, and when to look again.
+    Ruled(Vec<rancor_core::rules::Deed>, Option<i64>),
+    Unruled(bool),
+    /// What they would do; and whether the model and a signature are here.
+    Sights(Vec<crate::rules::Sight>, (bool, bool)),
     Dev(crate::state::Dev),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
@@ -858,6 +870,14 @@ pub fn choose_open(link: &Link, n: usize, folder: bool) {
         let p = if folder { crate::pick::folder() } else { crate::pick::file(crate::pick::Kind::Any) };
         if let Some(p) = p {
             link.send(Msg::ChosenOpen(n, p));
+        }
+    });
+}
+pub fn choose_rule(link: &Link, n: Option<usize>, to: bool) {
+    let link = link.clone();
+    thread("open", move || {
+        if let Some(p) = crate::pick::folder() {
+            link.send(Msg::ChosenRule(n, to, p));
         }
     });
 }

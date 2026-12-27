@@ -407,6 +407,17 @@ fn flash(f: &mut Flow, st: &State) {
             f.text(if *undo { tr("Undo") } else { tr("Show") }, 13.0, 600, BLUE.mix(Color::WHITE, 0.25));
             f.gap(16.0);
         }
+        Flash::Tidied(n) => {
+            f.gap(14.0);
+            f.add(18.0, |ui, r| ui.p.icon(g::FOLDER, r, 15.0, GREEN));
+            f.gap(9.0);
+            f.text(tr("Tidied up"), 13.0, 600, c.text);
+            f.gap(7.0);
+            f.text(&rancor_core::i18n::plural(*n as u64, "file", "files", ["plik", "pliki", "plików"]), 13.0, 400, c.dim);
+            f.gap(14.0);
+            f.text(tr("Undo"), 13.0, 600, BLUE.mix(Color::WHITE, 0.25));
+            f.gap(16.0);
+        }
         Flash::Copied(t) => {
             f.gap(14.0);
             f.add(16.0, |ui, r| ui.p.icon(g::CHECK, r, 13.0, GREEN));

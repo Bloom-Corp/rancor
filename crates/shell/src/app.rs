@@ -53,6 +53,12 @@ pub enum Tick {
     Rates,
     /// May the new version be put in place now?
     Itself,
+    /// The keys shown in a film go.
+    Caps,
+    /// Keep the last moments again.
+    Replay,
+    /// A file is old enough for a rule, or something came into a folder with one.
+    Rules,
     /// Which servers run, and what has changed in the folders with code?
     Dev,
     Second,
@@ -238,6 +244,12 @@ pub struct App {
     /// The next one is a film.
     pub film_next: bool,
     pub film: Option<os::film::Film>,
+    /// The keys and the camera beside it.
+    pub beside: Option<crate::filming::Beside>,
+    /// The last moments of a screen, which screen, and how often that was begun.
+    pub replay: Option<(os::film::Replay, isize)>,
+    pub replay_turn: u32,
+    pub rules: crate::rules::Rules,
     pub float: Option<crate::float::Float>,
     pub ring: Option<crate::ring::Ring>,
     pub basket: Option<crate::basket::Basket>,
@@ -431,6 +443,10 @@ impl App {
             snap_mode_next: Default::default(),
             film_next: false,
             film: None,
+            beside: None,
+            replay: None,
+            replay_turn: 0,
+            rules: Default::default(),
             float: None,
             ring: None,
             basket: None,
@@ -524,6 +540,7 @@ impl App {
         a.windows();
         a.shelve();
         a.watch_loads();
+        a.start_rules();
         a.phone_changed(&Default::default());
         if a.st.cfg.share.on {
             a.share_changed();
@@ -942,6 +959,9 @@ impl App {
             }
             Tick::Mission => self.drop_mission(),
             Tick::Snap => self.snap_tick(),
+            Tick::Caps => self.caps_gone(),
+            Tick::Replay => self.take_over(),
+            Tick::Rules => self.run_rules(),
             Tick::Passing => {
                 if let Some(p) = self.passing.take() {
                     let ours = self.screens.iter().any(|s| s.input == p.holder);
@@ -1129,7 +1149,15 @@ impl App {
     // What the system says.
 
     fn event(&mut self, e: Ev) {
-        if self.snap_event(&e) || self.ring_event(&e) || self.clean_event(&e) || self.sketch_event(&e) || self.mission_event(&e) || self.float_event(&e) || self.basket_event(&e) {
+        if self.snap_event(&e)
+            || self.ring_event(&e)
+            || self.clean_event(&e)
+            || self.sketch_event(&e)
+            || self.mission_event(&e)
+            || self.float_event(&e)
+            || self.beside_event(&e)
+            || self.basket_event(&e)
+        {
             return;
         }
         match e {
@@ -1459,7 +1487,7 @@ impl App {
                     let new = |now: &[String], was: &[String]| now.iter().find(|n| !was.contains(n)).cloned();
                     let who = new(&v.camera, &st.in_use.camera).map(|n| (n, true)).or_else(|| new(&v.microphone, &st.in_use.microphone).map(|n| (n, false)));
                     // Our own mirror is no news.
-                    if let Some((who, camera)) = who.filter(|w| !(w.1 && self.looks)) {
+                    if let Some((who, camera)) = who.filter(|w| !(w.1 && (self.looks || self.beside.is_some()))) {
                         self.flash(Flash::Using(who, camera), 3000);
                     }
                 }
@@ -1524,6 +1552,8 @@ impl App {
             Msg::Read(t) => self.read_out(t),
             Msg::Rolling => st.film = st.film.map(|_| Instant::now()),
             Msg::Filmed(path, r) => self.filmed(path, r),
+            Msg::Face(c) => self.face_seen(c),
+            Msg::Kept(n, k) => self.kept(n, k),
             Msg::Dragged => self.drag_on(),
             Msg::Taken(yes) => self.taken(yes),
             Msg::Icon(k, p) => {
@@ -1787,6 +1817,26 @@ impl App {
                     p.open.push(path);
                 }
             }),
+            Msg::ChosenRule(n, to, path) => {
+                if n.is_none() {
+                    self.st.rule = self.st.cfg.rules.len();
+                }
+                self.set(move |c| match n {
+                    None => c.rules.push(rancor_core::rules::Rule { folder: path, days: 30, ..Default::default() }),
+                    Some(n) => {
+                        if let Some(r) = c.rules.get_mut(n) {
+                            *if to { &mut r.to } else { &mut r.folder } = path;
+                        }
+                    }
+                });
+            }
+            Msg::RulesMoved => self.after(Tick::Rules, 3000),
+            Msg::Ruled(v, next) => self.ruled(v, next),
+            Msg::Unruled(ok) => self.unruled(ok),
+            Msg::Sights(v, kept) => {
+                (st.sights, st.kept) = (v, kept);
+                self.dirty |= topic::VIEW;
+            }
             Msg::Dev(d) => {
                 self.st.dev = d;
                 self.dirty |= topic::VIEW;
@@ -1984,6 +2034,7 @@ impl App {
 
     /// Hide the taskbar, take the keys: whatever the settings say.
     pub fn take_over(&mut self) {
+        self.look_at_replay();
         let g = &self.st.cfg.general;
         let on = !self.run.trial;
         keys::WIN.store(on && g.win_key, Relaxed);
@@ -2698,6 +2749,9 @@ impl App {
         if !matches!(w, What::Settings(Page::Phone)) {
             self.stop_meeting();
         }
+        if matches!(w, What::Settings(Page::Files)) {
+            self.look_at_rules();
+        }
         match w {
             What::Start => {
                 self.st.picked.clear();
@@ -3275,6 +3329,10 @@ impl App {
         if was.bar.stacks != now.bar.stacks || was.bar.places != now.bar.places || was.bar.style != now.bar.style {
             self.shelve();
         }
+        if was.rules != now.rules {
+            self.start_rules();
+            self.show_rules();
+        }
         if was.island != now.island || was.bar.style != now.bar.style {
             self.watch_loads();
             self.after(Tick::Restyle, 0);
@@ -3340,6 +3398,8 @@ impl App {
     fn leave(&mut self) {
         self.gate = Default::default();
         self.film = None;
+        self.beside = None;
+        self.replay = None;
         self.float = None;
         self.drop_ring();
         self.drop_basket();

@@ -259,6 +259,10 @@ pub fn monitor_at(x: i32, y: i32) -> isize {
     unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST).0 as isize }
 }
 
+/// The screen that has most of this window.
+pub fn monitor_of(h: isize) -> isize {
+    unsafe { MonitorFromWindow(hwnd(h), MONITOR_DEFAULTTONEAREST).0 as isize }
+}
 /// Does a program here open links that start like this?
 pub fn has_scheme(name: &str) -> bool {
     use windows::Win32::System::Registry::HKEY_CLASSES_ROOT;
@@ -352,6 +356,17 @@ pub fn thread_alone(name: &str, f: impl FnOnce() + Send + 'static) {
     });
 }
 
+/// The same for work with files that the shell does. It can be waited for.
+pub fn shell_thread(name: &str, f: impl FnOnce() + Send + 'static) -> Option<std::thread::JoinHandle<()>> {
+    let run = move || unsafe {
+        let ole = windows::Win32::System::Ole::OleInitialize(None);
+        f();
+        if ole.is_ok() {
+            windows::Win32::System::Ole::OleUninitialize();
+        }
+    };
+    std::thread::Builder::new().name(name.into()).spawn(run).ok()
+}
 pub fn process_path(pid: u32) -> Option<String> {
     unsafe {
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;

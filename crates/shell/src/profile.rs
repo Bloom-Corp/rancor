@@ -71,6 +71,9 @@ impl Wish {
 impl App {
     pub fn load_profile(&mut self) {
         self.worn = store::load::<Option<Worn>>(&file("profile.json"));
+        if self.worn.is_some() {
+            self.after(Tick::Replay, 1500);
+        }
         let Some(w) = &self.worn else { return };
         self.st.profile = self.st.cfg.profiles.named(&w.name).map(|p| (p.kind, p.name.clone()));
         if self.run.trial || self.run.hands_off {
@@ -124,6 +127,7 @@ impl App {
         self.st.profile = to.as_ref().map(|p| (p.kind, p.name.clone()));
         let next = t.clone();
         self.set(move |c| next.write(c));
+        self.later(Tick::Replay, 300);
         if t.awake != now.awake {
             self.st.awake = t.awake.then_some(i64::MAX);
             self.cancel(Tick::Awake);

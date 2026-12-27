@@ -66,6 +66,8 @@ pub struct Profile {
     /// The Windows key does nothing.
     pub no_win: bool,
     pub dim: bool,
+    /// The last half minute of the screen stays in memory, to be kept if it was good.
+    pub replay: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub glass: Option<Glass>,
     #[serde(skip_serializing_if = "Option::is_none")]

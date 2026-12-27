@@ -342,7 +342,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 34] = [
+    let commands: [(&'static str, char, Act); 35] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
@@ -354,6 +354,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Screenshot", g::PICTURE, Act::Snap(Mode::Area)),
         ("Float in a corner", g::FLOAT, Act::Float(None)),
         (if st.film.is_some() { "Stop the recording" } else { "Record the screen" }, g::VIDEO, Act::Film),
+        ("Keep the last 30 seconds", g::VIDEO, Act::Replay),
         (if st.awake.is_some() { "Let the computer sleep" } else { "Stay awake" }, g::CUP, Act::Awake(if st.awake.is_some() { None } else { Some(i64::MAX) })),
         (if st.sound.deaf == Some(true) { "Turn the microphone on" } else { "Turn the microphone off" }, g::MIC, Act::Deafen),
         ("Do not disturb", g::MOON, Act::Set(std::rc::Rc::new(|c| c.alerts.do_not_disturb ^= true))),
@@ -382,7 +383,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Save the settings to a file", g::SAVE, Act::Backup(true)),
     ];
     for (name, glyph, act) in commands {
-        if name == "Weather" && st.weather.is_none() || matches!(act, Act::Deafen) && st.sound.deaf.is_none() {
+        if name == "Weather" && st.weather.is_none() || matches!(act, Act::Deafen) && st.sound.deaf.is_none() || matches!(act, Act::Replay) && !st.replay {
             continue;
         }
         if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {

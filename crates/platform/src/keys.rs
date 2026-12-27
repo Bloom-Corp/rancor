@@ -84,11 +84,15 @@ pub enum Key {
     /// The right button went down on a window with the Windows key held, and was let go again.
     Pick,
     Picked,
+    /// A key went down while `SHOWN`, and what was held with it: a bit each for Ctrl, Alt, Shift and the Windows key.
+    Shown(u16, u8),
+    /// Win+Shift+G: keep what has just been on the screen.
+    Replay,
     /// The keyboard has been cleaned: both Shift keys were pressed, or the time was up.
     Cleaned,
 }
 /// Those with Win, each on its own switch: the key, whether Shift is held, what it is.
-pub const EXTRA: [(u16, bool, Key); 17] = [
+pub const EXTRA: [(u16, bool, Key); 18] = [
     (0x52, false, Key::Run),
     (0x45, false, Key::Files),
     (0x49, false, Key::Settings),
@@ -106,6 +110,7 @@ pub const EXTRA: [(u16, bool, Key); 17] = [
     (0x73, false, Key::Profile(3)),
     (0x1b, false, Key::Halt),
     (0x42, true, Key::Board),
+    (0x47, true, Key::Replay),
 ];
 /// A bit for each of those that are on, in the same order.
 pub static MORE: AtomicU32 = AtomicU32::new(0);
@@ -128,6 +133,12 @@ static EXPAND: AtomicBool = AtomicBool::new(false);
 pub fn set_shorts(v: Vec<(String, String)>) {
     EXPAND.store(!v.is_empty(), Relaxed);
     *SHORTS.write().unwrap() = v;
+}
+/// The shell hears of every key that goes down: a film is made that shows them.
+pub static SHOWN: AtomicBool = AtomicBool::new(false);
+/// What is printed on this key.
+pub fn face(vk: u16) -> Option<char> {
+    char::from_u32(unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_CHAR) } & 0x7fff_ffff).filter(|c| *c != '\0')
 }
 /// Alt with something on the pointer opens the ring for it.
 pub static HAND: AtomicBool = AtomicBool::new(false);
@@ -428,7 +439,7 @@ impl Machine {
             if !self.alt && !self.down[VK_LCONTROL.0 as usize] && !self.down[VK_RCONTROL.0 as usize] {
                 let extra = EXTRA.iter().enumerate().find(|(i, e)| on.more & (1 << i) != 0 && (e.0, e.1) == (vk, self.shift)).map(|(_, e)| e.2);
                 let k = match vk {
-                    _ if on.no_win && !matches!(extra, Some(Key::Ring | Key::Profile(_) | Key::Halt)) => {
+                    _ if on.no_win && !matches!(extra, Some(Key::Ring | Key::Profile(_) | Key::Halt | Key::Replay)) => {
                         self.kept = true;
                         return Verdict { swallow: true, ..Default::default() };
                     }
@@ -678,6 +689,14 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     }
                     if v == VK_SNAPSHOT || down && v == VK_S && held(VK_SHIFT) && (held(VK_LWIN) || held(VK_RWIN)) {
                         SNIP.store(GetTickCount64(), Relaxed);
+                    }
+                    if down && SHOWN.load(Relaxed) && !m.down[k.vkCode as usize & 255] {
+                        // The right Alt writes letters in many languages, and comes with Ctrl.
+                        let writes = held(VK_RMENU) && held(VK_CONTROL);
+                        let with = [!writes && held(VK_CONTROL), !writes && held(VK_MENU), held(VK_SHIFT), held(VK_LWIN) || held(VK_RWIN)];
+                        if let Some(p) = post.as_ref() {
+                            p(Key::Shown(k.vkCode as u16, with.iter().enumerate().fold(0, |v, (i, on)| v | (*on as u8) << i)));
+                        }
                     }
                     m.agree(k.vkCode as u16, Held { win: held(VK_LWIN) || held(VK_RWIN), alt: held(VK_MENU), shift: held(VK_SHIFT), ctrl: held(VK_CONTROL) });
                     if on.switching && !m.alt && !held(VK_MENU) {

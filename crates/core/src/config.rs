@@ -191,6 +191,8 @@ pub struct Config {
     pub themes: Themes,
     pub input: Input,
     pub keys: Keys,
+    /// What happens by itself to files in folders.
+    pub rules: Vec<crate::rules::Rule>,
     pub feeds: Feeds,
     pub ai: Ai,
     /// What agents may do on this computer.
@@ -215,6 +217,12 @@ pub struct General {
     /// A film of the screen has what the computer plays, and what the microphone hears.
     pub film_sound: bool,
     pub film_mic: bool,
+    /// Where is clicked while it is made becomes a place to come closer to.
+    pub film_zoom: bool,
+    /// Keys are to be seen in it, except what is typed.
+    pub film_keys: bool,
+    /// The camera is in a corner of it.
+    pub film_face: bool,
     pub media_keys: bool,
     /// Folders open in Files instead of Explorer, when it is we who open them.
     pub files: bool,
@@ -554,12 +562,14 @@ pub struct Keys {
     pub lang: bool,
     pub draw: bool,
     pub board: bool,
+    /// Win+Shift+G: what has just been on the screen becomes a film, if a profile keeps it.
+    pub replay: bool,
     /// The Windows key itself does nothing, as games like it.
     pub no_win: bool,
 }
 impl Default for Keys {
     fn default() -> Self {
-        Self { run: true, files: true, settings: true, tools: true, widgets: true, note: true, beam: true, lang: true, draw: true, board: true, no_win: false }
+        Self { run: true, files: true, settings: true, tools: true, widgets: true, note: true, beam: true, lang: true, draw: true, board: true, replay: true, no_win: false }
     }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -773,6 +783,9 @@ impl Default for General {
             shots_folder: true,
             film_sound: true,
             film_mic: false,
+            film_zoom: true,
+            film_keys: false,
+            film_face: false,
             media_keys: true,
             files: true,
             words: true,
@@ -932,6 +945,7 @@ impl Config {
             themes: section(&t, "themes"),
             input: section(&t, "input"),
             keys: section(&t, "keys"),
+            rules: section(&t, "rules"),
             feeds: section(&t, "feeds"),
             hands: section(&t, "hands"),
             ai: section(&t, "ai"),

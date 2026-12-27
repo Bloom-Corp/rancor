@@ -481,6 +481,41 @@ pub fn work_on(win: isize, job: Job, step: impl Fn(f32) -> bool + Send + 'static
     };
     let _ = std::thread::Builder::new().name("files".into()).spawn(run);
 }
+thread_local! {
+    /// Nobody is there to answer questions.
+    static ALONE: Cell<bool> = const { Cell::new(false) };
+}
+/// The same, but Windows asks nothing and shows nothing. What cannot be done then is left as it is.
+pub fn perform_alone(job: &Job) -> Result<Done> {
+    ALONE.set(true);
+    let r = perform(0, job);
+    ALONE.set(false);
+    r
+}
+/// The largest file that would really end up in the bin of this place, instead of being gone at once. `None`: there is no bin.
+pub fn bin_room(dir: &str) -> Option<u64> {
+    const DISK: u32 = 3;
+    const BINS: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume";
+    use windows::Win32::System::Registry::HKEY_CURRENT_USER;
+    unsafe {
+        let mut root = [0u16; 261];
+        GetVolumePathNameW(&long(dir), &mut root).ok()?;
+        let root = HSTRING::from(crate::util::text(&root));
+        if GetDriveTypeW(&root) != DISK {
+            return None;
+        }
+        let mut id = [0u16; 64];
+        GetVolumeNameForVolumeMountPointW(&root, &mut id).ok()?;
+        let id = crate::util::text(&id);
+        let id = id.get(id.find('{')?..=id.find('}')?)?.to_string();
+        let ask = |name: &str| crate::util::reg_u32(HKEY_CURRENT_USER, &format!(r"{BINS}\{id}"), name);
+        if ask("NukeOnDelete").is_some_and(|v| v != 0) {
+            return None;
+        }
+        // Windows writes this down once something was deleted there; until then it is a part of the disk.
+        Some(ask("MaxCapacity").map_or(1 << 30, |mb| (mb as u64) << 20))
+    }
+}
 /// The calling thread needs to be a single-threaded apartment.
 pub fn perform(win: isize, job: &Job) -> Result<Done> {
     perform_on(win, job, &|_| true)
@@ -530,6 +565,9 @@ fn perform_on(win: isize, job: &Job, step: &dyn Fn(f32) -> bool) -> Result<Done>
         }
         // Creating a folder on the way or moving something to the bin is nothing to ask about.
         let mut flags = FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR;
+        if ALONE.get() {
+            flags |= FOF_SILENT | FOF_NOERRORUI | FOF_NOCONFIRMATION | FOF_RENAMEONCOLLISION;
+        }
         match job {
             Job::Copy(from, to) => {
                 if from.iter().any(|f| split(f).0.eq_ignore_ascii_case(to.trim_end_matches('\\'))) {

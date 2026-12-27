@@ -176,7 +176,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                 let Some((Flash::Loaded(p), _)) = &st.flash else { return None };
                 (format!("{}: {}", tr("Downloaded"), p.rsplit('\\').next().unwrap_or(p)), Act::Reveal(p.clone()))
             }
-            Pill::Flash if matches!(&st.flash, Some((Flash::Made(..) | Flash::Worn(..), _))) => match &st.flash {
+            Pill::Flash if matches!(&st.flash, Some((Flash::Made(..) | Flash::Worn(..) | Flash::Tidied(_), _))) => match &st.flash {
                 Some((Flash::Made(p, _, undo), _)) => (format!("{} {}", tr("Done"), crate::ring::name(p)), if *undo { Act::Undo } else { Act::Reveal(p.clone()) }),
                 _ => (tr("Undo").into(), Act::Undo),
             },

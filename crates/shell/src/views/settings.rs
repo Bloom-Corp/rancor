@@ -39,6 +39,7 @@ fn tint(p: Page) -> Color {
         Page::Tiles => 0x30b0c7,
         Page::Ring => 0xaf52de,
         Page::Profiles => 0xff9f0a,
+        Page::Files => 0x32ade6,
         Page::Desktop => 0x34c759,
         Page::Bar | Page::Home | Page::Island => 0x3a3a3c,
         Page::Search => 0x64748b,
@@ -69,6 +70,7 @@ pub fn page(p: Page) -> (char, &'static str) {
         Page::Desktop => (g::SCREEN, tr("Desktop")),
         Page::Ring => (g::MORE, tr("Ring and shelf")),
         Page::Profiles => (g::PERSON, tr("Profiles")),
+        Page::Files => (g::FOLDER, tr("Files and rules")),
         Page::Bar => (g::APPS, tr("Bar")),
         Page::Island => (g::ISLAND, tr("Island")),
         Page::Home => (g::HOME, tr("Home panel")),
@@ -335,6 +337,13 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
     fn all(&mut self, q: Rect, title: &str, act: Act) -> &mut Spot {
         let r = rect(5.0, q.y + 4.0, q.right() + SIDE - 10.0, q.h - 8.0);
         self.ui.spot(r, title, 10.0, act)
+    }
+    /// Something that can be on or off, and be chosen to change it.
+    pub fn rule(&mut self, title: &str, sub: &str, on: bool, chosen: bool, flip: Act, choose: Act) {
+        let Some((i, q)) = self.led(title, sub, 60.0) else { return };
+        self.ui.p.icon(g::FOLDER, i, 17.0, if chosen { self.ui.c.accent } else { self.ui.c.dim });
+        self.all(q, title, choose).role = Role::Radio(chosen);
+        self.ui.toggle(q, on, title, flip);
     }
     /// One of several.
     pub fn choice(&mut self, glyph: char, title: &str, on: bool, act: Act) {
@@ -789,6 +798,7 @@ fn rows(l: &mut List, p: Page) {
         Page::Phone => super::messages::page(l),
         Page::Ring => super::profile::ring_page(l),
         Page::Profiles => super::profile::page(l),
+        Page::Files => super::files::page(l),
         Page::Alerts => {
             l.section(tr("Notifications"));
             l.toggle(tr("Do not disturb"), tr("New ones wait quietly in the home panel"), cfg.alerts.do_not_disturb, |c| c.alerts.do_not_disturb ^= true);
@@ -809,6 +819,10 @@ fn rows(l: &mut List, p: Page) {
                     c.general.shots_folder ^= true
                 });
             }
+            l.section(tr("Films of the screen"));
+            l.toggle(tr("Zoom on clicks"), tr("The film opens afterwards with the zooms in it. Each can be moved or taken out"), cfg.general.film_zoom, |c| c.general.film_zoom ^= true);
+            l.toggle(tr("Show the keys"), tr("Shortcuts and keys like Enter. What you type is never shown"), cfg.general.film_keys, |c| c.general.film_keys ^= true);
+            l.toggle(tr("The camera in a corner"), tr("Drag it where it is not in the way"), cfg.general.film_face, |c| c.general.film_face ^= true);
             l.section("T3 Code");
             l.pick(
                 tr("Agents"),
@@ -918,6 +932,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Win+Space"), tr("The next language of the keyboard. Only with more than one"), k.lang, |c| c.keys.lang ^= true);
             l.toggle("Win+Shift+D", tr("Draw on the screen: arrows, boxes and notes over everything"), k.draw, |c| c.keys.draw ^= true);
             l.toggle("Win+Shift+B", tr("The board: an endless page for boxes, arrows, cards and pictures"), k.board, |c| c.keys.board ^= true);
+            l.toggle("Win+Shift+G", tr("Keep the last 30 seconds, while a profile has them"), k.replay, |c| c.keys.replay ^= true);
             l.toggle(tr("The Windows key does nothing"), tr("For games. Ring and profiles still answer"), k.no_win, |c| c.keys.no_win ^= true);
             l.section(tr("All shortcuts"));
             for (k, t) in [

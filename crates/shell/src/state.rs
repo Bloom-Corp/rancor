@@ -153,6 +153,7 @@ pub enum Page {
     Tiles,
     Ring,
     Profiles,
+    Files,
     Bar,
     Island,
     Home,
@@ -167,7 +168,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 32] = [
+    pub const ALL: [Page; 33] = [
         Page::Wifi,
         Page::Bluetooth,
         Page::Sound,
@@ -188,6 +189,7 @@ impl Page {
         Page::Tiles,
         Page::Ring,
         Page::Profiles,
+        Page::Files,
         Page::Bar,
         Page::Island,
         Page::Home,
@@ -340,6 +342,8 @@ pub enum Act {
     Snap(rancor_core::snap::Mode),
     /// Film the screen, or be done with it.
     Film,
+    /// Keep the last moments of it.
+    Replay,
     /// This window, or the one in front, as a small picture in a corner; or no longer.
     Float(Option<isize>),
     Launch(String),
@@ -510,6 +514,14 @@ pub enum Act {
     /// In the settings: look at this one, change something about it, find what suits it.
     EditProfile(usize),
     NewProfile,
+    /// Change this rule for a folder; add one; choose where it looks, or where it puts things. Without a number it is new.
+    Rule(usize),
+    NewRule(rancor_core::rules::Rule),
+    RuleFolder(Option<usize>, bool),
+    /// Put back what was done at that time by that rule.
+    Unrule(i64, String),
+    /// The model goes, or the signature.
+    Forget(bool),
     SuitProfile(usize),
     /// Let the user choose a file or a folder that opens with it.
     OpensWith(usize, bool),
@@ -698,6 +710,8 @@ pub enum Flash {
     Code(String),
     /// This has come of it, and so many more; and whether it can be undone.
     Made(String, usize, bool),
+    /// So many files were put where they belong, by a rule.
+    Tidied(usize),
     /// Something small has been done.
     Copied(String),
     /// Another profile: its sign and its name; and whether it was put on just now.
@@ -838,6 +852,12 @@ pub struct State {
     pub profile: Option<(rancor_core::profile::For, String)>,
     /// Which of them the settings show.
     pub editing: usize,
+    /// The rule that is being changed, what each would do now, and what was done.
+    pub rule: usize,
+    pub sights: Vec<crate::rules::Sight>,
+    pub diary: rancor_core::rules::Diary,
+    /// The model for cutting out is here, and a signature.
+    pub kept: (bool, bool),
     /// The program that was uninstalled, its folders, and which of them are to go.
     pub left: (String, Vec<(os::left::Left, bool)>),
     pub dev: Dev,
@@ -877,6 +897,8 @@ pub struct State {
     /// What the opened island shows.
     pub room: Room,
     pub mirror: Mirror,
+    /// The last moments of the screen are kept.
+    pub replay: bool,
     pub tray: Vec<os::tray::Icon>,
 
     pub weather: Option<Weather>,
@@ -1007,6 +1029,10 @@ impl State {
             hush: None,
             profile: None,
             editing: 0,
+            rule: 0,
+            sights: vec![],
+            diary: Default::default(),
+            kept: (false, false),
             left: Default::default(),
             dev: Dev::default(),
             glass: rancor_core::config::Glass::Live,
@@ -1036,6 +1062,7 @@ impl State {
             offered: false,
             room: Room::Home,
             mirror: Mirror::Off,
+            replay: false,
             lyrics: Default::default(),
             phones: None,
             tray: vec![],

@@ -1450,6 +1450,7 @@ impl App {
                 self.flash(Flash::Copied(tr("Undone").into()), 1600);
             }
             Some(Undo::Profile(was)) => self.want_profile(crate::profile::Wish { back: true, ..crate::profile::Wish::new(was) }),
+            Some(Undo::Rules(v)) => v.iter().for_each(|(at, rule)| self.unrule(*at, rule)),
             None => {}
         }
     }
@@ -1474,6 +1475,8 @@ pub enum Undo {
     Files(Job),
     /// The one that was on before, if any.
     Profile(Option<String>),
+    /// What rules have done: when, and which.
+    Rules(Vec<(i64, String)>),
 }
 /// The profiles that come with it have names that are translated.
 pub fn tr_name(n: &str) -> &str {

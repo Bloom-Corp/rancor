@@ -564,7 +564,7 @@ impl App {
     /// Does the island open when it is pointed at? Not while it says something that has a use of its own.
     fn can_peek(&self) -> bool {
         let own = matches!(self.st.pill(), Pill::Call | Pill::Toast | Pill::Shot | Pill::Code)
-            || matches!(&self.st.flash, Some((Flash::Loaded(_) | Flash::Made(..) | Flash::Worn(..) | Flash::Drive(..) | Flash::Filmed(_) | Flash::Work(..) | Flash::Code(_), _)));
+            || matches!(&self.st.flash, Some((Flash::Loaded(_) | Flash::Made(..) | Flash::Worn(..) | Flash::Tidied(_) | Flash::Drive(..) | Flash::Filmed(_) | Flash::Work(..) | Flash::Code(_), _)));
         self.st.cfg.island.peek && !own
     }
     pub fn hide_tip(&mut self) {
@@ -1704,6 +1704,8 @@ impl App {
             Key::Halt => self.halt(),
             Key::Draw => self.toggle_sketch(),
             Key::Board => self.board(),
+            Key::Replay => self.save_replay(),
+            Key::Shown(k, with) => self.key_shown(k, with),
             Key::Profile(n) => {
                 if let Some(p) = self.st.cfg.profiles.all.get(n) {
                     self.toggle_profile(p.name.clone());

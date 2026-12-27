@@ -4,6 +4,7 @@ pub mod bar;
 pub mod centre;
 pub mod clips;
 pub mod emoji;
+mod files;
 mod hands;
 pub mod home;
 pub mod left;

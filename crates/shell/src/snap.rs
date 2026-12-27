@@ -37,6 +37,10 @@ enum Tool {
     Film,
     Sound,
     Mic,
+    /// It comes closer where is clicked, shows the keys, and has the camera in a corner.
+    Zoom,
+    Keys,
+    Face,
     Shut,
 }
 pub struct Snap {
@@ -97,6 +101,17 @@ fn name(m: Mode) -> (char, &'static str) {
         Mode::Screen => (g::SCREEN, tr("Screen")),
         Mode::Long => (g::LONG, tr("Scrolling")),
         Mode::Text => (g::TEXT, tr("Copy text")),
+    }
+}
+/// What a film can have in it.
+const PARTS: [Tool; 5] = [Tool::Sound, Tool::Mic, Tool::Zoom, Tool::Keys, Tool::Face];
+fn part(t: Tool) -> (char, &'static str) {
+    match t {
+        Tool::Sound => (g::VOLUME[3], tr("Sound")),
+        Tool::Mic => (g::MIC, tr("Microphone")),
+        Tool::Zoom => (g::ZOOM, tr("Zoom on clicks")),
+        Tool::Keys => (g::KEYBOARD, tr("Keys")),
+        _ => (g::CAMERA, tr("Camera")),
     }
 }
 pub fn plate(c: &Palette) -> Color {
@@ -194,6 +209,16 @@ impl Board {
     }
     /// Where the buttons are, in units, and how wide all of them.
     fn place(&mut self, film: bool, wide: impl Fn(&str) -> f32) -> Rect {
+        // Only the signs of what can be in a film, if there is no room for the words.
+        let room = self.screen.w / self.scale - 40.0;
+        let r = self.placed(film, false, &wide);
+        if r.w > room {
+            self.placed(film, true, &wide)
+        } else {
+            r
+        }
+    }
+    fn placed(&mut self, film: bool, short: bool, wide: &impl Fn(&str) -> f32) -> Rect {
         let mut x = 6.0;
         self.tools.clear();
         let mut add = |t: Tool, w: f32| {
@@ -205,8 +230,9 @@ impl Board {
             add(Tool::Mode(m), wide(name(m).1) + 46.0);
         }
         if film {
-            add(Tool::Sound, wide(tr("Sound")) + 46.0);
-            add(Tool::Mic, wide(tr("Microphone")) + 46.0);
+            for t in PARTS {
+                add(t, if short { 40.0 } else { wide(part(t).1) + 46.0 });
+            }
         } else {
             for n in WAITS {
                 add(Tool::Wait(n), wide(&later(n)) + 46.0);
@@ -230,8 +256,15 @@ impl Board {
                     Tool::Film => s.film,
                     _ => false,
                 };
-                // These two can be on or off, whatever else is chosen.
-                let heard = *t == Tool::Sound && g.film_sound || *t == Tool::Mic && g.film_mic;
+                // These can be on or off, whatever else is chosen.
+                let heard = match t {
+                    Tool::Sound => g.film_sound,
+                    Tool::Mic => g.film_mic,
+                    Tool::Zoom => g.film_zoom,
+                    Tool::Keys => g.film_keys,
+                    Tool::Face => g.film_face,
+                    _ => false,
+                };
                 let q = r.h / 2.0;
                 if on {
                     p.fill(*r, q, if *t == Tool::Film { RED } else { c.accent });
@@ -240,7 +273,7 @@ impl Board {
                 } else if s.lit == Some(*t) {
                     p.fill(*r, q, c.text.alpha(if s.press == Some(*t) { 0.16 } else { 0.09 }));
                 }
-                let still = matches!(t, Tool::Sound | Tool::Mic) && !heard;
+                let still = PARTS.contains(t) && !heard;
                 let ink = if on {
                     Color::WHITE
                 } else if still {
@@ -252,13 +285,17 @@ impl Board {
                     Tool::Mode(m) => (name(*m).0, name(*m).1.to_string()),
                     Tool::Wait(n) => (g::TIMER, later(*n)),
                     Tool::Film => (g::VIDEO, tr("Record").to_string()),
-                    Tool::Sound => (if heard { g::VOLUME[3] } else { g::MUTE }, tr("Sound").to_string()),
-                    Tool::Mic => (g::MIC, tr("Microphone").to_string()),
+                    Tool::Sound if !heard => (g::MUTE, tr("Sound").to_string()),
+                    Tool::Sound | Tool::Mic | Tool::Zoom | Tool::Keys | Tool::Face => (part(*t).0, part(*t).1.to_string()),
                     Tool::Shut => {
                         p.icon(g::CLOSE, *r, 11.0, c.dim);
                         continue;
                     }
                 };
+                if r.w < 41.0 {
+                    p.icon(icon, *r, 14.0, ink);
+                    continue;
+                }
                 p.icon(icon, rect(r.x + 10.0, r.y, 20.0, r.h), 14.0, ink);
                 p.text(&label, rect(r.x + 34.0, r.y, r.w - 36.0, r.h), style(13.0, 550, ink, Align::Left));
             }
@@ -456,8 +493,17 @@ impl App {
                 }
                 self.snap_shows(true);
             }
-            Tool::Sound | Tool::Mic => {
-                self.set(|c| if t == Tool::Sound { c.general.film_sound ^= true } else { c.general.film_mic ^= true });
+            Tool::Sound | Tool::Mic | Tool::Zoom | Tool::Keys | Tool::Face => {
+                self.set(|c| {
+                    let g = &mut c.general;
+                    *match t {
+                        Tool::Sound => &mut g.film_sound,
+                        Tool::Mic => &mut g.film_mic,
+                        Tool::Zoom => &mut g.film_zoom,
+                        Tool::Keys => &mut g.film_keys,
+                        _ => &mut g.film_face,
+                    } ^= true;
+                });
                 self.snap_shows(true);
             }
             Tool::Shut => self.end_snap(),
@@ -506,7 +552,13 @@ impl App {
                 Choice::All => Of::Screen(b.id, rect(0.0, 0.0, b.screen.w, b.screen.h)),
                 Choice::Window(..) => {
                     let Some(i) = s.at else { return };
-                    Of::Window(b.wins[i].0)
+                    let g = &self.st.cfg.general;
+                    if g.film_keys || g.film_face {
+                        // They lie over the window, and are only in the film if that shows its place on the screen.
+                        Of::Screen(b.id, snap::whole(b.wins[i].1, b.all()))
+                    } else {
+                        Of::Window(b.wins[i].0)
+                    }
                 }
             };
             self.end_snap();
@@ -712,21 +764,27 @@ impl App {
 
     // Films.
 
-    fn start_film(&mut self, of: Of) {
+    /// A free name for a film of the screen.
+    pub fn film_place(&mut self, name: &str) -> Option<String> {
         use os::folder::{known, Known};
+        let dir = std::path::PathBuf::from(known(Known::Videos).unwrap_or_default()).join(tr("Screen recordings"));
+        let stamp = rancor_core::date::stamp(os::util::local_now());
+        let name = rancor_core::listing::free_name(&format!("{name} {stamp}"), "mp4", |n| dir.join(n).exists());
+        if std::fs::create_dir_all(&dir).is_err() {
+            self.say(tr("That did not work"), &dir.to_string_lossy());
+            return None;
+        }
+        Some(dir.join(name).to_string_lossy().into_owned())
+    }
+    fn start_film(&mut self, of: Of) {
         if self.film.is_some() {
             return;
         }
-        let dir = std::path::PathBuf::from(known(Known::Videos).unwrap_or_default()).join(tr("Screen recordings"));
-        let stamp = rancor_core::date::stamp(os::util::local_now());
-        let name = rancor_core::listing::free_name(&format!("{} {stamp}", tr("Recording")), "mp4", |n| dir.join(n).exists());
-        if std::fs::create_dir_all(&dir).is_err() {
-            return self.say(tr("That did not work"), &dir.to_string_lossy());
-        }
-        let path = dir.join(name).to_string_lossy().into_owned();
+        let Some(path) = self.film_place(tr("Recording")) else { return };
+        self.begin_beside(of);
         let g = &self.st.cfg.general;
         let (link, begun) = (self.link.clone(), self.link.clone());
-        let order = os::film::Order { of, path: path.clone(), sound: g.film_sound, mic: g.film_mic, pointer: true };
+        let order = os::film::Order { of, path: path.clone(), sound: g.film_sound, mic: g.film_mic, pointer: true, clicks: g.film_zoom };
         self.film = Some(os::film::start(order, move || begun.send(jobs::Msg::Rolling), move |r| link.send(jobs::Msg::Filmed(path, r))));
         self.st.film = Some(Instant::now());
         crate::uia::announce(self, tr("Recording"));
@@ -735,6 +793,7 @@ impl App {
     /// It ends here. The file is complete a moment later.
     pub fn end_film(&mut self) {
         self.film = None;
+        self.beside = None;
         if self.st.film.take().is_some() {
             self.dirty |= topic::TIMER | topic::PILL | topic::VIEW;
         }
@@ -748,6 +807,11 @@ impl App {
                     self.keep(StashKind::Files(vec![path.clone()]));
                 }
                 crate::uia::announce(self, tr("Recording saved"));
+                if self.st.cfg.general.film_zoom && !os::film::clicks(&path).is_empty() {
+                    // It comes closer where was clicked; that is to be seen, and changed, before it goes anywhere.
+                    let it = format!("{}{path}", crate::craft::EDIT);
+                    os::util::thread("look", move || _ = crate::files::look_at(&it));
+                }
                 self.flash(Flash::Filmed(path), 7000);
             }
             Err(e) => self.say(tr("The recording did not work"), &e),

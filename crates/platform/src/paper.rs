@@ -1109,6 +1109,9 @@ impl Signature {
     fn file() -> std::path::PathBuf {
         crate::util::data_dir().join("signature.bin")
     }
+    pub fn have() -> bool {
+        Self::file().is_file()
+    }
     pub fn load() -> Option<Signature> {
         let b = crate::util::opened(&std::fs::read(Self::file()).ok()?)?;
         let n: Vec<f32> = b.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect();
