@@ -13,8 +13,8 @@ use rancor_core::photos::Span;
 use rancor_core::{date, rect, store, Rect};
 use rancor_platform::folder::{self, Job, Known, Watch};
 use rancor_platform::play::{self, Card, Engine};
-use rancor_platform::voice::{self, Heard, Recorder};
 use rancor_platform::util;
+use rancor_platform::voice::{self, Heard, Recorder};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use windows::core::Result;
@@ -342,7 +342,12 @@ impl Body for Voice {
         t.tools(
             t.area.right() - 4.0,
             28.0,
-            vec![('\u{E8C6}', tr("Cut and change"), true, false, Edit), (g::FOLDER, tr("Show in Files"), true, false, Show), (g::DELETE, tr("Move to the bin"), true, false, Bin), (g::MORE, tr("More"), true, false, More)],
+            vec![
+                ('\u{E8C6}', tr("Cut and change"), true, false, Edit),
+                (g::FOLDER, tr("Show in Files"), true, false, Show),
+                (g::DELETE, tr("Move to the bin"), true, false, Bin),
+                (g::MORE, tr("More"), true, false, More),
+            ],
         );
     }
     fn page(&self, _: &Env, t: &mut Sheet<Act>) {
@@ -351,7 +356,14 @@ impl Body for Voice {
         if let Some(k) = &self.take {
             let y = (a.h * 0.16).max(6.0);
             let paused = k.paused;
-            t.center(&if paused { tr("Paused") } else { [tr("Listening to the microphone"), tr("Listening to the computer"), tr("Listening to the microphone and the computer")][self.k.from as usize] }.to_string(), rect(a.x, y, a.w, 22.0), 13.5, 500, if paused { c.dim } else { red() });
+            t.center(
+                &if paused { tr("Paused") } else { [tr("Listening to the microphone"), tr("Listening to the computer"), tr("Listening to the microphone and the computer")][self.k.from as usize] }
+                    .to_string(),
+                rect(a.x, y, a.w, 22.0),
+                13.5,
+                500,
+                if paused { c.dim } else { red() },
+            );
             let r = rect(24.0, y + 40.0, a.w - 48.0, (a.h - y - 170.0).clamp(80.0, 240.0));
             // It moves to the left; what is heard now is in the middle.
             let n = (r.w / 2.0 / 5.0) as usize;
@@ -368,7 +380,11 @@ impl Body for Voice {
             return;
         }
         if let Some(denied) = self.deaf {
-            t.empty(g::NO_MIC, if denied { tr("Windows does not let us listen") } else { tr("There is no microphone") }, if denied { tr("Allow it for desktop apps in the settings of Windows, then try again.") } else { tr("Plug one in, or record what the computer plays.") });
+            t.empty(
+                g::NO_MIC,
+                if denied { tr("Windows does not let us listen") } else { tr("There is no microphone") },
+                if denied { tr("Allow it for desktop apps in the settings of Windows, then try again.") } else { tr("Plug one in, or record what the computer plays.") },
+            );
             if denied {
                 t.button(rect(a.cx() - 90.0, t.y + 12.0, 180.0, 34.0), None, tr("Open the settings"), Look::Strong, Allow);
             }

@@ -57,6 +57,10 @@ pub(crate) fn cloaked(h: HWND) -> bool {
     }
     v != 0
 }
+/// It is put away into the dock.
+pub fn small(h: isize) -> bool {
+    unsafe { IsIconic(hwnd(h)).as_bool() }
+}
 pub fn title(h: isize) -> String {
     let mut b = [0u16; 512];
     let n = unsafe { GetWindowTextW(hwnd(h), &mut b) };

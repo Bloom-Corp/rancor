@@ -5,6 +5,7 @@ mod art;
 mod board;
 mod browser;
 mod calendar;
+mod camera;
 mod canvas;
 mod desk;
 mod drag;
@@ -177,6 +178,7 @@ fn room(e: &mut Env, which: Which, what: &str) -> Result<Box<dyn Window>> {
         Which::Photos => Box::new(Room::<gallery::Gallery>::new(e, what)?),
         Which::Player => Box::new(Room::<player::Player>::new(e, what)?),
         Which::Voice => Box::new(Room::<voice::Voice>::new(e, what)?),
+        Which::Camera => Box::new(Room::<camera::Camera>::new(e, what)?),
         Which::Text => Box::new(Room::<text::Text>::new(e, what)?),
         _ => Box::new(Room::<sums::Sums>::new(e, what)?),
     })
