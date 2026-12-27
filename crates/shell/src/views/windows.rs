@@ -259,7 +259,13 @@ fn rights_page(l: &mut List) {
         for a in &r.apps {
             let last = match a.last {
                 Some(0) => tr("Uses it now").to_string(),
-                Some(t) => format!("{} {}", tr("Last used:"), rancor_core::listing::when(util::to_local(t), util::local_now(), st.h24())),
+                Some(t) => {
+                    // "Today" stands in the middle of the line here.
+                    let when = rancor_core::listing::when(util::to_local(t), util::local_now(), st.h24());
+                    let mut c = when.chars();
+                    let first: String = c.next().into_iter().flat_map(char::to_lowercase).collect();
+                    format!("{} {first}{}", tr("Last used:"), c.as_str())
+                }
                 None => tr("Never used it").into(),
             };
             if a.file {

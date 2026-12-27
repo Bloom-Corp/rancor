@@ -500,7 +500,8 @@ mod tests {
         assert_eq!(first("10 km in miles"), "6.2137 mi");
         assert_eq!(first("50 usd to eur"), "Convert currencies");
         assert_eq!(first("awake 2h"), "Stay awake: 2h 0m");
-        assert_eq!(first("microph"), "Search the web for “microph”");
+        assert_eq!(first("microph"), "Microphone");
+        assert_eq!(first("microphz"), "Search the web for “microphz”");
     }
     #[test]
     fn notes_are_found_and_written() {
@@ -586,7 +587,9 @@ mod tests {
                     walk(&f.path(), out);
                 } else if f.path().extension().is_some_and(|e| e == "rs") {
                     let s = std::fs::read_to_string(f.path()).unwrap();
-                    out.extend(s.split("tr(\"").skip(1).filter_map(|t| Some(t[..t.find("\")")?].to_string())));
+                    // Only the word itself: `push_str("` ends the same way.
+                    let own = s.split("tr(\"").collect::<Vec<_>>();
+                    out.extend(own.windows(2).filter(|w| !w[0].ends_with(|c: char| c.is_alphanumeric() || c == '_')).filter_map(|w| Some(w[1][..w[1].find("\")")?].to_string())));
                 }
             }
         }
