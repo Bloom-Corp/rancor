@@ -143,6 +143,10 @@ impl Mobile {
 fn same(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b) || is_number(a) && is_number(b) && digits(a) == digits(b)
 }
+/// Is it from an iPhone, not from an Android one?
+fn is_apple(n: &Note) -> bool {
+    is(n) && !n.aumid.starts_with(crate::friends::APP)
+}
 /// Is it from the phone?
 pub fn is(n: &Note) -> bool {
     n.aumid.starts_with(APP)
@@ -181,13 +185,13 @@ impl App {
         let on = now.on && !self.run.hands_off;
         if on != self.st.phone.link.is_some() {
             self.st.phone = Mobile { own: self.st.phone.own.take(), ..Default::default() };
-            self.st.notes.retain(|n| !is(n));
+            self.st.notes.retain(|n| !is_apple(n));
             if on {
                 self.st.phone.link = Some(Phone::start(&now.address, self.link.post(Msg::Phone)));
             }
         }
         if !now.notes && was.notes {
-            self.st.notes.retain(|n| !is(n));
+            self.st.notes.retain(|n| !is_apple(n));
         }
         if !now.calls {
             self.st.phone.call = None;
@@ -227,7 +231,7 @@ impl App {
             }
             Event::Fresh => {
                 p.call = None;
-                self.st.notes.retain(|n| !is(n));
+                self.st.notes.retain(|n| !is_apple(n));
                 self.dirty |= topic::NOTES;
             }
             Event::Note(n) => self.phone_note(n, &cfg),
@@ -359,6 +363,11 @@ impl App {
     /// What plays: here, or on the phone if nothing does here.
     pub fn tune(&mut self) {
         let there = self.st.phone.player.clone().filter(|_| self.st.cfg.phone.music).map(|p| self.song_there(p));
+        let far = self.st.friends.track();
+        let there = match (there, far) {
+            (Some(a), Some(b)) => Some(if a.playing || !b.playing { a } else { b }),
+            (a, b) => a.or(b),
+        };
         let here = self.st.phone.own.clone();
         let t = match (here, there) {
             (Some(h), Some(t)) => Some(if h.playing || !t.playing && !self.st.on_phone() { h } else { t }),
@@ -394,6 +403,9 @@ impl App {
     pub fn play_on(&mut self, c: media::Cmd) {
         if !self.st.on_phone() {
             let _ = self.to.media.send(c);
+            return;
+        }
+        if self.play_far(&c) {
             return;
         }
         let d = match c {

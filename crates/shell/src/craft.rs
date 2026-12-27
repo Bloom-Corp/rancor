@@ -22,6 +22,8 @@ pub enum Craft {
     Codes,
     /// Lay it out for the phone.
     Phone,
+    /// To this phone or computer in the net at home.
+    Send(String),
     /// Look at it with everything private covered.
     Safe,
     /// Open it where it can be changed.
@@ -245,7 +247,7 @@ pub fn job(c: &Craft, files: &[String], key: &str) -> Option<(char, &'static str
             Page::Words => (g::SEARCH, tr("Reading the pages"), each(&|b| Book { words: true, ..b })),
             Page::Lock(k) => (g::LOCK, if k.is_empty() { tr("Unlocking") } else { tr("Locking") }, each(&|b| Book { lock: Some(k.clone()), ..b })),
         },
-        Craft::Codes | Craft::Phone | Craft::Safe | Craft::Edit | Craft::Ask(_) => return None,
+        Craft::Codes | Craft::Phone | Craft::Send(_) | Craft::Safe | Craft::Edit | Craft::Ask(_) => return None,
     })
 }
 /// What was typed for it. Nothing: that makes no sense.
@@ -315,7 +317,7 @@ mod tests {
             all(&v, &mut flat);
             for (l, c) in flat {
                 assert_eq!(serde_json::from_str::<Craft>(&serde_json::to_string(&c).unwrap()).unwrap(), c);
-                let here = matches!(c, Craft::Codes | Craft::Safe | Craft::Edit | Craft::Ask(_));
+                let here = matches!(c, Craft::Codes | Craft::Safe | Craft::Edit | Craft::Send(_) | Craft::Ask(_));
                 assert_eq!(job(&c, &files, "").is_none(), here, "{l}");
             }
         }

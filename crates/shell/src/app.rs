@@ -581,6 +581,9 @@ impl App {
         a.start_same();
         a.read_addons();
         a.phone_changed(&Default::default());
+        if a.st.cfg.link.on {
+            a.friends_changed(&Default::default());
+        }
         if a.st.cfg.share.on {
             a.share_changed();
         }
@@ -1224,8 +1227,10 @@ impl App {
                     return;
                 }
                 self.active = on;
+                // Two copies that are tried side by side leave each other alone.
+                let two = self.run.hands_off && std::env::var_os("RANCOR_LINK").is_some();
                 // Clicking anywhere else closes what is open.
-                if !on && !self.soft && self.shown.panel.is_some() && !matches!(self.panel(), Some(What::Switcher | What::Welcome(_))) {
+                if !on && !two && !self.soft && self.shown.panel.is_some() && !matches!(self.panel(), Some(What::Switcher | What::Welcome(_))) {
                     self.close(false);
                 } else if !on {
                     self.show_focus(None);
@@ -1234,6 +1239,7 @@ impl App {
             }
             Ev::Shell(code, h) => self.shell(code, h),
             Ev::Clipboard => {
+                self.friends_clip();
                 if self.st.cfg.feeds.clipboard {
                     let _ = self.to.clips.send(());
                 }
@@ -1264,10 +1270,12 @@ impl App {
                     self.later(t, 8000);
                 }
                 let _ = self.to.net.send(net::Cmd::Refresh);
+                self.friends_call();
             }
             Ev::Visible(on) => {
                 self.screen_time();
                 self.visible = on;
+                self.friends_free();
                 self.dirty |= topic::CLOCK;
             }
             Ev::Power => self.power(),
@@ -1470,6 +1478,7 @@ impl App {
         st.track = t;
         self.dirty |= topic::MEDIA;
         self.lyrics();
+        self.friends_song();
     }
 
     pub fn message(&mut self, m: Msg) {
@@ -1482,6 +1491,11 @@ impl App {
                 self.tune();
             }
             Msg::Phone(e) => self.phone(e),
+            Msg::Friend(e) => self.friend(e),
+            Msg::FriendsOn(l) => self.friends_on(l),
+            Msg::FriendFiles(id, v) => self.friend_files(&id, v),
+            Msg::FriendIcon(k) => self.friend_icon(k),
+            Msg::FriendScreen(p) => self.friend_screen(p),
             Msg::Share(e) => self.share(e),
             Msg::Cover(k, p) => {
                 st.phone.cover = Some((k, p.map(std::sync::Arc::new)));
@@ -1535,6 +1549,7 @@ impl App {
                     }
                     self.dirty |= topic::NET;
                     self.share_look();
+                    self.friends_call();
                     self.auto_profile();
                 }
             }
@@ -2561,6 +2576,7 @@ impl App {
             self.dirty |= topic::CLOCK;
         }
         self.covered = covered;
+        self.friends_free();
         self.stray();
         self.aside();
     }
@@ -2683,6 +2699,7 @@ impl App {
         }
         if b != self.st.battery {
             self.st.battery = b;
+            self.friends_battery();
             self.dirty |= topic::POWER;
             let was = self.st.glass;
             self.look();
@@ -2877,6 +2894,9 @@ impl App {
         }
         if !matches!(w, What::Settings(Page::Phone)) {
             self.stop_meeting();
+        }
+        if !matches!(w, What::Settings(Page::Friends)) {
+            self.stop_meeting_friends();
         }
         if matches!(w, What::Settings(Page::Files)) {
             self.look_at_rules();
@@ -3472,6 +3492,9 @@ impl App {
         }
         if was.phone != now.phone {
             self.phone_changed(&was.phone);
+        }
+        if was.link != now.link {
+            self.friends_changed(&was.link);
         }
         if was.share != now.share {
             self.share_changed();

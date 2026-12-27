@@ -187,6 +187,7 @@ pub struct Config {
     pub alerts: Alerts,
     pub phone: Mobile,
     pub share: Share,
+    pub link: Link,
     pub games: Games,
     pub tiles: Tiles,
     pub ring: Ring,
@@ -594,6 +595,16 @@ impl Default for Mobile {
     fn default() -> Self {
         Self { on: false, address: String::new(), notes: true, calls: true, music: true, battery: true, messages: true, pictures: true }
     }
+}
+
+/// Other devices in the net at home: Android phones and computers.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Link {
+    pub on: bool,
+    /// A phone may move the pointer and write here.
+    pub pad: bool,
+    pub friends: Vec<crate::link::Friend>,
 }
 
 /// A page for the phone in the net at home, for files and texts.
@@ -1052,6 +1063,7 @@ impl Config {
             alerts: section(&t, "alerts"),
             phone: section(&t, "phone"),
             share: section(&t, "share"),
+            link: section(&t, "link"),
             games: section(&t, "games"),
             tiles: section(&t, "tiles"),
             ring: section(&t, "ring"),

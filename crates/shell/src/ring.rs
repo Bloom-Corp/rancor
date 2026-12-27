@@ -847,6 +847,9 @@ impl App {
         if self.st.cfg.share.on {
             general.push(job(g::PHONE, tr("To the phone"), Do::Phone));
         }
+        for f in self.st.friends.ready(&self.st.cfg.link) {
+            general.push(job(crate::friends::glyph(f.kind), &tr("To {}").replace("{}", &f.name), Do::Craft(Craft::Send(f.id.clone()))));
+        }
         if one && !folder {
             general.push(job(g::LENS, tr("Preview"), Do::Look));
         }
@@ -1311,6 +1314,11 @@ impl App {
                     link.send(Msg::Codes(found.into_iter().map(|c| c.text).collect()));
                 });
             }
+            Craft::Send(id) if self.st.friends.here.contains_key(id) => {
+                let id = id.clone();
+                self.friend_files(&id, files);
+            }
+            Craft::Send(_) => self.say(tr("It is not here right now"), tr("Is it switched on, and in the same network?")),
             // It is off until somebody wants it, and here is where.
             Craft::Phone if !self.st.cfg.share.on => self.act(Act::Open(What::Settings(crate::state::Page::Phone)), self.keyboard()),
             Craft::Phone => {

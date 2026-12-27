@@ -17,6 +17,7 @@ mod emoji;
 mod files;
 mod filming;
 mod float;
+mod friends;
 mod guard;
 mod hands;
 mod icons;

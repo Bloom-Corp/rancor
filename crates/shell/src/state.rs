@@ -174,6 +174,7 @@ pub enum Page {
     Search,
     Alerts,
     Phone,
+    Friends,
     Keys,
     Agents,
     AddOns,
@@ -183,7 +184,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 43] = [
+    pub const ALL: [Page; 44] = [
         Page::Wifi,
         Page::Bluetooth,
         Page::Links,
@@ -220,6 +221,7 @@ impl Page {
         Page::Search,
         Page::Alerts,
         Page::Phone,
+        Page::Friends,
         Page::Keys,
         Page::Agents,
         Page::AddOns,
@@ -337,6 +339,8 @@ pub enum Field {
     /// Among the messages of the phone, and what is to be sent.
     Talks,
     Reply,
+    /// An answer to a notification from an Android phone.
+    Answer,
     /// `short = long`
     Short,
     /// The one in the settings, and the one above the list of apps there.
@@ -465,6 +469,7 @@ pub enum Act {
     NotesClear,
     CopyCode,
     Phone(crate::phone::Dial),
+    Friend(crate::friends::Fr),
     Jot(Jot),
     Share(crate::share::Hand),
     Day(Date),
@@ -935,6 +940,7 @@ pub struct State {
     pub notes: Vec<os::notify::Note>,
     pub phone: crate::phone::Mobile,
     pub shared: crate::share::Shared,
+    pub friends: crate::friends::Friends,
     /// What is held over the island is over the part for the phone.
     pub to_phone: bool,
     pub notes_denied: bool,
@@ -1113,6 +1119,7 @@ impl State {
             notes: vec![],
             phone: Default::default(),
             shared: Default::default(),
+            friends: Default::default(),
             to_phone: false,
             notes_denied: false,
             toast: None,

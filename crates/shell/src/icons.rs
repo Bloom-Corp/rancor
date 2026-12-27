@@ -108,6 +108,9 @@ pub fn load(key: &str) -> Option<Pixels> {
         let p = own.or_else(|| apps::icon(k, px)).or_else(|| apps::sender_icon(k))?;
         return Some(rancor_platform::tile::tile(&p, px as u32, rancor_platform::tile::Look { clear: look.starts_with('c'), dark: look.ends_with('d') }));
     }
+    if let Some(n) = key.strip_prefix(crate::friends::APP) {
+        return crate::friends::icon(n);
+    }
     if let Some(b) = key.strip_prefix(crate::phone::APP) {
         return if STORE.load(Relaxed) { crate::phone::store_icon(b) } else { None };
     }

@@ -435,6 +435,9 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             if st.cfg.share.on {
                 v.push(i(g::PHONE, tr("Send to the phone"), Act::Share(crate::share::Hand::Kept(*id))));
             }
+            for f in st.friends.ready(&st.cfg.link) {
+                v.push(i(crate::friends::glyph(f.kind), &tr("Send to {}").replace("{}", &f.name), Act::Friend(crate::friends::Fr::Kept(f.id.clone(), *id))));
+            }
             v.push(None);
             match &x.kind {
                 StashKind::Files(f) => {

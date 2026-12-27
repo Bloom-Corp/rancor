@@ -106,13 +106,22 @@ fn agenda(st: &State) -> usize {
 }
 fn note_height(sh: &Shared, n: &Note) -> f32 {
     let body = n.body.replace('\n', " ");
-    let wide = W - PAD * 2.0 - 12.0 - 34.0 - 10.0 - 34.0;
+    let wide = W - PAD * 2.0 - 12.0 - 34.0 - 10.0 - 14.0;
     if body.is_empty() {
         50.0
     } else if sh.measure(&body, 12.0, 400, None).0 <= wide {
         54.0
     } else {
         70.0
+    }
+}
+/// Room for the buttons a notification from an Android phone brings along, below it.
+const LOW: f32 = 36.0;
+fn low(st: &State, n: &Note) -> f32 {
+    if st.friends.notes.get(&n.id).is_some_and(|f| f.answers() || !f.buttons.is_empty()) {
+        LOW
+    } else {
+        0.0
     }
 }
 
@@ -140,7 +149,7 @@ fn plan(st: &State, sh: &Shared) -> (Vec<(Rect, Block)>, f32) {
             add(&mut y, 28.0, 4.0, Block::Name(g[0]));
         }
         for i in g {
-            add(&mut y, note_height(sh, &st.notes[i]), 8.0, Block::One(i));
+            add(&mut y, note_height(sh, &st.notes[i]) + low(st, &st.notes[i]), 8.0, Block::One(i));
         }
         y += GAP - 8.0;
     }
@@ -275,9 +284,14 @@ fn note(ui: &mut Ui, r: Rect, i: usize, count: usize) {
         ui.p.unclip();
     }
     ui.card(card);
+    let low = if count == 1 { low(st, n) } else { 0.0 };
     let what = format!("{}: {}. {}", n.app, n.title, n.body);
     let act = if count > 1 { Act::Spread(sender(n).into()) } else { Act::NoteOpen(n.id) };
     ui.spot(card, &if count > 1 { format!("{what} (+{})", count - 1) } else { what }, 18.0, act);
+    if low > 0.0 {
+        answers(ui, rect(card.x + 56.0, card.bottom() - low - 1.0, card.w - 56.0 - 12.0, low - 7.0), n.id);
+    }
+    let card = rect(card.x, card.y, card.w, card.h - low);
     let mut a = card.inset(12.0, 0.0);
     ui.sender(n, a.cut_left(34.0).center(34.0, 34.0));
     a.cut_left(10.0);
@@ -300,6 +314,37 @@ fn note(ui: &mut Ui, r: Rect, i: usize, count: usize) {
             b.w -= w + 6.0;
         }
         ui.p.text(&n.body.replace('\n', " "), b, TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: two });
+    }
+}
+
+/// What can be done with it over there; or the line where the answer is written.
+fn answers(ui: &mut Ui, r: Rect, id: u32) {
+    use crate::friends::Fr;
+    let st = ui.st;
+    let Some(f) = st.friends.notes.get(&id) else { return };
+    let mut a = r;
+    if st.friends.answering == Some(id) {
+        let c = ui.c;
+        let b = a.cut_right(28.0).center(28.0, 28.0);
+        a.cut_right(6.0);
+        ui.field(a, Field::Answer, tr("Your answer"), None, 12.0);
+        ui.p.fill(b, 14.0, c.accent);
+        ui.p.icon(g::SEND, b, 12.0, c.on_accent);
+        ui.spot(b, tr("Send"), 14.0, Act::Submit(Field::Answer));
+        return;
+    }
+    let mut one = |ui: &mut Ui, label: &str, act: Act| {
+        let w = (ui.p.measure(label, 12.0, 600).ceil() + 24.0).min(140.0);
+        if w <= a.w {
+            ui.button(a.cut_left(w).center(w, 26.0), None, label, Kind::Normal, act);
+            a.cut_left(6.0);
+        }
+    };
+    if f.answers() {
+        one(ui, tr("Answer"), Act::Friend(Fr::Reply(id)));
+    }
+    for (i, b) in f.buttons.iter().enumerate() {
+        one(ui, b, Act::Friend(Fr::Press(id, i)));
     }
 }
 
@@ -402,6 +447,7 @@ fn batteries(ui: &mut Ui, r: Rect) {
     ui.spot(r, tr("Batteries"), 18.0, Act::Open(What::Settings(Page::Power)));
     let mut all: Vec<(char, String, u8, bool)> = st.battery.iter().map(|b| (g::LAPTOP, tr("This PC").to_string(), b.percent, b.plugged)).collect();
     all.extend(st.phone.battery.map(|v| (g::PHONE, st.phone.called(), v, false)));
+    all.extend(st.friends.ready(&st.cfg.link).filter_map(|f| st.friends.battery.get(&f.id).map(|b| (crate::friends::glyph(f.kind), f.name.clone(), b.0, b.1))));
     all.extend(st.net.devices.iter().filter(|d| d.connected).filter_map(|d| Some((g::HEADPHONES, d.name.clone(), d.battery?, false))));
     let mut a = r.inset(13.0, 12.0);
     if all.is_empty() {

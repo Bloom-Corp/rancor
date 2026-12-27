@@ -91,6 +91,7 @@ const HERE: &[&str] = &[
     "desktop.live",
     "phone",
     "share",
+    "link",
     "rules",
     "feeds",
     "ai",

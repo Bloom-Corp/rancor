@@ -35,6 +35,13 @@ pub enum Msg {
     Track(Option<os::media::Track>),
     Share(rancor_platform::share::Event),
     Phone(os::phone::Event),
+    Friend(os::link::Event),
+    /// The line to them is open, or could not be.
+    FriendsOn(Option<os::link::Link>),
+    FriendFiles(String, Vec<String>),
+    FriendIcon(String),
+    /// The program that shows the screen of a phone, if it is here.
+    FriendScreen(Option<String>),
     /// The cover of a song on the phone.
     Cover(String, Option<Pixels>),
     Levels([f32; os::audio::BANDS]),

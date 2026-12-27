@@ -4,7 +4,7 @@
 use super::{Out, Pipe};
 use crate::util::{self, monitors};
 use rancor_core::link::{along, edge, enter, leaves, Pad, Reach, Screen, Side};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc::channel;
@@ -71,7 +71,6 @@ struct Way {
 struct Gone {
     way: usize,
     from: (i32, i32),
-    centre: (i32, i32),
     scale: f64,
     /// The keys and buttons that went down while it was over there.
     down: HashSet<u16>,
@@ -86,19 +85,23 @@ struct Here {
 }
 thread_local! {
     static HERE: RefCell<Here> = RefCell::default();
+    /// Where the pointer was when the lines were laid, or when it came back. Only resting there is no wish to go over.
+    static RESTS: Cell<(i32, i32)> = const { Cell::new((i32::MIN, 0)) };
 }
 
 unsafe extern "system" fn strip(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         match m {
             WM_MOUSEMOVE => {
-                if !HELD.load(SeqCst) {
+                if !HELD.load(SeqCst) && RESTS.get() != util::cursor() {
+                    RESTS.set((i32::MIN, 0));
                     SetTimer(Some(h), 1, STAY, None);
                 }
                 LRESULT(0)
             }
             WM_TIMER if w.0 == 2 => {
                 let _ = KillTimer(Some(h), 2);
+                RESTS.set(util::cursor());
                 let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
                 LRESULT(0)
             }
@@ -193,6 +196,7 @@ impl Drop for Watch {
 /// Lay the lines along the edges, as the screens are now.
 fn lay() {
     let all = screens();
+    RESTS.set(util::cursor());
     HERE.with_borrow_mut(|h| {
         let mut taken = vec![];
         for w in &mut h.ways {
@@ -225,7 +229,7 @@ fn leave(strip: isize) {
         };
         let veil = window((centre.0 - 8, centre.1 - 8, 16, 16), true).unwrap_or_default();
         util::point(centre);
-        h.gone = Some(Gone { way: i, from, centre, scale: 1.0 / m.scale.max(1.0) as f64, down: HashSet::new(), hooks: vec![one, two], veil });
+        h.gone = Some(Gone { way: i, from, scale: 1.0 / m.scale.max(1.0) as f64, down: HashSet::new(), hooks: vec![one, two], veil });
         let w = &h.ways[i];
         let _ = w.out.send(Out::Reach(Reach::Comes(at)));
         *AWAY.lock().unwrap() = Some((w.id.clone(), GetCurrentThreadId()));
@@ -245,7 +249,9 @@ fn home(at: Option<f64>) {
         }
         let w = &h.ways[g.way];
         let _ = w.out.send(Out::Reach(Reach::Over));
-        util::point(at.and_then(|a| enter(&w.edge, w.side, a)).unwrap_or(g.from));
+        let to = at.and_then(|a| enter(&w.edge, w.side, a)).unwrap_or(g.from);
+        RESTS.set(to);
+        util::point(to);
         *AWAY.lock().unwrap() = None;
         Some(())
     });
@@ -271,7 +277,9 @@ unsafe extern "system" fn on_mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
             let side = (m.mouseData >> 16) as i16;
             let what = |g: &Gone| match w.0 as u32 {
                 WM_MOUSEMOVE => {
-                    let (x, y) = (m.pt.x - g.centre.0, m.pt.y - g.centre.1);
+                    // It still stands where it was; this is where the hand wants it.
+                    let at = util::cursor();
+                    let (x, y) = (m.pt.x - at.0, m.pt.y - at.1);
                     (x != 0 || y != 0).then_some(Reach::Move(x as f64 * g.scale, y as f64 * g.scale))
                 }
                 WM_LBUTTONDOWN => Some(Reach::Button(0, true)),
@@ -377,6 +385,9 @@ fn key(vk: u16, scan: u16, added: bool, down: bool) -> INPUT {
     INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(vk), wScan: scan, dwFlags: f, time: 0, dwExtraInfo: MARK } } }
 }
 
+#[cfg(test)]
+pub static SEEN: Mutex<Option<Vec<Reach>>> = Mutex::new(None);
+
 /// Our pointer in the hand of somebody else.
 #[derive(Default)]
 pub struct Held {
@@ -392,6 +403,16 @@ impl Held {
     }
     /// Do what it says. If the pointer leaves over the side the other one stands on, this is where.
     pub fn take(&mut self, r: Reach, side: Side) -> Option<f64> {
+        #[cfg(test)]
+        if let Some(v) = SEEN.lock().unwrap().as_mut() {
+            // A computer that only writes down what it is told. A wheel turned down sends the pointer back.
+            self.on |= matches!(r, Reach::Comes(_));
+            v.push(r);
+            return matches!(r, Reach::Wheel(..-1, _)).then(|| {
+                self.on = false;
+                0.25
+            });
+        }
         if let Reach::Comes(at) = r {
             let e = edge(&screens(), side);
             let (x, y) = enter(&e, side, at)?;

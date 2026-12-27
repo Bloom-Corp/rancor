@@ -6,6 +6,7 @@ pub mod centre;
 pub mod clips;
 pub mod emoji;
 mod files;
+mod friends;
 mod hands;
 pub mod home;
 pub mod left;
@@ -156,6 +157,7 @@ pub fn topics(w: &What) -> u32 {
         What::Tip(_) | What::Label(_) => 0,
         What::Settings(Page::Wallpaper) => VIEW | EDIT | ICONS | WALL,
         What::Settings(Page::Phone) => VIEW | EDIT | ICONS | NET,
+        What::Settings(Page::Friends) => VIEW | EDIT | POWER,
         What::Settings(p) if p.of_windows() => VIEW | EDIT | ICONS | NET | SOUND | POWER,
         What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS | UPDATE,
     }

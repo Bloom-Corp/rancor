@@ -203,6 +203,8 @@ impl App {
         }
         let mut c = Config::parse(&b["config.toml"]);
         c.share.key.clone_from(&st.cfg.share.key);
+        // Who belongs to this computer is not for another one to say.
+        c.link.clone_from(&st.cfg.link);
         c.general.welcomed = true;
         self.set(|now| *now = c);
         self.after(Tick::Save, 400);

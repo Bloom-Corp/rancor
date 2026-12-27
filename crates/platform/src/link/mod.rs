@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-pub use tls::{forget, Own};
+pub use tls::{forget, inside, Own};
 use windows::Win32::Networking::WinSock::{WSAIoctl, SIO_KEEPALIVE_VALS, SOCKET};
 
 /// So many strangers are listened to while we look for new ones, and so many greetings go on at once.
@@ -760,6 +760,139 @@ mod tests {
             }
             true
         }
+    }
+    /// With the real thing. `RANCOR_KDE` says where it runs and what it calls itself; somebody there has to say yes.
+    #[test]
+    #[ignore = "needs KDE Connect somewhere"]
+    fn it_talks_to_kde_connect() {
+        let to = std::env::var("RANCOR_KDE").expect("address,id");
+        let (ip, id) = to.split_once(',').unwrap();
+        let (a, _) = One::new('f', [127, 0, 47, 3], [127, 0, 47, 3], vec![], None);
+        a.say(Cmd::Meet(true));
+        std::thread::sleep(Duration::from_millis(300));
+        let w = Who { id: id.into(), name: "KDE".into(), kind: Kind::Desktop, port: PORT, version: VERSION, takes: vec![] };
+        a.link.as_ref().unwrap().0.send(In::Called(w, ip.parse().unwrap())).unwrap();
+        println!("near: {:?}", a.until("KDE", |e| if let Event::Near(v) = e { v.first().cloned() } else { None }));
+        a.say(Cmd::Pair(id.into()));
+        println!("CODE {}", a.until("a code", |e| if let Event::Code(_, c, _) = e { Some(c.clone()) } else { None }));
+        println!("friend: {:?}", a.until("a yes", |e| if let Event::Paired(f) = e { Some(f.clone()) } else { None }));
+        a.say(Cmd::Say(id.into(), Packet::new("kdeconnect.ping", json!({ "message": "Hello from Rancor" }))));
+        a.say(Cmd::Say(id.into(), Packet::new("kdeconnect.clipboard", json!({ "content": "from Rancor, żółw" }))));
+        while let Ok(e) = a.rx.recv_timeout(Duration::from_secs(14)) {
+            println!("{e:?}");
+            if let Event::Came(_, _, Some(p)) = &e {
+                println!("FILE {:?}", std::fs::read_to_string(p));
+            }
+        }
+        let _ = std::fs::remove_dir_all(&a.dir);
+        drop(a);
+        forget(&"f".repeat(32));
+    }
+    /// It moves the pointer of this computer, so only while nobody uses it.
+    #[test]
+    #[ignore = "moves the pointer"]
+    fn one_pointer_for_two() {
+        use rancor_core::link::Side;
+        use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, mouse_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_WHEEL};
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(40));
+            eprintln!("too long");
+            std::process::exit(9);
+        });
+        unsafe {
+            use windows::Win32::UI::HiDpi::*;
+            let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        }
+        let nap = |ms| std::thread::sleep(Duration::from_millis(ms));
+        let (a_at, b_at) = ([127, 0, 47, 5], [127, 0, 47, 6]);
+        let ((a, _), (b, _)) = (One::new('b', a_at, b_at, vec![], None), One::new('c', b_at, a_at, vec![], None));
+        a.say(Cmd::Meet(true));
+        b.say(Cmd::Meet(true));
+        a.until("b", |e| matches!(e, Event::Near(v) if v.len() == 1).then_some(()));
+        a.say(Cmd::Pair(b.id.clone()));
+        b.until("a code", |e| matches!(e, Event::Code(..)).then_some(()));
+        b.say(Cmd::Answer(a.id.clone(), true));
+        let friend = |e: &Event| if let Event::Paired(f) = e { Some(f.clone()) } else { None };
+        let (mut fb, mut fa) = (a.until("a friend", friend), b.until("a friend", friend));
+        (fb.reach, fb.side, fa.reach, fa.side) = (true, Side::Right, true, Side::Left);
+        *hold::SEEN.lock().unwrap() = Some(vec![]);
+        // It already rests at the edge: nothing happens.
+        let m = util::monitors().remove(0);
+        let home = util::cursor();
+        util::point((m.x + m.w - 1, m.y + 200));
+        a.say(Cmd::Friends(vec![fb]));
+        b.say(Cmd::Friends(vec![fa]));
+        nap(700);
+        assert_eq!(util::cursor(), (m.x + m.w - 1, m.y + 200));
+        util::point((m.x + m.w / 2, m.y + 200));
+        nap(30);
+        let step = |x: i32, y: i32| unsafe { mouse_event(MOUSEEVENTF_MOVE, x, y, 0, 0) };
+        let key = |k: u8, up: bool| unsafe { keybd_event(k, 0, if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, 0) };
+        let went = |e: &Event| if let Event::Went(x) = e { Some(x.clone()) } else { None };
+        let out = || {
+            util::point((m.x + m.w - 30, m.y + m.h / 2));
+            nap(60);
+            (0..12).for_each(|_| {
+                step(8, 0);
+                nap(10);
+            });
+        };
+        out();
+        assert_eq!(a.until("the way over", went), Some(b.id.clone()));
+        nap(60);
+        let middle = util::cursor();
+        for _ in 0..5 {
+            step(6, 3);
+            nap(12);
+        }
+        key(0x87, false);
+        key(0x87, true);
+        nap(250);
+        assert_eq!(util::cursor(), middle, "it stays in the middle here");
+        let seen = std::mem::take(hold::SEEN.lock().unwrap().as_mut().unwrap());
+        println!("{seen:?}");
+        let sum = seen.iter().fold((0.0, 0.0), |s, r| if let Reach::Move(x, y) = r { (s.0 + x, s.1 + y) } else { s });
+        assert!(matches!(seen[0], Reach::Comes(at) if (at - 0.5).abs() < 0.02) && sum.0 > 5.0 && sum.0 < 400.0 && sum.1 > 2.0);
+        assert!(seen.iter().any(|r| matches!(r, Reach::Key(0x87, _, _, true))) && seen.iter().any(|r| matches!(r, Reach::Key(0x87, _, _, false))));
+        // Over there it is sent back.
+        unsafe { mouse_event(MOUSEEVENTF_WHEEL, 0, 0, -120, 0) };
+        assert_eq!(a.until("the way back", went), None);
+        nap(80);
+        let p = util::cursor();
+        assert!((p.1 - m.y - m.h / 4).abs() <= 2 && p.0 > m.x + m.w - 8, "{p:?}");
+        // The keys that always bring it back.
+        out();
+        assert_eq!(a.until("the way over", went), Some(b.id.clone()));
+        [0xa2, 0xa4, 0x1b].iter().for_each(|k| key(*k, false));
+        assert_eq!(a.until("the way back by keys", went), None);
+        [0x1b, 0xa4, 0xa2].iter().for_each(|k| key(*k, true));
+        assert!(a.quiet(500, |e| matches!(e, Event::Went(_))), "it is back at the edge and stays");
+
+        // Now the other half: what comes is really done here.
+        *hold::SEEN.lock().unwrap() = None;
+        let say = |r: Reach| a.say(Cmd::Say(b.id.clone(), r.packet()));
+        let held = |e: &Event| if let Event::Held(x) = e { Some(x.is_some()) } else { None };
+        while b.rx.try_recv().is_ok() {}
+        say(Reach::Comes(0.5));
+        assert!(b.until("the pointer", held));
+        nap(80);
+        let p = util::cursor();
+        assert!(p.0 <= m.x + 6 && (p.1 - m.y - m.h / 2).abs() <= 2, "{p:?}");
+        say(Reach::Move(100.0, 20.0));
+        nap(80);
+        let q = util::cursor();
+        assert!((q.0 - p.0 - (100.0 * m.scale) as i32).abs() <= 1 && (q.1 - p.1 - (20.0 * m.scale) as i32).abs() <= 1, "{p:?} {q:?}");
+        for _ in 0..8 {
+            say(Reach::Move(-40.0, 0.0));
+            nap(15);
+        }
+        assert!(!b.until("the end", held));
+        util::point(home);
+        let dirs = [a.dir.clone(), b.dir.clone()];
+        drop((a, b));
+        nap(200);
+        dirs.iter().for_each(|d| _ = std::fs::remove_dir_all(d));
+        ['b', 'c'].iter().for_each(|c| forget(&c.to_string().repeat(32)));
     }
     /// All of it on this computer itself: nobody else can hear it.
     #[test]

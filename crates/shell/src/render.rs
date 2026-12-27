@@ -535,6 +535,21 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Settings(Page::Phone)
         }
+        "settings-friends" | "settings-friends-add" | "settings-friends-code" => {
+            crate::friends::sample(st, name.strip_prefix("settings-friends-").unwrap_or(""));
+            What::Settings(Page::Friends)
+        }
+        "centre-answer" | "centre-android" => {
+            crate::friends::sample(st, "");
+            let n = crate::friends::sample_note(st.now);
+            if name == "centre-answer" {
+                st.friends.answering = Some(n.id);
+                st.drafts.insert(Field::Answer, TextBox::new("Yes! Bring it"));
+                st.field = Some(Field::Answer);
+            }
+            st.notes.insert(0, n);
+            What::Centre
+        }
         "settings-find" => {
             st.drafts.insert(Field::Settings, TextBox::new("batt"));
             st.field = Some(Field::Settings);

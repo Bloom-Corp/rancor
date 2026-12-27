@@ -166,7 +166,11 @@ pub fn crafts<A>(files: &[String], act: &dyn Fn(Craft) -> A) -> Option<Entry<A>>
             })
             .collect()
     }
-    let v = entries(crate::craft::offers(files, crate::win::there()), act);
+    let there = crate::win::there();
+    let mut v = entries(crate::craft::offers(files, there), act);
+    for (icon, name, id) in if there { crate::friends::known() } else { vec![] } {
+        v.push(entry(icon, &tr("Send to {}").replace("{}", &name), "", act(Craft::Send(id))));
+    }
     (!v.is_empty()).then(|| sub(g::BRUSH, tr("Quick actions"), v))
 }
 /// Do it: some of it is left to the bar, some is looked at in the preview. What is left is a job for the window.
@@ -177,7 +181,7 @@ pub fn craft(e: &mut Env, c: Craft, files: Vec<String>) -> Option<rancor_platfor
         e.link.send(move |a| a.asked(super::What::Preview, &to));
         return None;
     }
-    if (craft::long(&c) || matches!(c, Craft::Codes | Craft::Ask(_))) && craft::hand(&c, &files) {
+    if (craft::long(&c) || matches!(c, Craft::Codes | Craft::Send(_) | Craft::Ask(_))) && craft::hand(&c, &files) {
         return None;
     }
     craft::job(&c, &files, "").map(|j| j.2)

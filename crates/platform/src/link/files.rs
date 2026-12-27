@@ -18,7 +18,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub struct Stops(Arc<Mutex<HashMap<u32, Arc<AtomicBool>>>>);
 static NEXT: AtomicU32 = AtomicU32::new(1);
 impl Stops {
-    fn new(&self) -> (u32, Arc<AtomicBool>) {
+    fn begin(&self) -> (u32, Arc<AtomicBool>) {
         let (n, s) = (NEXT.fetch_add(1, SeqCst), Arc::new(AtomicBool::new(false)));
         self.0.lock().unwrap().insert(n, s.clone());
         (n, s)
@@ -91,7 +91,7 @@ fn place(dir: &Path, called: &str) -> Result<(PathBuf, PathBuf, File)> {
 }
 pub(super) fn fetch(s: &Arc<Shared>, id: &str, der: &[u8], ip: Ipv4Addr, p: Packet, size: Option<u64>, port: u16) {
     let (s, id, der) = (s.clone(), id.to_string(), der.to_vec());
-    let (n, stop) = s.stops.new();
+    let (n, stop) = s.stops.begin();
     thread("link file", move || {
         let called = Some(name(p.text("filename"))).filter(|n| !n.is_empty()).unwrap_or_else(|| "file".into());
         let mut told = Told { s: &s, n, id: &id, comes: true, name: &called, size: size.unwrap_or(0), last: None };
@@ -160,7 +160,7 @@ fn wait(l: &TcpListener, ip: Ipv4Addr, stop: &AtomicBool) -> Result<TcpStream> {
 }
 pub(super) fn send(s: &Arc<Shared>, id: &str, der: &[u8], ip: Ipv4Addr, out: Pipe, all: Vec<String>) {
     let (s, id, der) = (s.clone(), id.to_string(), der.to_vec());
-    let (n, stop) = s.stops.new();
+    let (n, stop) = s.stops.begin();
     thread("link file", move || {
         let files: Vec<(String, u64, Option<SystemTime>)> = all.into_iter().filter_map(|p| std::fs::metadata(&p).ok().filter(|m| m.is_file()).map(|m| (p, m.len(), m.modified().ok()))).collect();
         let total: u64 = files.iter().map(|f| f.1).sum();

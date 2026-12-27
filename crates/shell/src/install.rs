@@ -241,6 +241,7 @@ pub fn uninstall() -> Done {
     rancor_platform::restore();
     rancor_platform::alarm::forget_all();
     rancor_platform::cage::forget(crate::addons::CAGE);
+    crate::friends::forget();
     show_apps(false);
     let _ = claude_undo();
     for t in [Tool::Claude, Tool::Codex] {

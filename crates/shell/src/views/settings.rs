@@ -34,6 +34,7 @@ fn tint(p: Page) -> Color {
         Page::Wallpaper | Page::Feeds => 0x32ade6,
         Page::Lock => 0x5856d6,
         Page::Phone => 0x30d158,
+        Page::Friends => 0x5e5ce6,
         Page::Power => 0x30d158,
         Page::Storage | Page::General | Page::Computer | Page::About | Page::Keys => 0x8e8e93,
         Page::Startup => 0xff9f0a,
@@ -93,6 +94,7 @@ pub fn page(p: Page) -> (char, &'static str) {
         Page::Search => (g::SEARCH, tr("Start and search")),
         Page::Alerts => (g::BELL, tr("Notifications")),
         Page::Phone => (g::PHONE, "iPhone"),
+        Page::Friends => (g::LAPTOP, tr("Android and computers")),
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
         Page::Agents => (g::HAND, tr("Agents")),
         Page::AddOns => (g::ADD, tr("Add-ons")),
@@ -886,6 +888,7 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("Type a sum to calculate it, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
         }
         Page::Phone => super::messages::page(l),
+        Page::Friends => super::friends::page(l),
         Page::Ring => super::profile::ring_page(l),
         Page::Profiles => super::profile::page(l),
         Page::Files => super::files::page(l),

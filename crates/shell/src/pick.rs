@@ -46,6 +46,20 @@ pub fn file(kind: Kind) -> Option<String> {
     }
 }
 
+/// Let the user choose several files of any kind.
+pub fn files() -> Vec<String> {
+    let work = || unsafe {
+        CoUninitialize();
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL).ok()?;
+        d.SetOptions(d.GetOptions().ok()? | FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST).ok()?;
+        d.Show(None).ok()?;
+        let all = d.GetResults().ok()?;
+        Some((0..all.GetCount().ok()?).filter_map(|i| all.GetItemAt(i).ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok().map(rancor_platform::util::take)).collect())
+    };
+    work().unwrap_or_default()
+}
+
 /// Let the user choose a folder. Blocks as well.
 pub fn folder() -> Option<String> {
     unsafe {

@@ -374,6 +374,7 @@ impl App {
                 self.dirty |= topic::NOTES;
             }
             Act::Phone(d) => self.dial(d),
+            Act::Friend(f) => self.friend_act(f),
             Act::Share(h) => self.hand(h),
             Act::CopyCode => {
                 if let Some(c) = self.st.code.clone() {
@@ -805,7 +806,10 @@ impl App {
                 self.flash(Flash::Copied(tr("Added to your to-dos").into()), 1800);
             }
             Act::Undo => self.take_back(),
-            Act::StopWork => self.stop_work(),
+            Act::StopWork => {
+                self.stop_work();
+                self.friend_act(crate::friends::Fr::Stop);
+            }
             Act::Hands(d) => self.hands_do(d, at),
             Act::With(d, files) => {
                 self.close(false);
@@ -989,7 +993,8 @@ impl App {
     }
     pub fn dismiss(&mut self, id: u32) {
         if id != 0 {
-            if self.st.notes.iter().any(|n| n.id == id && crate::phone::is(n)) {
+            if self.friend_put_away(id) {
+            } else if self.st.notes.iter().any(|n| n.id == id && crate::phone::is(n)) {
                 self.put_away(id);
             } else {
                 let _ = self.to.notes.send(notify::Cmd::Remove(id));
@@ -1060,6 +1065,12 @@ impl App {
                 self.knob(Do::Links(if f == Field::Proxy { links::Do::Server(text) } else { links::Do::Script(text) }));
             }
             Field::Zone | Field::Country | Field::Search | Field::Filter | Field::Clips | Field::Emoji | Field::Activity | Field::Settings | Field::Apps | Field::Talks | Field::Jot | Field::Jots => {}
+            Field::Answer => {
+                if !text.is_empty() {
+                    clear(self);
+                    self.answer_far(text);
+                }
+            }
             Field::Reply => {
                 if let Some(to) = self.st.phone.who.clone().filter(|_| !text.is_empty()) {
                     clear(self);
