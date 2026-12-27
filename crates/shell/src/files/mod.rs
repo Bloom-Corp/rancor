@@ -26,6 +26,7 @@ mod console;
 mod player;
 mod sums;
 mod text;
+mod voice;
 
 pub use art::app as icon;
 use board::Paper;
@@ -175,6 +176,7 @@ fn room(e: &mut Env, which: Which, what: &str) -> Result<Box<dyn Window>> {
         Which::Calendar => Box::new(Room::<calendar::Calendar>::new(e, what)?),
         Which::Photos => Box::new(Room::<gallery::Gallery>::new(e, what)?),
         Which::Player => Box::new(Room::<player::Player>::new(e, what)?),
+        Which::Voice => Box::new(Room::<voice::Voice>::new(e, what)?),
         Which::Text => Box::new(Room::<text::Text>::new(e, what)?),
         _ => Box::new(Room::<sums::Sums>::new(e, what)?),
     })

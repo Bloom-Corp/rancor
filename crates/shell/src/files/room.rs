@@ -1203,7 +1203,7 @@ impl<B: Body> Room<B> {
                 m.portrait(p, &c);
             }
             if let Some(s) = &f.word {
-                p.text(s, rect(a.x, a.bottom() - 58.0, a.w, 36.0), style(13.0, 500, c.text, Align::Center));
+                p.text(s, rect(a.x, a.bottom() - 58.0 - f.foot, a.w, 36.0), style(13.0, 500, c.text, Align::Center));
             }
         })?;
         rancor_platform::image::save_png(std::path::Path::new(path), &rancor_platform::image::Pixels { w, h, bgra })

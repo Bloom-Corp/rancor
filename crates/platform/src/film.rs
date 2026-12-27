@@ -209,7 +209,7 @@ fn record(o: &Order, tape: Option<Arc<Mutex<Tape>>>, stop: &AtomicBool, began: i
 }
 
 /// The time in units of 100 ns, on the clock that pictures and sound are stamped with.
-fn clock() -> i64 {
+pub(crate) fn clock() -> i64 {
     let (mut t, mut f) = (0, 0);
     unsafe {
         let _ = QueryPerformanceCounter(&mut t);
@@ -311,7 +311,7 @@ fn sound_type(sub: &GUID, bytes: u32) -> Result<IMFMediaType> {
     }
 }
 /// A place for sound in a film.
-fn add_sound(out: &IMFSinkWriter) -> Result<u32> {
+pub(crate) fn add_sound(out: &IMFSinkWriter) -> Result<u32> {
     unsafe {
         let n = out.AddStream(&sound_type(&MFAudioFormat_AAC, 24_000)?)?;
         let from = sound_type(&MFAudioFormat_PCM, RATE as u32 * 4)?;
@@ -334,7 +334,7 @@ fn sample(v: &[u8]) -> Result<IMFSample> {
     }
 }
 /// A piece of sound; `at` counts samples.
-fn write_sound(out: &IMFSinkWriter, n: u32, at: i64, v: &[i16]) -> Result<()> {
+pub(crate) fn write_sound(out: &IMFSinkWriter, n: u32, at: i64, v: &[i16]) -> Result<()> {
     unsafe {
         let s = sample(std::slice::from_raw_parts(v.as_ptr() as *const u8, v.len() * 2))?;
         s.SetSampleTime(at * 10_000_000 / RATE)?;
@@ -489,12 +489,12 @@ impl Writer {
 }
 
 /// Something to listen to.
-struct Ear {
+pub(crate) struct Ear {
     client: IAudioClient,
     cap: IAudioCaptureClient,
 }
 impl Ear {
-    fn new(mic: bool) -> Result<Ear> {
+    pub(crate) fn new(mic: bool) -> Result<Ear> {
         unsafe {
             let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
             let dev = all.GetDefaultAudioEndpoint(if mic { eCapture } else { eRender }, eConsole)?;
@@ -509,7 +509,7 @@ impl Ear {
         }
     }
     /// Everything that was heard since. Fails when its device is gone.
-    fn listen(&self, place: usize, begin: i64, row: &mut Row) -> Result<()> {
+    pub(crate) fn listen(&self, place: usize, begin: i64, row: &mut Row) -> Result<()> {
         unsafe {
             while self.cap.GetNextPacketSize()? > 0 {
                 let (mut p, mut n, mut flags, mut at) = (std::ptr::null_mut(), 0u32, 0u32, 0u64);

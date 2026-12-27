@@ -614,10 +614,9 @@ impl Player {
                     self.prepare(e, f);
                     self.keep_soon(f);
                     f.fresh = true;
-                } else if self.on && self.at + 3.0 > self.len || self.len == 0.0 {
-                    self.ended(e, f);
                 }
             }
+            Heard::Ended if x.has() => self.ended(e, f),
             Heard::Failed(t) if x.is(t) => self.lost(e, f),
             Heard::State => {
                 let on = x.playing();

@@ -321,6 +321,10 @@ impl<'a, A> Sheet<'a, A> {
         });
         self.does(r, name, -1.0, Does::Slide(id), Kind::Slider(v));
     }
+    /// Something else that a value is chosen on.
+    pub fn along(&mut self, r: Rect, name: &str, value: f32, id: u16) {
+        self.does(r, name, -1.0, Does::Slide(id), Kind::Slider(value.clamp(0.0, 1.0)));
+    }
     /// One of a few.
     pub fn choice(&mut self, r: Rect, items: Vec<(String, bool, A)>) {
         let c = self.c;

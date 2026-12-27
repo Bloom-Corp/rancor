@@ -14,6 +14,8 @@ use windows::UI::Composition::{CompositionStretch, CompositionSurfaceBrush, Comp
 pub enum Heard {
     /// The next one has begun, or all of it is over: in what was started as this one.
     Moved(u32),
+    /// The last one is over.
+    Ended,
     /// It plays, or waits; or its length is known now.
     State,
     /// This one cannot be played.
@@ -50,7 +52,7 @@ fn stream(b: &[u8]) -> Result<InMemoryRandomAccessStream> {
 }
 /// Open a file. This takes a while.
 pub fn ready(path: &str, c: &Card) -> Result<Ready> {
-    let f = StorageFile::GetFileFromPathAsync(&HSTRING::from(path))?.join()?;
+    let f = StorageFile::GetFileFromPathAsync(&HSTRING::from(path.replace('/', "\\")))?.join()?;
     let i = MediaPlaybackItem::Create(&MediaSource::CreateFromStorageFile(&f)?)?;
     let p = i.GetDisplayProperties()?;
     p.SetType(if c.film { MediaPlaybackType::Video } else { MediaPlaybackType::Music })?;
@@ -111,6 +113,11 @@ impl Engine {
         let t = tell.clone();
         player.MediaOpened(&TypedEventHandler::new(move |_, _| {
             t(Heard::State);
+            Ok(())
+        }))?;
+        let t = tell.clone();
+        player.MediaEnded(&TypedEventHandler::new(move |_, _| {
+            t(Heard::Ended);
             Ok(())
         }))?;
         Ok(Engine { player, list: None, now: None, next: None, turn: 0, tell, film: None })
