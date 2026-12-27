@@ -926,7 +926,9 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         }
         if let Some((r, h)) = out.body {
             p.clip(r);
-            p.inner(rect(r.x, r.y, r.w, h), |p| {
+            // `down=`: a long page, scrolled that far.
+            let down = std::env::args().find_map(|a| a.strip_prefix("down=")?.parse().ok()).unwrap_or(0.0f32);
+            p.inner(rect(r.x, r.y - down.min((h - r.h).max(0.0)), r.w, h), |p| {
                 p.clip(Rect::default());
                 let mut ui = Ui::of(p, st, ctx, w);
                 views::body(&mut ui, w);

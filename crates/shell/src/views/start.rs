@@ -202,7 +202,7 @@ fn results(ui: &mut Ui, mut a: Rect) {
         if on {
             ui.out.choice = Some((q, 14.0));
         }
-        let s = ui.spot(q, &format!("{}. {}", h.title, h.kind), 14.0, Act::Result(i));
+        let s = ui.spot(q, &format!("{}. {}", h.title.trim_end_matches('.'), h.kind), 14.0, Act::Result(i));
         s.role = Role::Radio(on);
         s.alt = match (&h.act, &h.icon) {
             (Act::Launch(id), _) => Act::Open(What::Menu(Menu::StartApp(id.clone()))),
