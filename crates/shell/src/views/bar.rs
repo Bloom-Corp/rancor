@@ -161,6 +161,9 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                         To::Thread(id) => Act::Agent(id.clone()),
                         To::Update => Act::Open(What::Update),
                         To::Left => Act::Open(What::Left),
+                        To::Hands if st.crew.wanted.is_empty() => Act::Open(What::Settings(Page::Agents)),
+                        To::Hands if st.island() => Act::Open(What::Live),
+                        To::Hands => Act::Open(What::Settings(Page::Agents)),
                     },
                 )
             }
@@ -642,7 +645,7 @@ fn pill(f: &mut Flow, st: &State) {
     }
     match st.pill() {
         // These look the same everywhere.
-        Pill::Flash | Pill::Loads => _ = super::live::small(f, st),
+        Pill::Flash | Pill::Loads | Pill::Hands => _ = super::live::small(f, st),
         Pill::Idle => {
             f.gap(16.0);
             f.add(7.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.0, c.accent));

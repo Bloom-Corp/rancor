@@ -26,6 +26,8 @@ for (const p of all) {
 }
 out += 'Emoji names (Unicode CLDR)  Unicode-3.0\n    https://github.com/unicode-org/cldr-json\n';
 texts.set(fs.readFileSync(path.join(__dirname, 'unicode-licence.txt'), 'utf8').replace(/\r/g, '').trim(), ['Emoji names (Unicode CLDR)']);
+out += 'Parts of the room for agents (T3OS)  MIT\n    https://github.com/pingdotgg/t3os\n';
+texts.set(fs.readFileSync(path.join(__dirname, 't3os-licence.txt'), 'utf8').replace(/\r/g, '').trim(), ['Parts of the room for agents (T3OS)']);
 for (const [t, who] of texts) out += `\n${'='.repeat(80)}\n${who.join(', ')}\n${'='.repeat(80)}\n\n${t}\n`;
 fs.writeFileSync(path.join(root, 'docs', 'THIRD-PARTY.txt'), out);
 console.log(`${all.length} packages, ${texts.size} texts`);

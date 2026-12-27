@@ -3,6 +3,22 @@
 What is under a version here becomes the text of its release. Everything up to 0.4.0 is the history of
 [Smooth](https://github.com/fursonek/smooth), from which Rancor was made.
 
+## 0.10.0
+
+### New
+
+- **Agents can use this computer.** Claude Code, Codex and every other agent that knows MCP get the windows as short text and press, type and choose in them, without
+  screenshots and without a service that costs extra. Most of it happens while the window stays where it is and your pointer stays yours. Off until you switch it on in
+  the settings under Agents, where one button connects each of them.
+- **You decide.** The first time an agent wants a program, the island asks: no, this time, or always. Before something is sent, bought or deleted it asks again. Passwords,
+  sign-ins and the questions of Windows are out of reach.
+- **Win+Esc stops all of them** at once, until you let them go on.
+- **Files and settings with undo.** Agents move, copy, rename and zip files and change the volume, the brightness or the profile through Rancor, so it can be taken back. A
+  list in the settings shows everything they did. It stays on your computer.
+- **A room of their own.** On request Rancor sets up a separate Ubuntu in WSL. There every agent has a screen, a browser and a shell of its own and cannot see your disk, only
+  the folders you open for it. Inside, it works without asking. Other Linux systems you have stay as they are.
+- **Watch and take over.** The island shows a live picture of where the agent works. Open its screen in a window, take over, do your part, and give it back.
+
 ## 0.9.0
 
 ### New

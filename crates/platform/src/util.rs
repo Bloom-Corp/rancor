@@ -287,6 +287,34 @@ pub fn empty_bin() {
 pub fn ask_empty_bin(win: isize) {
     let _ = unsafe { SHEmptyRecycleBinW(Some(hwnd(win)), PCWSTR::null(), SHERB_NOSOUND) };
 }
+/// Where a path leads once short names, links and other spellings are gone. `last`: also when the last part of it is a link;
+/// otherwise that one stays what it is, so that it can be moved without what it points to.
+pub fn real(p: &str, last: bool) -> String {
+    let path = std::path::Path::new(p);
+    if !last {
+        return match (path.parent(), path.file_name()) {
+            (Some(d), Some(f)) => {
+                let d = real(&d.to_string_lossy(), true);
+                // A short name of its own is spelled out as well.
+                let f =
+                    std::fs::canonicalize(path).ok().filter(|_| !path.is_symlink() && f.to_string_lossy().contains('~')).and_then(|c| Some(c.file_name()?.to_os_string())).unwrap_or(f.to_os_string());
+                format!("{}\\{}", d.trim_end_matches('\\'), f.to_string_lossy())
+            }
+            _ => p.into(),
+        };
+    }
+    // What is not there yet hangs on something that is.
+    for (i, a) in path.ancestors().enumerate() {
+        let Ok(c) = std::fs::canonicalize(a) else { continue };
+        let c = c.to_string_lossy().into_owned();
+        let Some(c) = c.strip_prefix(r"\\?\").filter(|c| !c.starts_with("UNC\\")) else { return p.into() };
+        let mut rest: Vec<String> = path.ancestors().take(i).filter_map(|x| Some(x.file_name()?.to_string_lossy().into_owned())).collect();
+        rest.reverse();
+        return std::iter::once(c.trim_end_matches('\\').to_string()).chain(rest).collect::<Vec<_>>().join("\\") + if i == 0 && c.ends_with('\\') { "\\" } else { "" };
+    }
+    p.into()
+}
+
 /// Show a file selected in its folder.
 pub fn reveal(path: &str) {
     run("explorer.exe", &format!("/select,\"{path}\""), false);
@@ -342,10 +370,13 @@ pub fn file_stem(path: &str) -> String {
 
 /// Seconds since the last key press or mouse move.
 pub fn idle_seconds() -> u32 {
+    idle_ms() / 1000
+}
+pub fn idle_ms() -> u32 {
     unsafe {
         let mut i = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
         let _ = GetLastInputInfo(&mut i);
-        windows::Win32::System::SystemInformation::GetTickCount().wrapping_sub(i.dwTime) / 1000
+        windows::Win32::System::SystemInformation::GetTickCount().wrapping_sub(i.dwTime)
     }
 }
 
@@ -421,6 +452,28 @@ pub fn give_back() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn one_place_has_one_name() {
+        let d = std::env::temp_dir().join(format!("rancor real {}", std::process::id()));
+        std::fs::create_dir_all(d.join("Some Long Folder")).unwrap();
+        let d = std::path::PathBuf::from(super::real(&d.to_string_lossy(), true));
+        let s = |p: &str| d.join(p).to_string_lossy().into_owned();
+        std::fs::write(s("Some Long Folder\\a.txt"), "a").unwrap();
+        assert_eq!(super::real(&s("some long folder\\A.TXT"), true), s("Some Long Folder\\a.txt"));
+        assert_eq!(super::real(&s("some long folder\\new\\b.txt"), true), s("Some Long Folder\\new\\b.txt"), "what is not there yet");
+        assert_eq!(super::real(&s("some long folder.\\a.txt"), true), s("Some Long Folder\\a.txt"));
+        // A link is followed to where things go, but is a thing of its own when it is moved.
+        let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J", &s("link"), &s("Some Long Folder")]).output().is_ok_and(|o| o.status.success());
+        if made {
+            assert_eq!(super::real(&s("link\\a.txt"), false), s("Some Long Folder\\a.txt"));
+            assert_eq!(super::real(&s("link"), true), s("Some Long Folder"));
+            assert_eq!(super::real(&s("link"), false), s("link"));
+            std::fs::remove_dir(s("link")).unwrap();
+        }
+        assert_eq!(super::real(r"C:\Documents and Settings\nobody here\x", true).to_lowercase(), r"c:\users\nobody here\x");
+        assert_eq!(super::real(r"C:\", true), r"C:\");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
     #[test]
     fn sums() {
         assert_eq!(super::sha256(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");

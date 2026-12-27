@@ -58,6 +58,7 @@ pub fn key(st: &State) -> String {
         Pill::Media => format!("m{}{}", st.track.as_ref().map_or("", |t| t.title.as_str()), worded(st)),
         Pill::Flash => format!("{:?}", st.flash.as_ref().map(|f| &f.0)),
         Pill::Next(_) => "next".into(),
+        Pill::Hands => super::hands::key(st),
         p => format!("{p:?}"),
     }
 }
@@ -84,6 +85,7 @@ fn sign(ui: &mut Ui, l: Live, r: Rect) {
             ui.p.icon(g::DOWNLOAD, r, r.h * 0.5, Color::WHITE);
         }
         Live::Events => ui.p.icon(g::CALENDAR, r, r.h * 0.72, RED),
+        Live::Hands => super::hands::sign(ui, r),
         Live::Agents => {
             match st.t3() {
                 Some(a) => ui.picture(&IconRef::App(a.id.clone()), r),
@@ -114,6 +116,7 @@ pub fn name(l: Live) -> &'static str {
         Live::Downloads => tr("Downloads"),
         Live::Events => tr("Calendar"),
         Live::Agents => tr("Agents"),
+        Live::Hands => tr("Agents on this computer"),
         Live::Power => tr("Charger and battery"),
         Live::Caps => tr("Caps Lock"),
         Live::Privacy => tr("Microphone and camera"),
@@ -221,6 +224,7 @@ pub(super) fn small(f: &mut Flow, st: &State) -> bool {
             }
             f.gap(11.0);
         }
+        Pill::Hands => super::hands::small(f, st),
         Pill::Flash => flash(f, st),
         Pill::Volume => {
             let v = if st.sound.muted { 0.0 } else { st.sound.volume };
@@ -445,7 +449,7 @@ pub fn head(st: &State) -> f32 {
         HEAD + free(st)
     }
 }
-const GAP: f32 = 8.0;
+pub(super) const GAP: f32 = 8.0;
 /// From the edge of a card to what is in it.
 const INSET: f32 = 16.0;
 const BODY: f32 = 148.0;
@@ -480,6 +484,7 @@ fn free(st: &State) -> f32 {
 pub fn size(st: &State) -> (f32, f32) {
     let (w, h) = match st.room {
         _ if st.offered => DROP,
+        _ if !st.crew.wanted.is_empty() => super::hands::CARD,
         Room::Mirror => GLASS,
         _ => (LEFT + GAP + RIGHT, BODY),
     };
@@ -492,6 +497,7 @@ pub fn room_key(st: &State) -> String {
     let song = st.track.as_ref().filter(|_| first == Some(Live::Music)).map_or("", |t| t.title.as_str());
     match st.room {
         _ if st.offered => "drop".into(),
+        _ if !st.crew.wanted.is_empty() || first == Some(Live::Hands) && st.room == Room::Home => super::hands::key(st),
         Room::Home => format!("home{first:?}{song}"),
         r => format!("{r:?}"),
     }
@@ -518,6 +524,9 @@ pub fn draw(ui: &mut Ui) {
     }
     if st.offered {
         return offer(ui, a, false);
+    }
+    if let Some(w) = st.crew.wanted.front() {
+        return super::hands::ask(ui, a, w);
     }
     match st.room {
         Room::Home => home(ui, a),
@@ -601,6 +610,7 @@ fn home(ui: &mut Ui, r: Rect) {
         Some(Live::Timer) => timer(ui, main),
         Some(Live::Downloads) => loads(ui, main),
         Some(Live::Agents) => agents(ui, main),
+        Some(Live::Hands) => super::hands::main(ui, main),
         _ => calendar(ui, main),
     }
     // What goes on comes before what is always there.
@@ -638,13 +648,13 @@ fn home(ui: &mut Ui, r: Rect) {
     }
 }
 /// A line in bold and one below it, in the middle of the height.
-fn two(ui: &Ui, r: Rect, title: &str, sub: &str, col: Color) {
+pub(super) fn two(ui: &Ui, r: Rect, title: &str, sub: &str, col: Color) {
     let t = rect(r.x, r.cy() - 17.5, r.w, 18.0);
     ui.text(title, t, 13.0, 600, ui.c.text);
     ui.text(sub, rect(r.x, t.y + 17.5, r.w, 16.0), 12.0, 400, col);
 }
 /// A button at the right end of a tile, with a word or a symbol. Returns what is left.
-fn at_the_end(ui: &mut Ui, r: Rect, label: Result<char, &str>, col: Color, back: Color, name: &str, act: Act) -> Rect {
+pub(super) fn at_the_end(ui: &mut Ui, r: Rect, label: Result<char, &str>, col: Color, back: Color, name: &str, act: Act) -> Rect {
     let mut r = r;
     let (w, h) = match label {
         Ok(_) => (30.0, 30.0),
@@ -705,6 +715,7 @@ fn goes_on(ui: &mut Ui, r: Rect, l: Live) {
             let (all, fast) = (st.loads.iter().map(|l| l.size).sum(), st.loads.iter().map(|l| l.speed).sum::<f64>());
             two(ui, a, &title, &format!("{} · {}", bytes(all), speed(fast)), BLUE.mix(Color::WHITE, 0.3));
         }
+        Live::Hands => super::hands::tile(ui, a),
         _ => {
             let v = st.busy_agents();
             let Some(x) = v.first() else { return };
@@ -1007,7 +1018,7 @@ fn timer(ui: &mut Ui, r: Rect) {
     wide(ui, a, g::CLOSE, tr("End"), c.text, c.track, Act::TimerStop);
 }
 /// A button as wide as there is room.
-fn wide(ui: &mut Ui, r: Rect, glyph: char, label: &str, col: Color, back: Color, act: Act) {
+pub(super) fn wide(ui: &mut Ui, r: Rect, glyph: char, label: &str, col: Color, back: Color, act: Act) {
     ui.p.fill(r, r.h / 2.0, back);
     let w = ui.p.measure(label, 13.0, 600);
     let x = r.cx() - (w + 20.0) / 2.0;

@@ -1701,6 +1701,7 @@ impl App {
                 self.choose(if back { -1 } else { 1 });
             }
             Key::Ring => self.toggle_ring(),
+            Key::Halt => self.halt(),
             Key::Draw => self.toggle_sketch(),
             Key::Profile(n) => {
                 if let Some(p) = self.st.cfg.profiles.all.get(n) {

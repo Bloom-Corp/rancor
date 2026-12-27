@@ -43,6 +43,7 @@ fn tint(p: Page) -> Color {
         Page::Bar | Page::Home | Page::Island => 0x3a3a3c,
         Page::Search => 0x64748b,
         Page::Ai => 0xbf5af2,
+        Page::Agents => 0x5e5ce6,
         Page::Privacy => 0x0a84ff,
     })
 }
@@ -75,6 +76,7 @@ pub fn page(p: Page) -> (char, &'static str) {
         Page::Alerts => (g::BELL, tr("Notifications")),
         Page::Phone => (g::PHONE, "iPhone"),
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
+        Page::Agents => (g::HAND, tr("Agents")),
         Page::Ai => (g::BOLT, tr("AI limits")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
@@ -742,7 +744,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Keep the title of the song"), tr("Otherwise it comes up when a song begins"), i.words, |c| c.island.words ^= true);
             l.toggle(tr("Stay when nothing goes on"), "", i.rest, |c| c.island.rest ^= true);
             l.section(tr("What it shows"));
-            for x in Live::ALL.into_iter().filter(|x| *x != Live::Film) {
+            for x in Live::ALL.into_iter().filter(|x| !matches!(x, Live::Film | Live::Hands)) {
                 let on = !i.off.contains(&x);
                 let sub = match x {
                     Live::Downloads => tr("Files that a browser saves in Downloads"),
@@ -943,6 +945,7 @@ fn rows(l: &mut List, p: Page) {
             }
             l.note(tr("While a window that runs as administrator is in front, Windows keeps these keys to itself."));
         }
+        Page::Agents => super::hands::page(l),
         Page::Ai => {
             l.section(tr("Where the numbers come from"));
             match st.found.t3 {

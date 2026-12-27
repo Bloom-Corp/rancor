@@ -71,6 +71,8 @@ pub enum Key {
     Ring,
     /// Win+Shift+D: a pen for the screen.
     Draw,
+    /// Win+Esc, while agents are here: they stop.
+    Halt,
     /// Win+F1…F4, counted from 0.
     Profile(usize),
     /// Alt was tapped while something is on the pointer.
@@ -84,7 +86,7 @@ pub enum Key {
     Cleaned,
 }
 /// Those with Win, each on its own switch: the key, whether Shift is held, what it is.
-pub const EXTRA: [(u16, bool, Key); 15] = [
+pub const EXTRA: [(u16, bool, Key); 16] = [
     (0x52, false, Key::Run),
     (0x45, false, Key::Files),
     (0x49, false, Key::Settings),
@@ -100,6 +102,7 @@ pub const EXTRA: [(u16, bool, Key); 15] = [
     (0x71, false, Key::Profile(1)),
     (0x72, false, Key::Profile(2)),
     (0x73, false, Key::Profile(3)),
+    (0x1b, false, Key::Halt),
 ];
 /// A bit for each of those that are on, in the same order.
 pub static MORE: AtomicU32 = AtomicU32::new(0);
@@ -422,7 +425,7 @@ impl Machine {
             if !self.alt && !self.down[VK_LCONTROL.0 as usize] && !self.down[VK_RCONTROL.0 as usize] {
                 let extra = EXTRA.iter().enumerate().find(|(i, e)| on.more & (1 << i) != 0 && (e.0, e.1) == (vk, self.shift)).map(|(_, e)| e.2);
                 let k = match vk {
-                    _ if on.no_win && !matches!(extra, Some(Key::Ring | Key::Profile(_))) => {
+                    _ if on.no_win && !matches!(extra, Some(Key::Ring | Key::Profile(_) | Key::Halt)) => {
                         self.kept = true;
                         return Verdict { swallow: true, ..Default::default() };
                     }
@@ -503,6 +506,19 @@ pub fn send(with: &[VIRTUAL_KEY], key: VIRTUAL_KEY) {
     let all: Vec<INPUT> = down.chain(up).collect();
     unsafe {
         SendInput(&all, size_of::<INPUT>() as i32);
+    }
+}
+/// Click there, on the desktop, for the user.
+pub fn click(x: i32, y: i32, right: bool, times: u32) {
+    crate::util::point((x, y));
+    let (down, up) = if right { (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP) } else { (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP) };
+    let one = |f| INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dwFlags: f, dwExtraInfo: OURS, ..Default::default() } } };
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    for _ in 0..times {
+        unsafe {
+            SendInput(&[one(down), one(up)], size_of::<INPUT>() as i32);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
     }
 }
 /// Press what is meant instead of the key with Alt, which is let go for that.

@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 
-/// `what out.png [light] [pl] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb]`; with an accent the
+/// `what out.png [light] [pl] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb] [room=picture.png]`; with an accent the
 /// picture is used as it is, so that several views can be put back into one scene.
 pub fn run(args: &[String]) -> Result<()> {
     unsafe {
@@ -40,6 +40,9 @@ pub fn run(args: &[String]) -> Result<()> {
         let gfx = Gfx::new()?;
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        if let Some(p) = val("room").and_then(|f| os::image::load(f, 640).ok()) {
+            st.crew.sight = Some((10, Bitmap::new(p.w, p.h, p.bgra)));
+        }
         let (name, value) = args.first().map_or(("bar", ""), |s| s.split_once(':').unwrap_or((s, "")));
         if name == "files-icon" {
             // One picture for each size, to be put into `res/files.ico`.
@@ -279,6 +282,33 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Live
         }
+        // In the bar, for the page.
+        "isle-ask" | "isle-room" => {
+            st.cfg.bar.style = rancor_core::config::Style::Mac;
+            (st.flash, st.code, st.toast, st.track, st.timer) = (None, None, None, None, None);
+            crate::hands::sample(st, &name[5..]);
+            st.monitor = OPENED;
+            return Some(vec![]);
+        }
+        "live-hands" | "live-room" | "live-ask" | "live-delete" | "live-folder" | "live-halt" | "live-hands-two" => {
+            st.cfg.bar.style = rancor_core::config::Style::Mac;
+            st.flash = None;
+            st.code = None;
+            st.toast = None;
+            if name != "live-hands-two" {
+                st.track = None;
+                st.timer = None;
+            }
+            crate::hands::sample(st, &name[5..]);
+            if name == "live-hands-two" {
+                st.first = Some(Live::Music);
+            }
+            What::Live
+        }
+        "settings-agents" => {
+            crate::hands::sample(st, "ask");
+            What::Settings(Page::Agents)
+        }
         "about" => {
             st.update = new_version(true);
             What::Settings(Page::About)
@@ -491,6 +521,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "agent" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]),
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "code" => {}
+                    "hands" | "ask" | "halt" => crate::hands::sample(st, mode),
                     "volume" => st.volume_until = Some(soon),
                     "phones" => st.phones = Some(("Studio Headphones".into(), Some(80), soon)),
                     "lyrics" => {

@@ -322,6 +322,12 @@ pub enum Spot {
     /// As large as the screen allows, or back.
     Fill,
 }
+/// As large as the screen allows, whatever it is now.
+pub fn fill(h: isize) {
+    unsafe {
+        let _ = ShowWindowAsync(hwnd(h), SW_MAXIMIZE);
+    }
+}
 /// Put a window there, on the screen it is on. May wait for the program, so not on the thread of the interface.
 pub fn arrange(h: isize, spot: Spot) {
     unsafe {

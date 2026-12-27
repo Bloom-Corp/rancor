@@ -168,6 +168,12 @@ pub fn uninstall() -> Done {
     std::thread::sleep(Duration::from_millis(1500));
     rancor_platform::restore();
     let _ = claude_undo();
+    for t in [Tool::Claude, Tool::Codex] {
+        // Only where we stand in there.
+        if t.homes().iter().any(|h| t.told(h)) {
+            let _ = tell_agent(t, false);
+        }
+    }
     defaults::forget();
     rancor_platform::saver::picture::back();
     if tidy::changed() && ask(tr("Should Windows show its ads and suggestions again, as before the clean-up?"), MB_YESNO | MB_ICONQUESTION) == IDYES {
@@ -182,10 +188,22 @@ pub fn uninstall() -> Done {
         crate::update::clean();
     }
     util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);
+    // It is a Linux of its own, with whatever agents have made in it. Its disk is not a file like others.
+    if std::env::var_os("RANCOR_HOME").is_none() && rancor_platform::room::there() && ask(tr("Remove the room of the agents too, with everything in it?"), MB_YESNO | MB_ICONQUESTION) == IDYES {
+        rancor_platform::room::remove();
+    }
     // A folder chosen by a variable may hold more than our files.
     let ours = std::env::var_os("RANCOR_HOME").is_none() && util::data_dir().exists();
     if ours && ask(tr("Delete your settings, notes and lists too?"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES {
-        let _ = std::fs::remove_dir_all(util::data_dir());
+        for e in std::fs::read_dir(util::data_dir()).into_iter().flatten().flatten().map(|e| e.path()) {
+            // The disk of a room that stays belongs to WSL.
+            if e.is_dir() && !(e.ends_with("room") && rancor_platform::room::there()) {
+                let _ = std::fs::remove_dir_all(e);
+            } else {
+                let _ = std::fs::remove_file(e);
+            }
+        }
+        let _ = std::fs::remove_dir(util::data_dir());
     }
     ask(tr("Rancor has been removed."), MB_OK | MB_ICONINFORMATION);
     if exe() == to {
@@ -326,4 +344,93 @@ pub fn claude_line() {
         out += &format!(" · {} {:.0}%{left}", if w.length < 86400 { "5h" } else { "7d" }, ai.shown(w.used / 100.0) * 100.0);
     }
     println!("{out}");
+}
+
+// Telling the programs that agents run in about us. They have commands for that, which know best where it belongs. Done only
+// when the user asks for it, and undone in the same way.
+
+use crate::hands::Tool;
+
+/// What another program needs to know, as most of them read it.
+pub fn agent_line() -> String {
+    let v = serde_json::json!({ "mcpServers": { "rancor": { "command": exe().to_string_lossy(), "args": ["--mcp"] } } });
+    serde_json::to_string_pretty(&v).unwrap_or_default()
+}
+impl Tool {
+    fn command(self) -> &'static str {
+        match self {
+            Tool::Claude => "claude",
+            Tool::Codex => "codex",
+        }
+    }
+    /// Where it keeps its settings. There may be several places: some people have one for work.
+    fn homes(self) -> Vec<PathBuf> {
+        let (var, name, file) = match self {
+            Tool::Claude => ("CLAUDE_CONFIG_DIR", ".claude", ".claude.json"),
+            Tool::Codex => ("CODEX_HOME", ".codex", "config.toml"),
+        };
+        if let Some(p) = std::env::var_os(var) {
+            return vec![p.into()];
+        }
+        let home = folder("USERPROFILE", "");
+        let mut v = vec![home.join(name)];
+        let more = std::fs::read_dir(&home).into_iter().flatten().flatten().map(|e| e.path());
+        v.extend(more.filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&format!("{name}-"))) && p.join(file).exists()));
+        v
+    }
+    /// The file in which it notes such things.
+    fn notes(self, home: &std::path::Path) -> PathBuf {
+        let usual = home.file_name().is_some_and(|n| n == ".claude") && std::env::var_os("CLAUDE_CONFIG_DIR").is_none();
+        match self {
+            // The one of the usual place lies beside the folder, not in it.
+            Tool::Claude if usual => home.with_file_name(".claude.json"),
+            Tool::Claude => home.join(".claude.json"),
+            Tool::Codex => home.join("config.toml"),
+        }
+    }
+    fn told(self, home: &std::path::Path) -> bool {
+        let t = std::fs::read_to_string(self.notes(home)).unwrap_or_default();
+        match self {
+            Tool::Claude => serde_json::from_str::<serde_json::Value>(&t).is_ok_and(|v| v["mcpServers"]["rancor"].is_object()),
+            Tool::Codex => t.lines().any(|l| l.trim() == "[mcp_servers.rancor]"),
+        }
+    }
+    fn program(self) -> Option<PathBuf> {
+        let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+        dirs.push(folder("USERPROFILE", ".local").join("bin"));
+        dirs.push(folder("APPDATA", "npm"));
+        dirs.iter().flat_map(|d| ["exe", "cmd"].map(|e| d.join(format!("{}.{e}", self.command())))).find(|p| p.is_file())
+    }
+}
+/// `None`: that program is not here.
+pub fn knows_us(t: Tool) -> Option<bool> {
+    t.program()?;
+    Some(t.homes().iter().all(|h| t.told(h)))
+}
+pub fn tell_agent(t: Tool, on: bool) -> Result<Option<bool>, String> {
+    let program = t.program().ok_or(tr("It was not found on this computer"))?;
+    let me = util::short_path(&exe());
+    for h in t.homes() {
+        if t.told(&h) == on {
+            continue;
+        }
+        let mut c = Command::new(&program);
+        c.creation_flags(CREATE_NO_WINDOW.0).stdin(std::process::Stdio::null()).current_dir(std::env::temp_dir());
+        let usual = h.file_name().is_some_and(|n| n == ".claude" || n == ".codex");
+        if !usual {
+            c.env(if t == Tool::Claude { "CLAUDE_CONFIG_DIR" } else { "CODEX_HOME" }, &h);
+        }
+        match (t, on) {
+            (Tool::Claude, true) => c.args(["mcp", "add", "--transport", "stdio", "--scope", "user", "rancor", "--", &me, "--mcp"]),
+            (Tool::Claude, false) => c.args(["mcp", "remove", "--scope", "user", "rancor"]),
+            (Tool::Codex, true) => c.args(["mcp", "add", "rancor", "--", &me, "--mcp"]),
+            (Tool::Codex, false) => c.args(["mcp", "remove", "rancor"]),
+        };
+        let out = c.output().map_err(|e| e.to_string())?;
+        if t.told(&h) != on {
+            let said = String::from_utf8_lossy(if out.stderr.is_empty() { &out.stdout } else { &out.stderr }).trim().to_string();
+            return Err(rancor_core::hands::trim(&said, 200));
+        }
+    }
+    Ok(knows_us(t))
 }

@@ -160,13 +160,14 @@ pub enum Page {
     Alerts,
     Phone,
     Keys,
+    Agents,
     Ai,
     Feeds,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 31] = [
+    pub const ALL: [Page; 32] = [
         Page::Wifi,
         Page::Bluetooth,
         Page::Sound,
@@ -194,6 +195,7 @@ impl Page {
         Page::Alerts,
         Page::Phone,
         Page::Keys,
+        Page::Agents,
         Page::Ai,
         Page::Feeds,
         Page::Privacy,
@@ -522,6 +524,8 @@ pub enum Act {
     Todo(String),
     /// Take back what was done with files, or the profile.
     Undo,
+    /// About the agents that use this computer.
+    Hands(crate::hands::Do),
     /// Do this with files.
     With(crate::ring::Do, Vec<String>),
     Quit,
@@ -577,6 +581,8 @@ pub enum To {
     Update,
     /// What a program left behind.
     Left,
+    /// The question of an agent, or that all have been stopped.
+    Hands,
 }
 
 /// What is known about new versions.
@@ -638,6 +644,8 @@ pub enum Pill {
     Call,
     /// Agents that wait or work, when there is nothing else to tell.
     Agents,
+    /// One that uses this computer just now, or asks whether it may.
+    Hands,
     Volume,
     /// Headphones that have just connected.
     Phones,
@@ -900,6 +908,8 @@ pub struct State {
     pub lang: isize,
     /// Sticks and disks that can be pulled out.
     pub sticks: Vec<os::stats::Disk>,
+    /// The agents that use this computer, and what they ask.
+    pub crew: crate::hands::Crew,
     /// How many screens are connected.
     pub beams: usize,
     /// What the list of copied things shows, and which part of them.
@@ -995,6 +1005,7 @@ impl State {
             dev: Dev::default(),
             glass: rancor_core::config::Glass::Live,
             screens: vec![],
+            crew: Default::default(),
             mode: None,
             plans: vec![],
             in_use: Default::default(),
@@ -1248,6 +1259,7 @@ impl State {
             Live::Timer => Pill::Timer,
             Live::Downloads => Pill::Loads,
             Live::Agents => Pill::Agents,
+            Live::Hands => Pill::Hands,
             Live::Events => self.next_event().map_or(Pill::Idle, Pill::Next),
             _ => Pill::Idle,
         }
@@ -1262,6 +1274,7 @@ impl State {
             Live::Downloads => !self.loads.is_empty(),
             Live::Events => self.next_event().is_some(),
             Live::Agents => !self.busy_agents().is_empty(),
+            Live::Hands => self.crew.stopped || !self.crew.wanted.is_empty() || !self.crew.busy().is_empty(),
             _ => false,
         }
     }
@@ -1270,7 +1283,9 @@ impl State {
         let playing = self.track.as_ref().is_some_and(|t| t.playing);
         let waits = self.agents.iter().flatten().any(|a| a.phase.waits());
         let rank = |l: &Live| match l {
+            Live::Hands if !self.crew.wanted.is_empty() => -2,
             Live::Film => -1,
+            Live::Hands => 0,
             Live::Agents if waits => 0,
             Live::Timer => 1,
             Live::Music if playing => 2,
@@ -1279,14 +1294,14 @@ impl State {
             Live::Agents => 5,
             _ => 6,
         };
-        let shown = |l: &Live| self.lasts(*l) && !(*l != Live::Film && self.island() && (self.cfg.island.off.contains(l) || self.hushed.contains(l)));
+        let shown = |l: &Live| self.lasts(*l) && !(!matches!(l, Live::Film | Live::Hands) && self.island() && (self.cfg.island.off.contains(l) || self.hushed.contains(l)));
         let mut v: Vec<Live> = Live::ALL.into_iter().filter(shown).collect();
-        v.sort_by_key(|l| (self.island() && self.first != Some(*l), rank(l)));
+        v.sort_by_key(|l| (rank(l) > -2, self.island() && self.first != Some(*l), rank(l)));
         v
     }
     /// What the small island next to the other one shows.
     pub fn second(&self) -> Option<Live> {
-        let news = !matches!(self.pill(), Pill::Timer | Pill::Film | Pill::Media | Pill::Next(_) | Pill::Loads | Pill::Agents);
+        let news = !matches!(self.pill(), Pill::Timer | Pill::Film | Pill::Media | Pill::Next(_) | Pill::Loads | Pill::Agents | Pill::Hands);
         self.going().get(1).copied().filter(|_| self.island() && self.cfg.island.second && !news)
     }
     /// T3 Code, if it is installed.

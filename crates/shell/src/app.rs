@@ -38,6 +38,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
+    /// Agents have come to rest, or a question has grown old.
+    Hands,
     /// The order of the windows on the desktop.
     Low,
     /// The pointer has rested on a line of a menu: what is behind it comes out, or what came out of another goes.
@@ -248,6 +250,8 @@ pub struct App {
     pub working: Option<(char, &'static str, f32)>,
     /// The last thing that can be taken back.
     pub undo: Option<crate::ring::Undo>,
+    /// The agents that use this computer.
+    pub gate: crate::hands::Gate,
     /// The profile that is on, with how it was before.
     pub worn: Option<rancor_core::profile::Worn>,
     /// The one that fits the place and the time, and the one that was chosen by hand before it.
@@ -470,6 +474,7 @@ impl App {
             enter_sub: false,
             focus: None,
             soft: false,
+            gate: Default::default(),
             before: 0,
             passing: None,
             active: false,
@@ -703,6 +708,7 @@ impl App {
     }
     fn refresh(&mut self, mut dirty: u32) {
         self.look_in_the_mirror();
+        self.look_into_the_room();
         let menu = |p: &Option<Panel>| if let Some(Panel { what: What::Menu(m), .. }) = p { Some(m.clone()) } else { None };
         let lit = (menu(&self.shown.menu), menu(&self.shown.sub));
         if lit != self.st.lit {
@@ -965,6 +971,8 @@ impl App {
                 }
             }
             Tick::Tip => self.show_tip(),
+            Tick::Hands => self.hands_rest(),
+            // A question stays until it is answered; the island closes, and its sign goes on asking.
             Tick::Unhover => {
                 if self.soft {
                     self.close(false);
@@ -1593,6 +1601,26 @@ impl App {
             Msg::Shaken(true) => self.shaken_hand(),
             Msg::Shaken(false) if !st.cfg.input.seek => {}
             Msg::Shaken(false) => self.shaken(),
+            Msg::Hands(n, a, tx) => self.handed(n, a, tx),
+            Msg::Handle(n, f, say, tx) => self.handle_now(n, f, say, tx),
+            Msg::HandsDone(n, say, d, tx) => self.hands_done(n, say, d, tx),
+            Msg::Linked(t, r) => self.linked(t, r),
+            Msg::Sight(n, p) => {
+                self.st.crew.sight = Some((n, rancor_compose::Bitmap::new(p.w, p.h, p.bgra)));
+                self.dirty |= topic::VIEW;
+            }
+            Msg::Den(d) => {
+                self.st.crew.den = d;
+                self.dirty |= topic::VIEW;
+            }
+            Msg::Shared(f) => match rancor_core::gate::shared(&util::real(&f, true)) {
+                Ok(()) => self.set(move |c| {
+                    if !c.hands.folders.contains(&f) {
+                        c.hands.folders.push(f);
+                    }
+                }),
+                Err(_) => self.say(tr("This folder stays closed"), tr("Choose the folder of the project itself")),
+            },
             Msg::Step(v) => self.working(Some(v)),
             Msg::Worked(d) => self.worked(d),
             Msg::ChosenPlace(moves, files, to) => self.do_with(if moves { crate::ring::Do::Move(to) } else { crate::ring::Do::Copy(to) }, files),
@@ -2654,6 +2682,9 @@ impl App {
             jobs::stop_weighing();
             self.st.weighing = false;
         }
+        if matches!(w, What::Settings(Page::Agents)) {
+            self.look_at_hands();
+        }
         if !matches!(w, What::Settings(Page::Phone)) {
             self.stop_meeting();
         }
@@ -3196,6 +3227,10 @@ impl App {
             self.st.events.clear();
             self.later(Tick::Calendars, 0);
         }
+        if was.hands.on != now.hands.on {
+            self.hands();
+            self.look_at_hands();
+        }
         if was.phone != now.phone {
             self.phone_changed(&was.phone);
         }
@@ -3293,6 +3328,7 @@ impl App {
         self.quit = true;
     }
     fn leave(&mut self) {
+        self.gate = Default::default();
         self.film = None;
         self.float = None;
         self.drop_ring();

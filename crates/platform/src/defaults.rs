@@ -46,9 +46,16 @@ pub fn look() -> Vec<(Kind, String, bool)> {
     };
     Kind::ALL.iter().map(one).collect()
 }
+/// The program that opens this: `.txt`, or `https`.
+pub fn opener(of: &str) -> String {
+    query(ASSOCSTR_EXECUTABLE, of)
+}
 fn ask(what: ASSOCSTR, ending: &str) -> String {
+    query(what, &format!(".{ending}"))
+}
+fn query(what: ASSOCSTR, of: &str) -> String {
     let (mut b, mut n) = ([0u16; 260], 260);
-    let ok = unsafe { AssocQueryStringW(ASSOCF_NOTRUNCATE, what, &HSTRING::from(format!(".{ending}")), None, Some(PWSTR(b.as_mut_ptr())), &mut n) }.is_ok();
+    let ok = unsafe { AssocQueryStringW(ASSOCF_NOTRUNCATE, what, &HSTRING::from(of), None, Some(PWSTR(b.as_mut_ptr())), &mut n) }.is_ok();
     if ok {
         text(&b)
     } else {

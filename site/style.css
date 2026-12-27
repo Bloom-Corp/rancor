@@ -64,7 +64,7 @@ html:not(.live) .dock { position: sticky; bottom: 10px; z-index: 9; margin: 0 au
 html:not(.live) .word { font-size: clamp(4rem, 17vw, 17rem); }
 
 /* Live: the film is long, the desktop stays put. */
-.live .film { position: relative; height: calc(10 * 115vh + 100vh); height: calc(10 * 115svh + 100svh); }
+.live .film { position: relative; height: calc(11 * 115vh + 100vh); height: calc(11 * 115svh + 100svh); }
 .live .mark { position: absolute; top: calc(var(--i, 0) * 115svh); }
 .live .desk { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: pan-y; background: #1a0410; transition: color .4s; color: var(--ink); }
 .live #gl { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -173,6 +173,10 @@ input[type=range]::-moz-range-thumb { width: 40px; height: 26px; border: 0; bord
 
 .isle .paper { width: min(100%, 940px); rotate: none; }
 .isle .paper img { display: block; width: 100%; height: auto; }
+.crew .papers { display: grid; justify-items: center; }
+.crew .paper { width: min(100%, 700px); rotate: 1.2deg; }
+.crew .paper + .paper { width: min(76%, 500px); margin-top: 14px; margin-left: 24%; rotate: -2deg; }
+.crew .paper img { display: block; width: 100%; height: auto; }
 .isle .words { max-width: 760px; }
 .isle .words p { margin-inline: auto; }
 .low-words { display: flex; flex-direction: column; justify-content: flex-end; gap: 28px; }

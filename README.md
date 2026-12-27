@@ -43,11 +43,13 @@ Needs Windows 11 on x64.
 - **Windows side by side**, by the mouse or with Win and the arrow keys, and whole layouts under a name. Three fingers on the touchpad for all windows,
   those of an app, and the desktops.
 - **Search** on Win: apps, files, windows, settings, sums, units, days, what you copied and the web, and next to each result everything that can be done with it.
-- **All windows at once** on Win+Tab, live, with your desktops at the top.
   It takes plain words too: `make this smaller than 2 MB`, `quiet until 3`.
+- **All windows at once** on Win+Tab, live, with your desktops at the top.
 - **Profiles** for work, games and code on Win+F1 to F4: the dock, the look, what is open and who may interrupt. The same key puts everything back.
 - **Tools around the pointer** on Win+Q. Hold Alt while you drag files to convert, shrink, turn, zip or send them; shake them and a small shelf comes to
   hold them. Win and the right button puts a window where you point.
+- **Agents that may help.** Claude Code, Codex and others read your windows as short text and press and type in the programs you allow. The island shows where they are, asks before
+  anything is sent, bought or deleted, and Win+Esc stops them all. For bigger jobs they get a Linux room of their own, with a screen you can watch and take over. Off at first.
 - **Drawing on the screen** on Win+Shift+D, over everything.
 - **Notification Centre** on Win+N: one pile per program, and widgets for music, calendar, weather, batteries, world clock, screen time, to-dos and more.
 - **Screenshots** on Win+Shift+S: an area, a window, the screen, the text on it, or a long page that scrolls by itself. **Recordings** on Win+Shift+R, with
@@ -77,6 +79,16 @@ by themselves only if you say so, and you can switch it all off. A copy you buil
 rates from the European Central Bank, and pictures of the apps on your iPhone, which come from Apple. The page for the phone is reachable only in your own network, under a secret address, and is not encrypted. There is no
 account and nothing is measured or reported. Settings and lists stay in `%LOCALAPPDATA%\Rancor`.
 
+## Agents
+
+Switch them on in the settings under Agents and press Connect next to Claude Code or Codex. For others there are a few lines to copy: `rancor.exe --mcp` speaks
+[MCP](https://modelcontextprotocol.io) over its input and output, and opens no port.
+
+What an agent reads through Rancor goes to that agent, and so to whoever runs its model. Rancor itself sends nothing anywhere. Its questions and limits hold for what is done through Rancor.
+An agent that runs on Windows and has a shell of its own can do there whatever you let that shell do. If you want a fence around it, give it the room: a separate Ubuntu in WSL,
+about 4 GB, without administrator rights and without your drives. It has the internet, and inside nothing is asked: what an agent sends from there is sent. The folders you
+open in it are really yours, so what is changed there is changed.
+
 ## Known limits
 
 - It works with parts of Windows that Microsoft does not document, so a large update of Windows can break something. `rancor --restore` always brings the
@@ -97,6 +109,7 @@ rancor.exe --restore    bring the taskbar back if all else fails
 rancor.exe --files      a window of Files; a folder can follow
 rancor.exe --preview    a file in Preview
 rancor.exe --draw       draw on a picture
+rancor.exe --mcp        what an agent talks to
 ```
 
 In the dock: Win+T for the keyboard, Ctrl+click shows an app in its folder, Alt+click hides the app in front, Ctrl+Alt+click all

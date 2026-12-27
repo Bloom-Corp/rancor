@@ -36,6 +36,7 @@ impl App {
     pub fn settle_in(&mut self) {
         self.st.langs = langs::all();
         self.st.lang = langs::now().unwrap_or(0);
+        self.hands();
         jobs::sticks(&self.link, None);
         jobs::beams(&self.link);
     }
@@ -54,6 +55,7 @@ impl App {
             Key::Lang(_) => k.lang && langs::ours(&self.st.langs),
             Key::Ring => self.st.cfg.ring.on,
             Key::Draw => k.draw,
+            Key::Halt => self.st.cfg.hands.on && !self.st.crew.guests.is_empty(),
             Key::Profile(n) => self.st.cfg.profiles.on && self.st.cfg.profiles.all.len() > n,
             _ => false,
         };

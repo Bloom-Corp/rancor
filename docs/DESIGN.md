@@ -392,6 +392,27 @@ paths, not files.
 `core/plain.rs` understands a sentence in the search. It knows a few verbs, sizes, times and kinds of files, and says what it understood in the row, so nothing
 happens that nobody meant. There is no model behind it and nothing goes online.
 
+## Agents
+
+An agent starts `rancor --mcp` (`shell/mcp.rs`) and speaks JSON with it. That program holds no power of its own: it calls the running Rancor over a named pipe
+(`platform/wire.rs`), which only takes calls from a program in its own folder, and asks before each step. The rules are in `core/gate.rs`, the questions and the list of
+what was done in `shell/hands.rs`. An answer waits 50 seconds at most, because agents give up on a call after a minute; then the agent is told to ask again.
+
+- **Windows as text.** `platform/look.rs` reads a window the way a screen reader does, and `core/hands.rs` leaves out what says nothing. Everything that can be used has a number that stays the same.
+  After a step only what changed is said. Pressing goes through the same interface, so the window need not be in front. Real keys are the last way: they wait until the user rests, and
+  put the window and the pointer back.
+- **Risk** is read from the name of a button: send, buy, delete, in several languages. It is looked at once more right before the press, because names change. It is a safety net and
+  not a proof: a page can call a button anything.
+- **A yes counts for what was shown.** The whole request belongs to the question, so the same words with other files are another question. Numbers of things belong to one window. Paths are
+  followed to where they really lead before they are judged.
+- **Win+Esc** raises an event both sides can see, so an agent stops between two keys and not only at the next question. What runs in the room is frozen, and goes on when the agents may.
+- **Never:** password fields, sign-in and administrator windows, password managers, Rancor itself, folders of Windows, of keys and of programs' own data, and places from which things start by themselves.
+
+The room (`platform/room.rs`) is a distribution of its own, `rancor-room`. No drive is mounted, programs of Windows cannot be started, what WSL shares between its systems is taken away
+(`fence.sh`), and nobody inside can become root. Each agent gets a systemd scope with 2 GB and a virtual screen (Xvnc on a socket, no port), and all it started ends when it leaves.
+Agents in the room run as the same user, so they are kept from Windows but not from each other. A folder opened for this time only is shut when the agent leaves.
+`cargo run -p rancor-platform --example room` sets it up and tries the known ways out.
+
 ## What programs leave behind
 
 Nothing in Windows says to whom a folder belongs, only its name does. `core/leftover.rs` compares it with the name, the maker and the file of the program that is
@@ -430,7 +451,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 - `rancor --try` starts beside the taskbar and takes no keys.
 - `rancor --render <view> out.png [light] [pl] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `month`, `notes`, `jots`, `run`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`…
+  `month`, `notes`, `jots`, `run`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`, `live-ask`, `live-room`…
 - `rancor --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `RANCOR_HOME` is the data folder. Two copies with different folders can run at once.

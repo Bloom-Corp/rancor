@@ -116,6 +116,7 @@ pub mod g {
     pub const SHELF: char = '\u{E7B8}';
     pub const SAVE: char = '\u{E74E}';
     pub const OPEN: char = '\u{E8E5}';
+    pub const HAND: char = '\u{E8B0}';
     pub const EJECT: char = '\u{F847}';
     pub const STICK: char = '\u{E88E}';
     pub const LONG: char = '\u{E7C3}';

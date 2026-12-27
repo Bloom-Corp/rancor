@@ -193,6 +193,8 @@ pub struct Config {
     pub keys: Keys,
     pub feeds: Feeds,
     pub ai: Ai,
+    /// What agents may do on this computer.
+    pub hands: crate::gate::Hands,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -349,6 +351,8 @@ pub enum Live {
     Downloads,
     Events,
     Agents,
+    /// An agent uses this computer, or asks whether it may. It always shows.
+    Hands,
     /// Only for a moment: the charger, an empty battery, Caps Lock, who listens and looks.
     Power,
     Caps,
@@ -357,7 +361,7 @@ pub enum Live {
     Drives,
 }
 impl Live {
-    pub const ALL: [Live; 10] = [Live::Film, Live::Music, Live::Timer, Live::Downloads, Live::Events, Live::Agents, Live::Power, Live::Caps, Live::Privacy, Live::Drives];
+    pub const ALL: [Live; 11] = [Live::Film, Live::Hands, Live::Music, Live::Timer, Live::Downloads, Live::Events, Live::Agents, Live::Power, Live::Caps, Live::Privacy, Live::Drives];
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -928,6 +932,7 @@ impl Config {
             input: section(&t, "input"),
             keys: section(&t, "keys"),
             feeds: section(&t, "feeds"),
+            hands: section(&t, "hands"),
             ai: section(&t, "ai"),
         };
         c.repair();

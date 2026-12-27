@@ -78,6 +78,18 @@ pub enum Msg {
     Lost(String),
     /// How many screens are connected.
     Beams(usize),
+    /// An agent asks for something, or has gone; the answer goes where it waits.
+    Hands(u64, Option<rancor_core::gate::Asked>, Option<Sender<rancor_core::gate::Told>>),
+    /// The user has allowed this work with files; and it is done.
+    Handle(u64, rancor_core::gate::Files, String, Sender<rancor_core::gate::Told>),
+    HandsDone(u64, String, os::folder::Done, Sender<rancor_core::gate::Told>),
+    /// Whether a program for agents knows about us, or what went wrong.
+    Linked(crate::hands::Tool, Result<Option<bool>, String>),
+    Den(crate::hands::Den),
+    /// How the screen of an agent looks in the room.
+    Sight(u32, Pixels),
+    /// A folder for the room was chosen.
+    Shared(String),
     /// Everything out of one file; nothing if it is none of ours.
     Restored(Option<std::collections::BTreeMap<String, String>>),
     BackedUp(Result<String, String>),

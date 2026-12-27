@@ -198,7 +198,7 @@ fn these(st: &State) -> Vec<String> {
     }
 }
 /// Something that was asked for in words. It says what was understood, so nothing happens that nobody meant.
-fn plain(st: &State, q: &str) -> Option<Hit> {
+pub fn plain(st: &State, q: &str) -> Option<Hit> {
     use crate::ring::{called, tr_name, Do};
     use rancor_core::plain::{understand, Kind, Place, Wish};
     use rancor_platform::folder::{known, Known, Make};
