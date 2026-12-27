@@ -217,6 +217,11 @@ fn change(f: impl Fn(&mut Config) + 'static) -> Act {
 pub(super) fn page(l: &mut List) {
     let st = l.ui.st;
     let h = &st.cfg.hands;
+    let chat = |s: &str| Act::Own(crate::files::Which::Chat, s.into());
+    match crate::files::chat::ready() {
+        Some(m) => l.button(tr("Assistant"), &m.name(), tr("Open"), chat("")),
+        None => l.button(tr("Assistant"), tr("Ask something, or let it do something for you. It is off until you choose who thinks for it"), tr("Set up"), chat("")),
+    }
     l.section(tr("Agents on this computer"));
     l.toggle(tr("Agents may ask to use this computer"), tr("They press and type only in the programs you allow"), h.on, |c| c.hands.on ^= true);
     if !h.on {

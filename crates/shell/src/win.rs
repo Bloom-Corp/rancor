@@ -77,11 +77,15 @@ pub enum Call {
     Large = 8,
     /// A film was chosen, or none: the path is in the file `live.txt`.
     Live = 9,
+    /// The settings of what agents may do.
+    Agents = 10,
+    /// Something outside of the settings has changed which keys are wanted.
+    Keys = 11,
 }
 impl Call {
     fn of(n: usize) -> Call {
         use Call::*;
-        [Show, Quit, Desk, Wallpaper, Stacks, Small, Normal, Large, Live].into_iter().find(|c| *c as usize == n).unwrap_or(Show)
+        [Show, Quit, Desk, Wallpaper, Stacks, Small, Normal, Large, Live, Agents, Keys].into_iter().find(|c| *c as usize == n).unwrap_or(Show)
     }
 }
 

@@ -62,6 +62,7 @@ fn groups(st: &State) -> Vec<Vec<usize>> {
 }
 pub fn label(p: Piece) -> (char, &'static str) {
     match p {
+        Piece::AddOn(n) => crate::addons::face(n),
         Piece::Music => (g::MUSIC, tr("Music")),
         Piece::Calendar => (g::CALENDAR, tr("Calendar")),
         Piece::Weather => (g::WEATHER, tr("Weather")),
@@ -73,11 +74,15 @@ pub fn label(p: Piece) -> (char, &'static str) {
         Piece::Timer => (g::TIMER, tr("Timer")),
     }
 }
-fn small(p: Piece) -> bool {
+fn small(st: &State, p: Piece) -> bool {
+    if let Piece::AddOn(n) = p {
+        return super::addons::small(st, n);
+    }
     matches!(p, Piece::Batteries | Piece::World | Piece::Screen | Piece::Copied)
 }
 fn height(st: &State, p: Piece) -> f32 {
     match p {
+        Piece::AddOn(n) if !super::addons::small(st, n) => super::addons::height(st, n),
         Piece::Music => home::MEDIA,
         Piece::Timer => home::TIMER,
         Piece::Calendar => home::calendar_height(st, agenda(st)),
@@ -89,7 +94,7 @@ fn height(st: &State, p: Piece) -> f32 {
 }
 /// How large it is on the desktop.
 pub fn piece_size(st: &State, p: Piece) -> (f32, f32) {
-    let w = if small(p) { SMALL } else { W - PAD * 2.0 };
+    let w = if small(st, p) { SMALL } else { W - PAD * 2.0 };
     (w, height(st, p))
 }
 pub fn piece(ui: &mut Ui, p: Piece) {
@@ -145,10 +150,10 @@ fn plan(st: &State, sh: &Shared) -> (Vec<(Rect, Block)>, f32) {
     // Two small ones stand next to each other, even if a wide one comes between them in the order.
     let mut hole: Option<Rect> = None;
     for p in &st.cfg.centre.widgets {
-        if *p == Piece::Music && st.track.is_none() && !st.arranging {
+        if *p == Piece::Music && st.track.is_none() && !st.arranging || !st.there(*p) {
             continue;
         }
-        let r = if !small(*p) {
+        let r = if !small(st, *p) {
             rect(0.0, y, w, height(st, *p))
         } else if let Some(h) = hole.take() {
             out.push((h, Block::Widget(*p)));
@@ -162,7 +167,7 @@ fn plan(st: &State, sh: &Shared) -> (Vec<(Rect, Block)>, f32) {
     }
     if st.arranging {
         y += 4.0;
-        for (i, p) in Piece::ALL.iter().filter(|p| !st.cfg.centre.widgets.contains(p)).enumerate() {
+        for (i, p) in st.pieces().iter().filter(|p| !st.cfg.centre.widgets.contains(p)).enumerate() {
             let left = i % 2 == 0;
             if left {
                 y += 48.0;
@@ -333,6 +338,7 @@ fn arrange(ui: &mut Ui, r: Rect, p: Piece) {
 
 fn widget(ui: &mut Ui, r: Rect, p: Piece) {
     match p {
+        Piece::AddOn(n) => super::addons::widget(ui, r, n),
         Piece::Music if ui.st.track.is_none() => {
             ui.card(r);
             ui.center(tr("Nothing is playing"), r, 13.0, 400, ui.c.dim);

@@ -80,6 +80,7 @@ fn surface_no(s: Slot) -> usize {
         Slot::Sheet => 2,
         Slot::Pop => 3,
         Slot::Sub => 4,
+        Slot::Low(Piece::AddOn(n)) => 1000 + n.number(),
         Slot::Low(p) => 100 + Piece::ALL.iter().position(|x| *x == p).unwrap_or(0),
         Slot::Bar(i) => 5 + Island::ALL.iter().position(|x| *x == i).unwrap_or(0),
     }
@@ -98,6 +99,7 @@ pub fn decode(id: usize) -> Option<(Slot, Place)> {
         2 => Slot::Sheet,
         3 => Slot::Pop,
         4 => Slot::Sub,
+        n @ 1000.. => Slot::Low(Piece::AddOn(rancor_core::addon::Name::from_number(n - 1000)?)),
         n @ 100.. => Slot::Low(*Piece::ALL.get(n - 100)?),
         n => Slot::Bar(*Island::ALL.get(n.checked_sub(5)?)?),
     };

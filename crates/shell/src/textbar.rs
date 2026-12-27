@@ -36,12 +36,19 @@ enum Hit {
     Search,
     Translate,
     Note,
+    /// Only for those who have set the assistant up.
+    Ask,
     More,
     Never,
     Settings,
 }
-const ALL: [Hit; 5] = [Hit::Copy, Hit::Search, Hit::Translate, Hit::Note, Hit::More];
+const ALL: [Hit; 6] = [Hit::Copy, Hit::Search, Hit::Translate, Hit::Note, Hit::Ask, Hit::More];
 const LINK: [Hit; 4] = [Hit::Open, Hit::Copy, Hit::Note, Hit::More];
+fn hits(link: bool) -> Vec<Hit> {
+    let ask = crate::files::chat::ready().is_some();
+    let all: &[Hit] = if link { &LINK } else { &ALL };
+    all.iter().copied().filter(|h| *h != Hit::Ask || ask).collect()
+}
 fn looks(h: Hit) -> (char, &'static str) {
     match h {
         Hit::Open => (g::GLOBE, tr("Open")),
@@ -49,6 +56,7 @@ fn looks(h: Hit) -> (char, &'static str) {
         Hit::Search => (g::SEARCH, tr("Search the web")),
         Hit::Translate => (g::TRANSLATE, tr("Translate in the browser")),
         Hit::Note => (g::STASH, tr("Note")),
+        Hit::Ask => (g::CHAT, tr("Ask the assistant")),
         Hit::More => (g::MORE, tr("More")),
         Hit::Never => (g::HIDE, ""),
         Hit::Settings => (g::SETTINGS, ""),
@@ -99,7 +107,7 @@ impl Bar {
         let (m, k) = (&s.m, s.scale);
         let free = arrange::free(m.id).unwrap_or(rect(m.x as f32, m.y as f32, m.w as f32, m.h as f32));
         let link = search::as_url(what.text.trim());
-        let wide = (link.as_ref().map_or(ALL.len(), |_| LINK.len()) as f32 * CELL + 8.0) * k;
+        let wide = (hits(link.is_some()).len() as f32 * CELL + 8.0) * k;
         let under = OWN.contains(&util::file_stem(&what.exe).to_lowercase().as_str());
         let (x, y) = place(what.around, what.by.to, free, k, under);
         let x = (x - wide / 2.0).clamp(free.x + 6.0 * k, (free.right() - wide - 6.0 * k).max(free.x));
@@ -131,11 +139,11 @@ impl Bar {
                 })
                 .collect()
         } else {
-            let all: &[Hit] = if self.link.is_some() { &LINK } else { &ALL };
-            all.iter()
+            hits(self.link.is_some())
+                .into_iter()
                 .map(|h| {
                     x += CELL;
-                    (*h, rect(x - CELL, NAME, CELL, HIGH), String::new())
+                    (h, rect(x - CELL, NAME, CELL, HIGH), String::new())
                 })
                 .collect()
         };
@@ -324,6 +332,7 @@ impl App {
             Hit::Copy => Act::Copy(t),
             Hit::Search => Act::Url(self.st.cfg.search.engine.url(&t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(1500).collect::<String>())),
             Hit::Translate => Act::Url(translation(&t, &util::tongue())),
+            Hit::Ask => Act::Own(crate::files::Which::Chat, format!("about {}", t.chars().take(20_000).collect::<String>())),
             Hit::Note => Act::Jot(crate::notes::Jot::Add(t)),
             Hit::Never => Act::Set(std::rc::Rc::new(move |c| c.text.off.push(exe.clone()))),
             Hit::Settings => Act::Open(What::Settings(Page::Input)),

@@ -1263,9 +1263,13 @@ impl App {
     pub fn edited(&mut self, f: Field) {
         match f {
             Field::Search => {
-                let q = self.st.draft(f);
+                let q = &self.st.draft(f).to_string();
                 (self.st.results, self.st.selected) = (if self.st.running { crate::search::runs(&self.st, q) } else { crate::search::results(&self.st, q) }, 0);
+                let asks = self.st.addon_asked(q).is_some();
                 self.later(Tick::Files, 120);
+                if asks {
+                    self.later(Tick::AddOnSearch, 280);
+                }
                 self.dirty |= topic::SEARCH;
             }
             Field::Town => self.later(Tick::Towns, 350),
@@ -1730,6 +1734,7 @@ impl App {
             Key::Drop => {
                 rancor_platform::util::thread("drop", || _ = crate::files::app(crate::files::Which::Drop, "toggle"));
             }
+            Key::Ask => rancor_platform::util::thread("ask", || _ = crate::files::app(crate::files::Which::Chat, "")),
             Key::Any => self.end_bar(),
             Key::Shown(k, with) => self.key_shown(k, with),
             Key::Profile(n) => {

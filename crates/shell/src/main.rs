@@ -1,6 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// What only the pictures need is left over without them.
+#![cfg_attr(not(feature = "pictures"), allow(dead_code))]
 mod activity;
 mod acts;
+mod addons;
 mod app;
 mod basket;
 mod begin;
@@ -32,10 +35,12 @@ mod overlay;
 mod phone;
 mod pick;
 mod profile;
+#[cfg(feature = "pictures")]
 mod render;
 mod ring;
 mod roll;
 mod rules;
+mod same;
 mod saver;
 mod screen;
 mod search;
@@ -45,6 +50,7 @@ mod snap;
 mod state;
 mod surface;
 mod take;
+mod talker;
 mod textbar;
 mod theme;
 mod ui;
@@ -78,6 +84,10 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map_or("", |s| s.as_str());
     let first = arg(0);
+    if first == "--add-on" {
+        // Before anything else: what runs here is not ours, and Windows lets it do next to nothing.
+        return rancor_js::serve(std::io::BufReader::new(std::io::stdin()), std::io::stdout());
+    }
     if matches!(first, "--render" | "--help" | "-h" | "/?" | "--version") {
         // A program without a console can still write to the one it was started from.
         let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
@@ -111,6 +121,7 @@ fn main() {
                 run(false, true)
             }
         }
+        #[cfg(feature = "pictures")]
         "--render" => {
             if let Err(e) = render::run(&args[1..]) {
                 eprintln!("{e}");
@@ -128,7 +139,7 @@ fn main() {
         "--watch" => guard::watch(arg(1).parse().unwrap_or(0)),
         taskbar::PLACE => taskbar::place(&args[1..]),
         "--handover" => update::hand_over(arg(1).parse().unwrap_or(0), arg(2), &args[3.min(args.len())..]),
-        "--mcp" => mcp::serve(),
+        "--mcp" => mcp::serve(arg(1)),
         "--t3" => mcp::t3(),
         "--screen" => end(screen::run(arg(1).parse().unwrap_or(0))),
         "--helper" => rancor_platform::helper::serve(arg(1), arg(2).parse().unwrap_or(0), arg(3)),

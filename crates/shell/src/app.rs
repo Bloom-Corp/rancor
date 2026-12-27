@@ -69,6 +69,11 @@ pub enum Tick {
     Replay,
     /// A file is old enough for a rule, or something came into a folder with one.
     Rules,
+    /// The other computers have changed something, or this one has.
+    Same,
+    /// Is there an add-on to ask, or one that can end? And what does one find?
+    AddOns,
+    AddOnSearch,
     /// Which servers run, and what has changed in the folders with code?
     Dev,
     Second,
@@ -266,6 +271,8 @@ pub struct App {
     pub replay: Option<(os::film::Replay, isize)>,
     pub replay_turn: u32,
     pub rules: crate::rules::Rules,
+    pub same: crate::same::Keep,
+    pub runs: crate::addons::Runs,
     pub float: Option<crate::float::Float>,
     pub ring: Option<crate::ring::Ring>,
     pub basket: Option<crate::basket::Basket>,
@@ -350,7 +357,7 @@ pub struct App {
     /// Since when the pointer is no longer there.
     strayed: Option<Instant>,
     pub game: bool,
-    visible: bool,
+    pub visible: bool,
     listening: bool,
     /// The network service was told whether its switches are on show.
     switches: Option<bool>,
@@ -472,6 +479,8 @@ impl App {
             replay: None,
             replay_turn: 0,
             rules: Default::default(),
+            same: Default::default(),
+            runs: Default::default(),
             float: None,
             ring: None,
             basket: None,
@@ -569,6 +578,8 @@ impl App {
         a.shelve();
         a.watch_loads();
         a.start_rules();
+        a.start_same();
+        a.read_addons();
         a.phone_changed(&Default::default());
         if a.st.cfg.share.on {
             a.share_changed();
@@ -1004,6 +1015,9 @@ impl App {
             Tick::Letters => self.letters_tick(),
             Tick::Words => self.bar_tick(),
             Tick::Rules => self.run_rules(),
+            Tick::Same => self.look_at_same(),
+            Tick::AddOns => self.look_after_addons(),
+            Tick::AddOnSearch => self.addon_search(),
             Tick::Passing => {
                 if let Some(p) = self.passing.take() {
                     let ours = self.screens.iter().any(|s| s.input == p.holder);
@@ -1280,6 +1294,8 @@ impl App {
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Call(Call::Desk) => self.open(What::Settings(Page::Desktop), None, None),
+            Ev::Call(Call::Keys) => self.take_over(),
+            Ev::Call(Call::Agents) => self.open(What::Settings(Page::Agents), None, None),
             Ev::Call(Call::Wallpaper) => self.open(What::Settings(Page::Wallpaper), None, None),
             Ev::Call(c) => {
                 let live = file("live.txt");
@@ -1900,6 +1916,12 @@ impl App {
                 });
             }
             Msg::RulesMoved => self.after(Tick::Rules, 3000),
+            Msg::AddOn(n, run, c) => self.addon_came(n, run, c),
+            Msg::AddOnFile(p) => self.addon_file(&p),
+            Msg::AddOnRing(n, v) => self.addon_ring(n, v),
+            Msg::SameMoved => self.after(Tick::Same, 1500),
+            Msg::SameFolder(p) => self.set(|c| c.same.folder = p),
+            Msg::Same(dir, all) => self.same_read(dir, all),
             Msg::Ruled(v, next) => self.ruled(v, next),
             Msg::Unruled(ok) => self.unruled(ok),
             Msg::Sights(v, kept) => {
@@ -2253,6 +2275,8 @@ impl App {
         let pairs: Vec<(isize, String)> = list.iter().map(|w| (w.hwnd, owner[&w.hwnd].clone())).collect();
         let pins = st.pins().to_vec();
         let mut tasks = rancor_core::tasks::arrange(&mut st.order, &pins, &pairs, &st.cfg.bar.hidden_apps);
+        // Kept there from another computer, but not installed on this one.
+        tasks.retain(|t| !t.windows.is_empty() || st.is_here(&t.id));
         if st.mac() {
             // What is only open for now stands behind a line of its own.
             tasks.sort_by_key(|t| !t.pinned);
@@ -2843,6 +2867,14 @@ impl App {
         if matches!(w, What::Settings(Page::Agents)) {
             self.look_at_hands();
         }
+        if matches!(w, What::Settings(Page::AddOns)) {
+            self.read_addons();
+        } else {
+            self.st.addons.asks = None;
+        }
+        if matches!(w, What::Centre) {
+            self.after(Tick::AddOns, 0);
+        }
         if !matches!(w, What::Settings(Page::Phone)) {
             self.stop_meeting();
         }
@@ -3118,6 +3150,7 @@ impl App {
             self.agenda.0 = own;
             self.st.own = store::load(&file("events.json"));
             self.dirty |= topic::AGENDA;
+            self.after(Tick::Same, 1500);
         }
         let stamp = os::agenda::stamp();
         if stamp != self.agenda.1 {
@@ -3475,6 +3508,12 @@ impl App {
             self.start_rules();
             self.show_rules();
         }
+        if was.addons != now.addons || was.desktop.widgets != now.desktop.widgets {
+            self.addons_changed();
+        }
+        if was.same.folder != now.same.folder {
+            self.start_same();
+        }
         if was.island != now.island || was.bar.style != now.bar.style {
             self.watch_loads();
             self.after(Tick::Restyle, 0);
@@ -3498,6 +3537,10 @@ impl App {
         let u = std::mem::take(&mut self.unsaved);
         let st = &self.st;
         let mut ok = true;
+        if !st.cfg.same.folder.is_empty() && (u.config || u.todos || u.own || u.layouts || u.jots) {
+            self.timers.retain(|t| t.0 != Tick::Same);
+            self.timers.push((Tick::Same, Instant::now() + Duration::from_millis(2000)));
+        }
         if u.config {
             ok &= st.cfg.save(&file("config.toml")).is_ok();
         }

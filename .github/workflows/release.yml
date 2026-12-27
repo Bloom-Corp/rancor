@@ -29,7 +29,7 @@ jobs:
       - run: rustup toolchain install 1.91.1 --profile minimal
       - run: bash tools/ghostty.sh
       - run: cargo test --workspace --locked
-      - run: cargo build --release --locked -p rancor-shell
+      - run: cargo build --release --locked --no-default-features -p rancor-shell
       - name: It says what it should
         run: test "$(target/release/rancor.exe --version | tr -d '\r')" = "Rancor ${TAG#v}"
       # Under this name the program installs itself when it is opened.

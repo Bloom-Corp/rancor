@@ -52,7 +52,7 @@ jobs:
           key: ghostty-${{ hashFiles('tools/ghostty.sh') }}
       - if: steps.ghostty.outputs.cache-hit != 'true'
         run: bash tools/ghostty.sh
-      - run: cargo build --release --locked -p rancor-shell
+      - run: cargo build --release --locked --no-default-features -p rancor-shell
       - run: target\release\rancor.exe --version
       - uses: actions/upload-artifact@v4
         with:

@@ -65,6 +65,7 @@ pub enum Do {
     Draw,
     /// What is written in a picture.
     Words,
+    AddOn(rancor_core::addon::Name),
 }
 #[derive(Clone)]
 enum Go {
@@ -92,6 +93,7 @@ fn job(glyph: char, label: &str, d: Do) -> Slice {
 /// The sign and the name of a tool.
 pub fn face(t: Tool) -> (char, &'static str) {
     match t {
+        Tool::AddOn(n) => crate::addons::ring_face(n),
         Tool::Shot => (g::CAMERA, tr("Screenshot")),
         Tool::Draw => (g::EDIT, tr("Draw")),
         Tool::Board => (g::BOARD, tr("Board")),
@@ -752,6 +754,7 @@ impl App {
         let on = |s: Slice, on: bool| Slice { on: Some(on), ..s };
         let (glyph, name) = face(t);
         match t {
+            Tool::AddOn(n) => act(glyph, name, Act::AddOn(crate::addons::Ad::Ring(n, vec![]))),
             Tool::Shot => act(glyph, name, Act::Snap(rancor_core::snap::Mode::Area)),
             Tool::Draw => act(glyph, name, Act::Sketch),
             Tool::Board => act(glyph, name, Act::Board),
@@ -794,6 +797,7 @@ impl App {
             Tool::Profiles => self.st.cfg.profiles.on,
             Tool::Mirror => self.st.island(),
             Tool::Clips => self.st.cfg.feeds.clipboard,
+            Tool::AddOn(n) => self.st.addon(*n).is_some(),
             _ => true,
         };
         self.st.cfg.ring.tools.iter().filter(|t| there(t)).map(|t| self.tool(*t)).collect()
@@ -836,6 +840,10 @@ impl App {
             general.push(job(g::EDIT, tr("Rename"), Do::Rename));
         }
         general.push(job(g::SHELF, tr("Shelf"), Do::Shelf));
+        for (n, _) in self.st.addons.all.iter().filter(|a| a.1.ring.as_ref().is_some_and(|r| r.files) && self.st.addon(a.0).is_some()) {
+            let (glyph, name) = crate::addons::ring_face(*n);
+            general.push(job(glyph, name, Do::AddOn(*n)));
+        }
         if self.st.cfg.share.on {
             general.push(job(g::PHONE, tr("To the phone"), Do::Phone));
         }
@@ -1275,6 +1283,7 @@ impl App {
             }
             Do::Rename => self.ring_for(files),
             Do::Shelf => self.basket_add(files),
+            Do::AddOn(n) => self.addon_act(crate::addons::Ad::Ring(n, files)),
             Do::Phone => self.craft(Craft::Phone, files, ""),
             Do::Look => util::thread("open", move || {
                 if !crate::files::look_at(&first) {

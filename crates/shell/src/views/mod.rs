@@ -1,5 +1,6 @@
 //! What each piece of glass shows. Views only read the state; clicking returns an `Act`.
 pub mod activity;
+pub mod addons;
 pub mod bar;
 pub mod centre;
 pub mod clips;
@@ -137,6 +138,7 @@ pub fn topics(w: &What) -> u32 {
         What::Piece(p) => {
             use rancor_core::config::Piece as P;
             match p {
+                P::AddOn(_) => LIMITS,
                 P::Music => MEDIA,
                 P::Calendar => AGENDA | CLOCK | VIEW,
                 P::Weather => WEATHER,

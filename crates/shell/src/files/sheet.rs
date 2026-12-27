@@ -56,6 +56,8 @@ pub struct Written {
     pub id: u16,
     pub at: Rect,
     pub size: f32,
+    /// It may have several lines.
+    pub lines: bool,
 }
 
 pub struct List<A> {
@@ -222,6 +224,15 @@ impl<'a, A> Sheet<'a, A> {
         let c = self.c;
         self.draw(r, move |p| card(p, &c, r, 14.0));
     }
+    /// How many things there are so far, for a plate that is put below what comes next once its height is known.
+    pub fn list_len(&self) -> usize {
+        self.list.things.len()
+    }
+    pub fn card_at(&mut self, i: usize, r: Rect) {
+        self.card(r);
+        let plate = self.list.things.pop().unwrap();
+        self.list.things.insert(i, plate);
+    }
     pub fn button(&mut self, r: Rect, glyph: Option<char>, label: &str, look: Look, act: A) {
         let c = self.c;
         let clear = Color::BLACK.alpha(0.0);
@@ -363,7 +374,19 @@ impl<'a, A> Sheet<'a, A> {
         self.draw(a, move |p| {
             kit::edit(p, &c, &shown, a, size);
         });
-        self.list.fields.push(Written { id, at: a, size });
+        self.list.fields.push(Written { id, at: a, size, lines: false });
+        self.does(a, hint, -1.0, Does::Field(id), Kind::Field);
+    }
+    /// The same over several lines. It is scrolled so that the caret stays in sight.
+    pub fn lines(&mut self, a: Rect, id: u16, hint: &str, size: f32) {
+        let c = self.c;
+        let on = self.focus == Some(id);
+        let t = self.texts.get(&id).cloned().unwrap_or_default();
+        if t.is_empty() {
+            self.text(hint, rect(a.x, a.y, a.w, size * kit::LEAD), size, 400, c.faint);
+        }
+        self.draw(a, move |p| kit::write(p, &c, &t, a, size, on));
+        self.list.fields.push(Written { id, at: a, size, lines: true });
         self.does(a, hint, -1.0, Does::Field(id), Kind::Field);
     }
     pub fn typed(&self, id: u16) -> &str {

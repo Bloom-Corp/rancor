@@ -22,6 +22,7 @@ pub mod which;
 mod win;
 
 mod centre;
+pub mod chat;
 mod clock;
 mod console;
 mod player;
@@ -180,6 +181,7 @@ fn room(e: &mut Env, which: Which, what: &str) -> Result<Box<dyn Window>> {
         Which::Voice => Box::new(Room::<voice::Voice>::new(e, what)?),
         Which::Camera => Box::new(Room::<camera::Camera>::new(e, what)?),
         Which::Text => Box::new(Room::<text::Text>::new(e, what)?),
+        Which::Chat => Box::new(Room::<chat::Chat>::new(e, what)?),
         _ => Box::new(Room::<sums::Sums>::new(e, what)?),
     })
 }

@@ -91,6 +91,64 @@ pub fn ask(method: &str, url: &str, headers: &[(&str, &str)], body: &str) -> Res
         Ok(a)
     }
 }
+/// Send something and hear the answer line by line as it comes, for as long as `line` says yes. The wait between two pieces may be
+/// long: a model on this computer thinks for minutes. Anything but a plain yes from the server comes back with what it said.
+pub fn stream(url: &str, headers: &[(&str, &str)], body: &str, mut line: impl FnMut(&str) -> bool) -> Result<(u32, String)> {
+    unsafe {
+        let wide: Vec<u16> = url.encode_utf16().collect();
+        let mut u = URL_COMPONENTS { dwStructSize: size_of::<URL_COMPONENTS>() as u32, dwHostNameLength: u32::MAX, dwUrlPathLength: u32::MAX, ..Default::default() };
+        WinHttpCrackUrl(&wide, 0, &mut u)?;
+        let host = HSTRING::from_wide(std::slice::from_raw_parts(u.lpszHostName.0, u.dwHostNameLength as usize));
+        let safe = u.nScheme == WINHTTP_INTERNET_SCHEME_HTTPS;
+        let near = host == "127.0.0.1" || host == "localhost";
+        if !safe && !near {
+            return Err(E_INVALIDARG.into());
+        }
+        let path = HSTRING::from_wide(std::slice::from_raw_parts(u.lpszUrlPath.0, wide.as_ptr_range().end.offset_from(u.lpszUrlPath.0) as usize));
+        let agent = HSTRING::from(concat!("Rancor/", env!("CARGO_PKG_VERSION")));
+        let s = Handle::new(WinHttpOpen(&agent, if near { WINHTTP_ACCESS_TYPE_NO_PROXY } else { WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY }, None, None, 0))?;
+        WinHttpSetTimeouts(s.0, 6000, if near { 1500 } else { 8000 }, 30_000, 600_000)?;
+        let c = Handle::new(WinHttpConnect(s.0, &host, u.nPort, 0))?;
+        let how = if body.is_empty() { w!("GET") } else { w!("POST") };
+        let r = Handle::new(WinHttpOpenRequest(c.0, how, &path, None, None, std::ptr::null(), if safe { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS(0) }))?;
+        WinHttpSetOption(Some(r.0), WINHTTP_OPTION_REDIRECT_POLICY, Some(&WINHTTP_OPTION_REDIRECT_POLICY_NEVER.to_ne_bytes()))?;
+        WinHttpSetOption(Some(r.0), WINHTTP_OPTION_DISABLE_FEATURE, Some(&(WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION).to_ne_bytes()))?;
+        for (n, v) in headers.iter().chain(&[("Content-Type", "application/json")]) {
+            let l: Vec<u16> = format!("{n}: {v}").encode_utf16().collect();
+            WinHttpAddRequestHeaders(r.0, &l, WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE)?;
+        }
+        WinHttpSendRequest(r.0, None, Some(body.as_ptr() as _).filter(|_| !body.is_empty()), body.len() as u32, body.len() as u32, 0)?;
+        WinHttpReceiveResponse(r.0, std::ptr::null_mut())?;
+        let (mut code, mut n) = (0u32, 4u32);
+        WinHttpQueryHeaders(r.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, None, Some(&mut code as *mut _ as _), &mut n, std::ptr::null_mut())?;
+        let (mut out, mut b) = (vec![], [0u8; 16384]);
+        loop {
+            // Only what is there already is read, so nothing waits until the buffer is full.
+            let (mut there, mut n) = (0, 0);
+            WinHttpQueryDataAvailable(r.0, &mut there)?;
+            if there > 0 {
+                WinHttpReadData(r.0, b.as_mut_ptr() as _, there.min(b.len() as u32), &mut n)?;
+            }
+            out.extend_from_slice(&b[..n as usize]);
+            if code == 200 {
+                while let Some(i) = out.iter().position(|c| *c == b'\n') {
+                    let l: Vec<u8> = out.drain(..=i).collect();
+                    if !line(String::from_utf8_lossy(&l).trim_end()) {
+                        return Ok((code, String::new()));
+                    }
+                }
+            }
+            if n == 0 || out.len() > 4 * LIMIT {
+                break;
+            }
+        }
+        let rest = String::from_utf8_lossy(&out).into_owned();
+        if code == 200 && !rest.is_empty() {
+            line(&rest);
+        }
+        Ok((code, rest))
+    }
+}
 /// Not more than about `limit` bytes. `so_far` hears how many there are.
 pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
     unsafe {

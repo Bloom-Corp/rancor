@@ -290,7 +290,7 @@ pub fn ground(st: &State, ctx: Ctx) -> Rect {
 /// The widgets of the desktop. `held`: one of them on the pointer, and its corner.
 pub fn widgets(st: &State, ctx: Ctx, held: Option<(Piece, (f32, f32))>) -> Vec<(Piece, Rect)> {
     let area = ground(st, ctx);
-    let all: Vec<_> = st.cfg.desktop.widgets.iter().map(|w| (w, crate::views::centre::piece_size(st, w.piece))).collect();
+    let all: Vec<_> = st.cfg.desktop.widgets.iter().filter(|w| st.there(w.piece)).map(|w| (w, crate::views::centre::piece_size(st, w.piece))).collect();
     let mut out: Vec<(Piece, Rect)> = vec![];
     for (w, s) in &all {
         if let Some((x, y)) = held.filter(|h| h.0 == w.piece).map(|h| h.1) {

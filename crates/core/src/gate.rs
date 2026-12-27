@@ -47,6 +47,11 @@ pub enum Asked {
     Files {
         what: Files,
     },
+    /// Our own assistant has shown the user a plan with these programs in it, and they have said yes. `files`: it is about files too.
+    Agreed {
+        apps: Vec<(String, String)>,
+        files: bool,
+    },
     /// The agent does not want the answer any more to what this program of its asks.
     Never {
         pid: u32,

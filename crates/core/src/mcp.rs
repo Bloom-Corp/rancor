@@ -140,7 +140,8 @@ fn wrong(id: &Value, code: i64, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
 }
 /// `room`: there is one. `who` is filled in when the other side says its name.
-pub fn hear(line: &str, room: bool, version: &str, who: &mut String) -> Heard {
+/// `planned`: nothing is done before the user has seen a plan of it.
+pub fn hear(line: &str, room: bool, planned: bool, version: &str, who: &mut String) -> Heard {
     let Ok(m) = serde_json::from_str::<Value>(line) else {
         return Heard::Answer(wrong(&Value::Null, -32700, "not JSON"));
     };
@@ -157,6 +158,13 @@ pub fn hear(line: &str, room: bool, version: &str, who: &mut String) -> Heard {
             _ => Heard::Nothing,
         };
     }
+    let tools = |room| {
+        let mut v = tools(room);
+        if let (true, Some(l)) = (planned, v.as_array_mut()) {
+            l.insert(0, crate::chat::plan_tool());
+        }
+        v
+    };
     let told = || format!("{TOLD}{}", if room { TOLD_ROOM } else { "" });
     let me = json!({ "name": "rancor", "title": crate::APP, "version": version });
     let asked = meta["io.modelcontextprotocol/protocolVersion"].as_str();
@@ -240,7 +248,7 @@ pub fn unbase64(s: &str) -> Vec<u8> {
 mod tests {
     use super::*;
     fn say(line: &str) -> Value {
-        match hear(line, true, "1", &mut String::new()) {
+        match hear(line, true, false, "1", &mut String::new()) {
             Heard::Answer(v) => v,
             h => panic!("{h:?}"),
         }
@@ -249,14 +257,14 @@ mod tests {
     fn it_greets_the_old_way() {
         let mut who = String::new();
         let Heard::Answer(v) =
-            hear(r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":{"name":"claude-code","version":"2"}}}"#, false, "1", &mut who)
+            hear(r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":{"name":"claude-code","version":"2"}}}"#, false, false, "1", &mut who)
         else {
             panic!()
         };
         assert_eq!((v["result"]["protocolVersion"].as_str(), who.as_str(), v["id"].as_i64()), (Some("2025-06-18"), "claude-code", Some(0)));
         assert!(v["result"]["instructions"].as_str().unwrap().len() < 4000, "longer ones are cut");
         assert_eq!(say(r#"{"id":1,"method":"initialize","params":{"protocolVersion":"1999"}}"#)["result"]["protocolVersion"], OLDER[0]);
-        assert_eq!(hear(r#"{"method":"notifications/initialized"}"#, true, "1", &mut who), Heard::Nothing);
+        assert_eq!(hear(r#"{"method":"notifications/initialized"}"#, true, false, "1", &mut who), Heard::Nothing);
     }
     #[test]
     fn it_greets_the_new_way() {
@@ -274,12 +282,12 @@ mod tests {
         // They are in every conversation, so they had better be short.
         assert!(tools(true).to_string().len() < 9000, "{}", tools(true).to_string().len());
         assert!(!tools(false).to_string().contains("Linux"));
-        let h = hear(r#"{"id":2,"method":"tools/call","params":{"name":"look","arguments":{"window":"w1"}}}"#, true, "1", &mut String::new());
+        let h = hear(r#"{"id":2,"method":"tools/call","params":{"name":"look","arguments":{"window":"w1"}}}"#, true, false, "1", &mut String::new());
         assert!(matches!(h, Heard::Call(id, n, a) if id == 2 && n == "look" && a["window"] == "w1"));
         assert_eq!(say(r#"{"id":3,"method":"tools/call","params":{"name":"rm"}}"#)["error"]["code"], -32602);
         assert_eq!(say(r#"{"id":3,"method":"x"}"#)["error"]["code"], -32601);
         assert_eq!(say("{")["error"]["code"], -32700);
-        assert_eq!(hear(r#"{"method":"notifications/cancelled","params":{"requestId":2}}"#, true, "1", &mut String::new()), Heard::Cancel(json!(2)));
+        assert_eq!(hear(r#"{"method":"notifications/cancelled","params":{"requestId":2}}"#, true, false, "1", &mut String::new()), Heard::Cancel(json!(2)));
     }
     #[test]
     fn pictures_travel_as_letters() {

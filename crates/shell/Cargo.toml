@@ -11,12 +11,18 @@ license.workspace = true
 name = "rancor"
 path = "src/main.rs"
 
+[features]
+default = ["pictures"]
+# `--render`: pictures of the views with made-up data, for the site and for changes. Releases leave it out.
+pictures = []
+
 [dependencies]
 rancor-core.workspace = true
 rancor-motion.workspace = true
 rancor-compose.workspace = true
 rancor-platform.workspace = true
 rancor-vt.workspace = true
+rancor-js.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 windows.workspace = true

@@ -51,6 +51,7 @@ fn tint(p: Page) -> Color {
         Page::Search => 0x64748b,
         Page::Ai => 0xbf5af2,
         Page::Agents => 0x5e5ce6,
+        Page::AddOns => 0xff9f0a,
         Page::Privacy => 0x0a84ff,
     })
 }
@@ -94,6 +95,7 @@ pub fn page(p: Page) -> (char, &'static str) {
         Page::Phone => (g::PHONE, "iPhone"),
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
         Page::Agents => (g::HAND, tr("Agents")),
+        Page::AddOns => (g::ADD, tr("Add-ons")),
         Page::Ai => (g::BOLT, tr("AI limits")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
@@ -411,6 +413,12 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
         }
         self.ui.button(rect(q.right() - w, q.cy() - 14.0, w, 28.0), None, label, Kind::Normal, act).detail = title.into();
     }
+    /// Something to know, with a sign before it.
+    pub fn told(&mut self, glyph: char, text: &str) {
+        if let Some((i, _)) = self.led(text, "", 0.0) {
+            self.ui.p.icon(glyph, i, 15.0, self.ui.c.dim);
+        }
+    }
     pub fn value(&mut self, title: &str, value: &str) {
         let w = (self.a.w - 32.0) * 0.68;
         if let Some(q) = self.row(title, "", w) {
@@ -476,6 +484,11 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
         self.ui.text(name, q, 13.0, 400, c.text);
     }
     /// A little air at the end of a card.
+    /// The next row begins a card of its own.
+    pub fn apart(&mut self) {
+        self.a.cut_top(12.0);
+        self.joined = false;
+    }
     pub fn air(&mut self, h: f32) {
         self.take(h, None, "");
     }
@@ -586,6 +599,42 @@ fn themes(l: &mut List) {
     }
 }
 
+/// The same setup on every computer.
+fn same(l: &mut List) {
+    use crate::same::Sm;
+    use rancor_core::same::Part;
+    let st = l.ui.st;
+    let s = &st.cfg.same;
+    l.section(tr("The same on every computer"));
+    if s.folder.is_empty() {
+        l.button(
+            tr("A folder they all have"),
+            tr("On a network drive, or one that OneDrive, Dropbox or Syncthing keeps the same. Nothing that is set on either side gets lost"),
+            tr("Choose…"),
+            Act::Same(Sm::Choose),
+        );
+        return;
+    }
+    let sub = if st.same.lost { tr("It cannot be reached right now. Changes are kept until it is there again").to_string() } else { s.folder.clone() };
+    l.buttons(tr("Folder"), &sub, &[(tr("Show"), Act::Same(Sm::Show)), (tr("Change…"), Act::Same(Sm::Choose)), (tr("Stop"), Act::Same(Sm::Stop))]);
+    for (p, name, sub) in [
+        (Part::Settings, tr("Settings"), tr("Also profiles and arrangements of windows. Not what belongs to one computer: sizes, folders, the phone, what agents may do")),
+        (Part::Apps, tr("Apps in the dock and in Start"), tr("Those that are not installed here are left out")),
+        (Part::Notes, tr("Notes"), ""),
+        (Part::Plans, tr("To-dos and events"), ""),
+    ] {
+        l.switch(name, sub, s.has(p), Act::Same(Sm::Turn(p)));
+    }
+    for (name, at) in &st.same.others {
+        l.value(name, &super::home::ago(st, *at));
+    }
+    l.note(if st.same.others.is_empty() {
+        tr("No other computer yet. Choose the same folder there. Whoever can open that folder can read what is in it")
+    } else {
+        tr("Whoever can open that folder can read what is in it")
+    });
+}
+
 pub fn island_name(i: Island) -> &'static str {
     match i {
         Island::Status => tr("Clock and status"),
@@ -638,6 +687,7 @@ fn rows(l: &mut List, p: Page) {
                 tr("For another computer, or to be safe. Addresses of your calendars are in it too"),
                 &[(tr("Load…"), Act::Backup(false)), (tr("Save…"), Act::Backup(true))],
             );
+            same(l);
             l.section(tr("Games"));
             l.toggle(tr("Step aside for games"), tr("Hides everything and lets go of the keyboard while a game is full screen"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
         }
@@ -901,7 +951,7 @@ fn rows(l: &mut List, p: Page) {
                 }
             }
             l.section(tr("Widgets"));
-            for p in rancor_core::config::Piece::ALL {
+            for p in st.pieces() {
                 let on = d.widgets.iter().any(|w| w.piece == p);
                 l.switch(
                     super::centre::label(p).1,
@@ -975,6 +1025,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle("Win+Shift+G", tr("Keep the last 30 seconds, while a profile has them"), k.replay, |c| c.keys.replay ^= true);
             l.toggle("Win+F", tr("Letters on everything that can be clicked; type them to click, with Shift for the other button"), k.letters, |c| c.keys.letters ^= true);
             l.toggle("Win+`", tr("A terminal that comes down from the top of the screen, and goes again"), k.drop, |c| c.keys.drop ^= true);
+            l.toggle("Win+Shift+A", tr("The assistant, once you have set it up. The Copilot key does it too"), k.ask, |c| c.keys.ask ^= true);
             l.toggle(tr("The Windows key does nothing"), tr("For games. Ring and profiles still answer"), k.no_win, |c| c.keys.no_win ^= true);
             l.section(tr("All shortcuts"));
             for (k, t) in [
@@ -1004,6 +1055,7 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("While a window that runs as administrator is in front, Windows keeps these keys to itself."));
         }
         Page::Agents => super::hands::page(l),
+        Page::AddOns => super::addons::page(l),
         Page::Ai => {
             l.section(tr("Where the numbers come from"));
             match st.found.t3 {

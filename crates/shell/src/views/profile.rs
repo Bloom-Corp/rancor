@@ -547,7 +547,11 @@ pub(super) fn ring_page(l: &mut List) {
             l.buttons(name, sub, &[up, gone]);
         }
     }
-    let rest: Vec<_> = Tool::ALL.into_iter().filter(|t| !r.tools.contains(t)).collect();
+    let rest: Vec<_> = Tool::ALL
+        .into_iter()
+        .chain(l.ui.st.addons.all.iter().filter(|a| a.1.ring.as_ref().is_some_and(|r| !r.files) && l.ui.st.addon(a.0).is_some()).map(|a| Tool::AddOn(a.0)))
+        .filter(|t| !r.tools.contains(t))
+        .collect();
     if !rest.is_empty() {
         l.section(tr("Not in it"));
         for t in rest {

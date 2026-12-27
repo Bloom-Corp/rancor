@@ -355,6 +355,24 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.moving.sticks = vec![Stick { letter: 'F', label: "ESD-USB".into(), ours: false, taken: false }, Stick { letter: 'G', label: "Lab".into(), ours: true, taken: false }];
             What::Settings(Page::Move)
         }
+        "settings-addons" | "settings-addons-ask" | "addon-small" | "addon-wide" => {
+            crate::addons::sample(st);
+            match name {
+                "addon-small" => What::Piece(rancor_core::config::Piece::AddOn(rancor_core::addon::Name::of("my-add-on"))),
+                "addon-wide" => What::Piece(rancor_core::config::Piece::AddOn(rancor_core::addon::Name::of("year"))),
+                _ => {
+                    if name == "settings-addons-ask" {
+                        st.addons.asks = rancor_core::addon::Card::read(include_str!("../../../addons/dictionary.js")).ok().map(|c| (c, String::new()));
+                    }
+                    What::Settings(Page::AddOns)
+                }
+            }
+        }
+        "settings-same" => {
+            st.cfg.same.folder = r"C:\Users\Mia\OneDrive\Rancor".into();
+            st.same.others = vec![("HARBOUR".into(), rancor_platform::util::now() - 240), ("LIGHTHOUSE".into(), rancor_platform::util::now() - 86400 * 2)];
+            What::Settings(Page::General)
+        }
         "settings-agents" => {
             crate::hands::sample(st, "ask");
             What::Settings(Page::Agents)

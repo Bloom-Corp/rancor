@@ -660,6 +660,8 @@ impl App {
             Act::Everywhere(on) => self.everywhere(on),
             Act::Autostart(on) => self.by_itself(on),
             Act::Moving(m) => self.moving(m),
+            Act::Same(m) => self.same_act(m),
+            Act::AddOn(m) => self.addon_act(m),
             Act::ClaudeSetup => {
                 match crate::install::claude_setup() {
                     Ok(()) => self.say("Claude Code", tr("Connected. The limits appear after its next answer.")),

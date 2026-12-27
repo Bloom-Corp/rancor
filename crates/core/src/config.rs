@@ -200,6 +200,10 @@ pub struct Config {
     /// What happens by itself to files in folders.
     pub rules: Vec<crate::rules::Rule>,
     pub feeds: Feeds,
+    /// The same setup on other computers.
+    pub same: crate::same::Same,
+    /// What others have written for Rancor.
+    pub addons: crate::addon::Addons,
     pub ai: Ai,
     /// What agents may do on this computer.
     pub hands: crate::gate::Hands,
@@ -494,6 +498,8 @@ pub struct Home {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Piece {
+    /// Of an add-on.
+    AddOn(crate::addon::Name),
     Music,
     Calendar,
     Weather,
@@ -638,6 +644,8 @@ pub struct Keys {
     pub letters: bool,
     /// Win+`: a terminal from the top of the screen.
     pub drop: bool,
+    /// Win+Shift+A and the Copilot key: the assistant, once somebody thinks for it.
+    pub ask: bool,
     /// The Windows key itself does nothing, as games like it.
     pub no_win: bool,
 }
@@ -657,6 +665,7 @@ impl Default for Keys {
             replay: true,
             letters: true,
             drop: false,
+            ask: true,
             no_win: false,
         }
     }
@@ -1055,6 +1064,8 @@ impl Config {
             rules: section(&t, "rules"),
             text: section(&t, "text"),
             feeds: section(&t, "feeds"),
+            same: section(&t, "same"),
+            addons: section(&t, "addons"),
             hands: section(&t, "hands"),
             ai: section(&t, "ai"),
         };

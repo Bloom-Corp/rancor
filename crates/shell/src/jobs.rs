@@ -171,6 +171,14 @@ pub enum Msg {
     /// A folder for a rule, and whether things go there.
     ChosenRule(Option<usize>, bool, String),
     RulesMoved,
+    /// Something is new in the folder with the setup of all computers; that folder was chosen; what is in it.
+    SameMoved,
+    /// An add-on has said something; a file with one was chosen; files for one are read.
+    AddOn(rancor_core::addon::Name, u32, crate::addons::Came),
+    AddOnFile(String),
+    AddOnRing(rancor_core::addon::Name, serde_json::Value),
+    SameFolder(String),
+    Same(String, Option<Vec<rancor_core::same::Sheet>>),
     /// What the rules have done, and when to look again.
     Ruled(Vec<rancor_core::rules::Deed>, Option<i64>),
     Unruled(bool),

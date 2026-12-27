@@ -17,6 +17,8 @@ pub enum Kind {
     Picture,
     Film,
     Backup,
+    /// An add-on.
+    Script,
     /// Documents, and pictures as pages.
     Paper,
     Any,
@@ -34,6 +36,7 @@ pub fn file(kind: Kind) -> Option<String> {
             Kind::Paper => (tr("Pages"), w!("*.pdf;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.heic")),
             Kind::Board => (tr("Board"), w!("*.excalidraw")),
             Kind::Film => (tr("Video"), w!("*.mp4;*.mov;*.mkv;*.webm;*.wmv;*.m4v;*.avi")),
+            Kind::Script => (tr("Add-ons"), w!("*.js")),
             Kind::Backup => (tr("Settings of Rancor"), w!("*.rancor")),
         };
         let name = HSTRING::from(name);

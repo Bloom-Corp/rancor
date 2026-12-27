@@ -25,6 +25,9 @@ tar -xzf "libghostty-vt-$v-deps.tar.gz"
 here="$(cygpath -m "$work")"
 mkdir -p global local
 cd "libghostty-vt-$v"
+# Each function by itself, so that the linker leaves out what the terminal does not use: more than half of it.
+sed -i 's/^        lib.bundle_compiler_rt = true;$/&\n        lib.link_function_sections = true;\n        lib.link_data_sections = true;/' src/build/GhosttyLibVt.zig
+grep -q link_function_sections src/build/GhosttyLibVt.zig
 ZIG_GLOBAL_CACHE_DIR="$here/global" ZIG_LOCAL_CACHE_DIR="$here/local" "../zig-x86_64-windows-$zig/zig.exe" build \
     --prefix "$here/out" --system "../libghostty-vt-$v-deps" \
     -Doptimize=ReleaseFast -Dcpu=baseline -Dstrip=true -Dtarget=x86_64-windows-msvc

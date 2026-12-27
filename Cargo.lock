@@ -452,6 +452,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rancor-js"
+version = "0.13.0"
+dependencies = [
+ "cc",
+ "serde_json",
+]
+
+[[package]]
 name = "rancor-motion"
 version = "0.13.0"
 
@@ -486,6 +494,7 @@ version = "0.13.0"
 dependencies = [
  "rancor-compose",
  "rancor-core",
+ "rancor-js",
  "rancor-motion",
  "rancor-platform",
  "rancor-vt",

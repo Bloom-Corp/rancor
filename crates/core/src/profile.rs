@@ -167,6 +167,10 @@ macro_rules! things {
             pub fn without(&self, worn: &Worn) -> Things {
                 Things { $($f: if self.$f == worn.put.$f { worn.was.$f.clone() } else { self.$f.clone() }),+ }
             }
+            /// What the profile holds stays as it is; the rest becomes what `base` says.
+            fn over(&self, worn: &Worn, base: &Things) -> Things {
+                Things { $($f: if self.$f == worn.put.$f && worn.put.$f != worn.was.$f { self.$f.clone() } else { base.$f.clone() }),+ }
+            }
         }
     };
 }
@@ -199,6 +203,26 @@ pub struct Worn {
     pub put: Things,
     /// Nobody asked for it.
     pub alone: bool,
+}
+
+impl Worn {
+    /// The settings as they are without the profile.
+    pub fn under(&self, c: &Config) -> Config {
+        let (mut t, mut c) = (Things::default(), c.clone());
+        t.read(&c);
+        t.without(self).write(&mut c);
+        c
+    }
+    /// Those settings have changed: how they are now with the profile, and how they will be after it.
+    pub fn again(&mut self, now: &Config, mut base: Config) -> Config {
+        let (mut t, mut b) = (Things::default(), Things::default());
+        t.read(now);
+        b.read(&base);
+        let was = base.clone();
+        t.over(self, &b).write(&mut base);
+        self.was.read(&was);
+        base
+    }
 }
 
 impl Things {

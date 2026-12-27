@@ -16,6 +16,7 @@ pub enum Which {
     Player,
     Voice,
     Camera,
+    Chat,
     /// The terminal that comes down from the top of the screen.
     Drop,
 }
@@ -23,7 +24,7 @@ use Which::*;
 
 impl Which {
     /// In the order of their icons in the program, which begin with the number 3.
-    pub const ALL: [Which; 10] = [Store, Photos, Calendar, Clock, Sums, Text, Terminal, Player, Voice, Camera];
+    pub const ALL: [Which; 11] = [Store, Photos, Calendar, Clock, Sums, Text, Terminal, Player, Voice, Camera, Chat];
     pub fn id(self) -> &'static str {
         match self {
             Store => "store",
@@ -36,6 +37,7 @@ impl Which {
             Player => "player",
             Voice => "voice",
             Camera => "camera",
+            Chat => "assistant",
             Drop => "drop",
         }
     }
@@ -55,6 +57,7 @@ impl Which {
             Player => "Rancor.Player",
             Voice => "Rancor.Voice",
             Camera => "Rancor.Camera",
+            Chat => "Rancor.Assistant",
         }
     }
     pub fn name(self) -> &'static str {
@@ -69,6 +72,7 @@ impl Which {
             Player => tr("Player"),
             Voice => tr("Voice memos"),
             Camera => tr("Camera"),
+            Chat => tr("Assistant"),
         }
     }
     /// What it is for, in a few words.
@@ -84,6 +88,7 @@ impl Which {
             Player => tr("Music and films from your folders"),
             Voice => tr("Record what you hear and say"),
             Camera => tr("Take pictures and films"),
+            Chat => tr("Ask something, or let it do something for you"),
         }
     }
     /// The number of its icon in the program, counted from 0.
@@ -206,6 +211,13 @@ impl Which {
                 p.circle(x, y, k * 0.082, rgb(0x2a6fb5));
                 p.circle(x - k * 0.035, y - k * 0.037, k * 0.027, white(0.85));
                 p.circle(a.x + k * 0.745, a.y + k * 0.405, k * 0.024, rgb(0xffb020));
+            }
+            Chat => {
+                tile(&[(0.0, 0xffb36b), (0.5, 0xf2688c), (1.0, 0x7d4ff0)]);
+                // Something said, and done.
+                p.shape(&[at(0.27, 0.62), at(0.50, 0.70), at(0.255, 0.855)], k * 0.02, &[(0.0, white(1.0)), (1.0, white(1.0))], (0.0, white(1.0)));
+                p.fill(part(0.165, 0.20, 0.67, 0.52), k * 0.17, white(1.0));
+                line(&[(0.355, 0.465), (0.465, 0.575), (0.655, 0.355)], 0.082, rgb(0x9a52d8));
             }
         }
         if fine {

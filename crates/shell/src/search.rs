@@ -320,6 +320,18 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         let (a, b) = if asked { (date, n) } else { (n, date) };
         v.push(hit(&a, &b, IconRef::Glyph(g::CALENDAR), tr("Result"), Act::Copy(a.clone()), 1000));
     }
+    if let Some((n, rest)) = st.addon_asked(q) {
+        let (glyph, name) = crate::addons::face(n);
+        let icon = || IconRef::Glyph(glyph);
+        match st.addons.found.as_ref().filter(|f| f.0 == n && f.1 == rest) {
+            Some((_, _, all)) if !all.is_empty() => v.extend(all.iter().enumerate().map(|(i, f)| {
+                let a = f.open.clone().map(Act::Url).or(f.copy.clone().map(Act::Copy)).unwrap_or(Act::None);
+                hit(&f.title, &f.detail, icon(), name, a, 1100 - i as i32)
+            })),
+            Some(_) => v.push(hit(tr("Nothing found"), st.addons.wrong.get(&n).map_or("", |e| e.as_str()), icon(), name, Act::None, 1100)),
+            None => v.push(hit(st.addon(n).and_then(|c| c.search.as_ref()).map_or("", |s| s.title.as_str()), tr("One moment…"), icon(), name, Act::None, 1100)),
+        }
+    }
     v.extend(typed(st, q));
     v.extend(plain(st, q));
     let words: Vec<&str> = q.split_whitespace().collect();
@@ -462,6 +474,20 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     }
     if let Some(u) = search::as_url(q) {
         v.push(hit(q, tr("Open in the browser"), IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(u), 940));
+    }
+    // Somebody who writes a whole question may mean it.
+    let (asks, clear) = (q.trim_start_matches('?').trim(), q.starts_with('?') || q.ends_with('?'));
+    if clear && asks.len() > 1 || words.len() > 1 {
+        if let Some(m) = crate::files::chat::ready() {
+            v.push(hit(
+                &format!("{} “{asks}”", tr("Ask the assistant")),
+                &m.name(),
+                IconRef::Glyph(g::CHAT),
+                tr("Assistant"),
+                app(Which::Chat, &format!("ask {asks}")),
+                if clear { 960 } else { WEB + 1 },
+            ));
+        }
     }
     let e = st.cfg.search.engine;
     v.push(hit(&format!("{} “{q}”", tr("Search the web for")), e.name(), IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(e.url(q)), WEB));

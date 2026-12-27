@@ -10,6 +10,7 @@ pub mod apps;
 pub mod arrange;
 pub mod audio;
 pub mod beam;
+pub mod cage;
 pub mod camera;
 pub mod chosen;
 pub mod clipboard;

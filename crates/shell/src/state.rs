@@ -176,13 +176,14 @@ pub enum Page {
     Phone,
     Keys,
     Agents,
+    AddOns,
     Ai,
     Feeds,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 42] = [
+    pub const ALL: [Page; 43] = [
         Page::Wifi,
         Page::Bluetooth,
         Page::Links,
@@ -221,6 +222,7 @@ impl Page {
         Page::Phone,
         Page::Keys,
         Page::Agents,
+        Page::AddOns,
         Page::Ai,
         Page::Feeds,
         Page::Privacy,
@@ -520,6 +522,8 @@ pub enum Act {
     /// Everything that was set up into one file, or out of one.
     Backup(bool),
     Moving(crate::moving::Mv),
+    Same(crate::same::Sm),
+    AddOn(crate::addons::Ad),
     /// Show the lock screen, without locking.
     TryLock,
     /// Put away all windows of an app, or those of all others.
@@ -982,6 +986,8 @@ pub struct State {
     /// Quick notes, and the one just deleted.
     pub jots: rancor_core::notes::Notes,
     pub moving: crate::moving::Moving,
+    pub same: crate::same::Shared,
+    pub addons: crate::addons::Shelf,
     pub jot_gone: Option<rancor_core::notes::Note>,
     pub field: Option<Field>,
     pub results: Vec<Hit>,
@@ -1147,6 +1153,8 @@ impl State {
             drafts: Default::default(),
             jots: Default::default(),
             moving: Default::default(),
+            same: Default::default(),
+            addons: Default::default(),
             jot_gone: None,
             field: None,
             results: vec![],
@@ -1299,6 +1307,11 @@ impl State {
     }
     pub fn app(&self, id: &str) -> Option<&os::apps::App> {
         self.apps.iter().find(|a| a.id == id)
+    }
+    /// Can it be started here? Only asked when the dock comes from other computers too.
+    pub fn is_here(&self, id: &str) -> bool {
+        let s = &self.cfg.same;
+        s.folder.is_empty() || !s.apps || self.apps.is_empty() || self.app(id).is_some() || std::path::Path::new(id).is_absolute() && std::path::Path::new(id).exists()
     }
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)

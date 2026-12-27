@@ -3,7 +3,7 @@
 //! are the same in all of them.
 use super::kit::{self, style, Did, Entry, Lights, Menu};
 use super::scroll::Scroll;
-use super::sheet::{Does, Kind, List, Place, Row, Sheet};
+use super::sheet::{Does, Kind, List, Place, Row, Sheet, Written};
 use super::win::{self, Button, Cursor, Ev, Stage};
 use super::{Env, Link, Which};
 use crate::win::{capture, held};
@@ -133,7 +133,7 @@ pub trait Window {
 enum Press<A> {
     Place(Place<A>),
     Slide(u16, Rect),
-    Text(u16, Rect, f32),
+    Text(Written),
     Bar(f32, f32),
 }
 /// Where a place belongs.
@@ -538,19 +538,24 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
             }
         }
     }
-    fn written(&self, id: u16) -> Option<(Rect, f32)> {
+    fn written(&self, id: u16) -> Option<Written> {
         if let Some(p) = &self.panel {
-            return p.list.fields.iter().find(|f| f.id == id).map(|f| (f.at, f.size));
+            return p.list.fields.iter().find(|f| f.id == id).copied();
         }
-        let there = self.lists.iter().flat_map(|l| &l.fields).find(|f| f.id == id).map(|f| (f.at, f.size));
-        there.or_else(|| self.page.fields.iter().find(|f| f.id == id).map(|f| (self.seen(f.at), f.size)))
+        let there = self.lists.iter().flat_map(|l| &l.fields).find(|f| f.id == id).copied();
+        there.or_else(|| self.page.fields.iter().find(|f| f.id == id).map(|f| Written { at: self.seen(f.at), ..*f }))
     }
     fn paint_caret(&mut self, e: &Env) -> Result<()> {
         let at = self.focus.and_then(|id| Some((self.written(id)?, self.texts.get(&id)?)));
-        let Some(((r, size), t)) = at.filter(|_| self.active) else { return self.caret.visual.SetIsVisible(false) };
+        let Some((Written { at: r, size, lines, .. }, t)) = at.filter(|_| self.active) else { return self.caret.visual.SetIsVisible(false) };
         let sh = &e.gfx.shared;
-        let x = sh.measure(&t.before(t.caret), size, 400, None).0 - kit::shift(sh, t, r.w, size);
-        let c = rect(r.x + x, r.cy() - size * 0.7, 1.5, size * 1.4);
+        let c = if let Some(l) = kit::flow(sh, t, r.w, size).filter(|_| lines) {
+            let c = l.caret(t.caret);
+            rect(r.x + c.x, r.y + c.y - kit::lift(&l, t, r.h) + (c.h - size * 1.3) / 2.0, 1.5, size * 1.3)
+        } else {
+            let x = sh.measure(&t.before(t.caret), size, 400, None).0 - kit::shift(sh, t, r.w, size);
+            rect(r.x + x, r.cy() - size * 0.7, 1.5, size * 1.4)
+        };
         let shown = t.selection().0 == t.selection().1 && (c.y > self.top - 6.0 || self.panel.is_some() || r.y < TOP);
         self.caret.visual.SetIsVisible(shown)?;
         self.caret.place(c.scale(self.s.scale))?;
@@ -863,12 +868,10 @@ impl<B: Body> Room<B> {
                 self.b.slid(e, f, id, v, false);
                 return Ok(());
             }
-            Some(Press::Text(id, r, size)) => {
-                let (id, r, size) = (*id, *r, *size);
-                if let Some(t) = f.texts.get_mut(&id) {
-                    let shift = kit::shift(&e.gfx.shared, t, r.w, size);
-                    let at = e.gfx.shared.char_at(&t.shown(), size, 400, x - r.x + shift);
-                    t.place(at, true);
+            Some(Press::Text(w)) => {
+                let w = *w;
+                if let Some(t) = f.texts.get_mut(&w.id) {
+                    t.place(kit::letter(&e.gfx.shared, t, &w, (x, y), false), true);
                     f.fresh = true;
                 }
                 return Ok(());
@@ -943,7 +946,7 @@ impl<B: Body> Room<B> {
         capture(Some(f.h()));
         match p.does {
             Does::Field(id) => {
-                let Some((r, size)) = f.written(id) else { return Ok(()) };
+                let Some(w) = f.written(id) else { return Ok(()) };
                 let fresh = f.focus != Some(id);
                 f.focus = Some(id);
                 f.fresh = true;
@@ -951,11 +954,9 @@ impl<B: Body> Room<B> {
                 if twice {
                     t.select_all();
                 } else {
-                    let shift = if fresh { 0.0 } else { kit::shift(&e.gfx.shared, t, r.w, size) };
-                    let at = e.gfx.shared.char_at(&t.shown(), size, 400, x - r.x + shift);
-                    t.place(at, held(VK_SHIFT) && !fresh);
+                    t.place(kit::letter(&e.gfx.shared, t, &w, (x, y), fresh), held(VK_SHIFT) && !fresh);
                 }
-                f.press = Some(Press::Text(id, r, size));
+                f.press = Some(Press::Text(w));
             }
             Does::Slide(id) => {
                 f.press = Some(Press::Slide(id, p.r));
@@ -1026,6 +1027,15 @@ impl<B: Body> Room<B> {
             return Ok(());
         }
         if let Some(id) = f.focus {
+            let lines = f.written(id).filter(|w| w.lines);
+            if let Some(w) = lines {
+                let t = f.texts.entry(id).or_default();
+                if kit::line_key(&e.gfx.shared, t, k, &w, f.s.h) {
+                    f.fresh = true;
+                    self.b.typed(e, f, id);
+                    return Ok(());
+                }
+            }
             if k == VK_RETURN {
                 f.fresh = true;
                 self.b.entered(e, f, id);
@@ -1337,7 +1347,13 @@ impl<B: Body> Window for Room<B> {
                     return Ok(());
                 }
                 if let Some(id) = f.focus.filter(|_| f.menu.is_none()) {
-                    f.texts.entry(id).or_default().insert(c.encode_utf8(&mut [0; 4]));
+                    let lines = f.written(id).is_some_and(|w| w.lines);
+                    let t = f.texts.entry(id).or_default();
+                    if lines {
+                        t.write(c.encode_utf8(&mut [0; 4]));
+                    } else {
+                        t.insert(c.encode_utf8(&mut [0; 4]));
+                    }
                     f.fresh = true;
                     self.b.typed(e, f, id);
                 }

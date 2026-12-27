@@ -92,13 +92,15 @@ pub enum Key {
     Letters,
     /// Win+`: the terminal from the top of the screen.
     Drop,
+    /// Win+Shift+A, or the key with the sign of Copilot, which says Win+Shift+F23: the assistant.
+    Ask,
     /// Some key went down after `NEXT` was set.
     Any,
     /// The keyboard has been cleaned: both Shift keys were pressed, or the time was up.
     Cleaned,
 }
 /// Those with Win, each on its own switch: the key, whether Shift is held, what it is.
-pub const EXTRA: [(u16, bool, Key); 20] = [
+pub const EXTRA: [(u16, bool, Key); 22] = [
     (0x52, false, Key::Run),
     (0x45, false, Key::Files),
     (0x49, false, Key::Settings),
@@ -119,6 +121,8 @@ pub const EXTRA: [(u16, bool, Key); 20] = [
     (0x47, true, Key::Replay),
     (0x46, false, Key::Letters),
     (0xc0, false, Key::Drop),
+    (0x41, true, Key::Ask),
+    (0x86, true, Key::Ask),
 ];
 /// A bit for each of those that are on, in the same order.
 pub static MORE: AtomicU32 = AtomicU32::new(0);

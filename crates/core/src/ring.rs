@@ -6,6 +6,8 @@ use std::f32::consts::{PI, TAU};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Tool {
+    /// Of an add-on.
+    AddOn(crate::addon::Name),
     Shot,
     /// On the screen itself.
     Draw,

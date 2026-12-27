@@ -30,6 +30,13 @@ impl Note {
     }
 }
 
+/// A number for a new one that no other computer gives.
+pub fn fresh() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    // Some programs read numbers in JSON with 53 bits.
+    std::hash::RandomState::new().build_hasher().finish() >> 12 | 1 << 40
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Notes(pub Vec<Note>);
@@ -41,7 +48,7 @@ impl Notes {
             (n.text, n.at) = (text.into(), now);
             return n.id;
         }
-        let id = self.0.iter().map(|n| n.id).max().unwrap_or(0) + 1;
+        let id = fresh();
         self.0.push(Note { id, text: text.into(), at: now, pinned: false });
         id
     }

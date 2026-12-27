@@ -380,6 +380,11 @@ impl App {
                 self.seems_busy(n);
                 say(Told::Yes);
             }
+            Asked::Agreed { apps, files } => {
+                let ids: Vec<String> = apps.iter().map(|(aumid, exe)| self.known_as(aumid, exe)).chain(files.then(|| FILES.into())).collect();
+                self.gate.given.entry(n).or_default().extend(ids);
+                say(Told::Yes);
+            }
             Asked::Wish { text } => say(self.wish(n, &text)),
             Asked::Files { what } => self.handle(n, what, tx),
             Asked::Undo => self.unhand(n, tx),

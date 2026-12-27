@@ -15,6 +15,7 @@ fn main() {
         .set_icon_with_id("res/player.ico", "10")
         .set_icon_with_id("res/voice.ico", "11")
         .set_icon_with_id("res/camera.ico", "12")
+        .set_icon_with_id("res/assistant.ico", "13")
         .set_manifest_file("res/rancor.manifest")
         .set("ProductName", "Rancor")
         .set("FileDescription", "Rancor")

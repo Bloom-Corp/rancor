@@ -240,6 +240,7 @@ pub fn uninstall() -> Done {
     std::thread::sleep(Duration::from_millis(1500));
     rancor_platform::restore();
     rancor_platform::alarm::forget_all();
+    rancor_platform::cage::forget(crate::addons::CAGE);
     show_apps(false);
     let _ = claude_undo();
     for t in [Tool::Claude, Tool::Codex] {
@@ -478,6 +479,10 @@ impl Tool {
         dirs.push(folder("APPDATA", "npm"));
         dirs.iter().flat_map(|d| ["exe", "cmd"].map(|e| d.join(format!("{}.{e}", self.command())))).find(|p| p.is_file())
     }
+}
+/// Claude Code, for the assistant.
+pub fn claude() -> Option<PathBuf> {
+    Tool::Claude.program()
 }
 /// `None`: that program is not here.
 pub fn knows_us(t: Tool) -> Option<bool> {

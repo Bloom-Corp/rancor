@@ -9,6 +9,7 @@ fn unpack_text(z: &[u8]) -> &'static str {
     std::str::from_utf8(unpack(z)).unwrap_or("")
 }
 
+pub mod addon;
 pub mod again;
 pub mod agents;
 pub mod answer;
@@ -18,6 +19,7 @@ pub mod bits;
 pub mod board;
 pub mod cal;
 pub mod calc;
+pub mod chat;
 pub mod clock;
 pub mod codes;
 pub mod collage;
@@ -70,6 +72,7 @@ pub mod repo;
 pub mod ring;
 pub mod rules;
 pub mod run;
+pub mod same;
 pub mod screens;
 pub mod search;
 pub mod shake;

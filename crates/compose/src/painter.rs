@@ -197,6 +197,9 @@ impl Shared {
         self.formats.borrow_mut().clear();
         self.widths.borrow_mut().clear();
     }
+    pub fn family(&self) -> String {
+        self.family.borrow().0.to_string()
+    }
     pub fn has_family(&self, name: &str) -> bool {
         unsafe {
             let mut c = None;

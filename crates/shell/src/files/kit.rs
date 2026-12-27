@@ -558,6 +558,67 @@ pub fn edit(p: &mut Painter, c: &Palette, t: &rancor_core::edit::TextBox, a: Rec
 pub fn shift(sh: &rancor_compose::painter::Shared, t: &rancor_core::edit::TextBox, w: f32, size: f32) -> f32 {
     (sh.measure(&t.before(t.caret), size, 400, None).0 - w + 4.0).max(0.0)
 }
+/// How far the lines of a field with several are apart, compared with the size of the letters.
+pub const LEAD: f32 = 1.45;
+/// The text of a field with several lines, laid out.
+pub fn flow(sh: &rancor_compose::painter::Shared, t: &rancor_core::edit::TextBox, w: f32, size: f32) -> Option<rancor_compose::painter::Laid<'static>> {
+    sh.page(&t.text, &sh.family(), size, size * LEAD, Some(w), Align::Left)
+}
+/// How far it is pushed up, so that the caret stays in sight.
+pub fn lift(l: &rancor_compose::painter::Laid, t: &rancor_core::edit::TextBox, h: f32) -> f32 {
+    (l.caret(t.caret).bottom() - h).max(0.0)
+}
+pub fn write(p: &mut Painter, c: &Palette, t: &rancor_core::edit::TextBox, a: Rect, size: f32, on: bool) {
+    let Some(l) = flow(p.shared(), t, a.w, size) else { return };
+    let up = if on { lift(&l, t, a.h) } else { 0.0 };
+    p.clip(a.inset(-2.0, 0.0));
+    let (from, to) = t.selection();
+    if on && from != to {
+        for m in l.marks(from, to) {
+            p.fill(m.offset(a.x, a.y - up), 3.0, c.accent.alpha(0.38));
+        }
+    }
+    p.laid(&l, a.x, a.y - up, c.text);
+    p.unclip();
+}
+/// Which letter of a field is at a point of the window. `fresh`: it was not typed in until now, so it shows its beginning.
+pub fn letter(sh: &rancor_compose::painter::Shared, t: &rancor_core::edit::TextBox, w: &super::sheet::Written, (x, y): (f32, f32), fresh: bool) -> usize {
+    if w.lines {
+        return flow(sh, t, w.at.w, w.size).map_or(0, |l| l.near(x - w.at.x, y - w.at.y + if fresh { 0.0 } else { lift(&l, t, w.at.h) }));
+    }
+    let shift = if fresh { 0.0 } else { shift(sh, t, w.at.w, w.size) };
+    sh.char_at(&t.shown(), w.size, 400, x - w.at.x + shift)
+}
+/// What is different with several lines. True: it was one of these.
+pub fn line_key(sh: &rancor_compose::painter::Shared, t: &mut rancor_core::edit::TextBox, k: VIRTUAL_KEY, w: &super::sheet::Written, win: isize) -> bool {
+    use rancor_platform::clipboard::{read, Clip};
+    /// Whoever pastes more has a file.
+    const MOST: usize = 60_000;
+    let (ctrl, more) = (crate::win::held(VK_CONTROL), crate::win::held(VK_SHIFT));
+    match k {
+        VK_RETURN if more => t.write("\n"),
+        VK_V if ctrl => {
+            let Some(Clip::Text(s)) = read(win) else { return false };
+            let s: String = s.replace("\r\n", "\n").chars().filter(|c| *c == '\n' || *c == '\t' || !c.is_control()).take(MOST.saturating_sub(t.text.len())).collect();
+            t.write(&s);
+        }
+        VK_UP | VK_DOWN | VK_HOME | VK_END if !ctrl => {
+            let Some(l) = flow(sh, t, w.at.w, w.size) else { return false };
+            let c = l.caret(t.caret);
+            let at = match k {
+                VK_HOME => l.near(-10.0, c.cy()),
+                VK_END => l.near(1e5, c.cy()),
+                VK_UP if c.y < 1.0 => 0,
+                VK_DOWN if c.bottom() > l.height() - 1.0 => t.len(),
+                VK_UP => l.near(c.x, c.y - c.h / 2.0),
+                _ => l.near(c.x, c.bottom() + c.h / 2.0),
+            };
+            t.place(at, more);
+        }
+        _ => return false,
+    }
+    true
+}
 /// Keys every field knows. `None`: not one of them.
 pub fn edit_key(t: &mut rancor_core::edit::TextBox, k: u16, win: isize) -> Option<()> {
     use rancor_core::edit::Move;

@@ -18,8 +18,9 @@ fn mark() -> String {
     let s = sha256(data_dir().to_string_lossy().to_lowercase().as_bytes());
     s.get(..16).unwrap_or("0").into()
 }
-fn name() -> String {
-    format!(r"\\.\pipe\rancor-hands-{}", mark())
+/// `to`: another line than the one of the running Rancor, by its own word.
+fn name(to: &str) -> String {
+    format!(r"\\.\pipe\rancor-hands-{}{to}", mark())
 }
 /// Programs out of the same folder. An update gives the one that runs another name there.
 fn ours(pid: u32) -> bool {
@@ -35,8 +36,11 @@ pub struct Line {
 impl Line {
     /// To the Rancor that runs, if it listens.
     pub fn call() -> Option<Line> {
+        Line::to("")
+    }
+    pub fn to(whom: &str) -> Option<Line> {
         for _ in 0..40 {
-            match std::fs::OpenOptions::new().read(true).write(true).open(name()) {
+            match std::fs::OpenOptions::new().read(true).write(true).open(name(whom)) {
                 Ok(f) => {
                     let mut who = 0;
                     unsafe { GetNamedPipeServerProcessId(HANDLE(f.as_raw_handle()), &mut who) }.ok()?;
@@ -58,24 +62,28 @@ impl Line {
 }
 
 /// Listens for as long as it is there. Lines that are open then stay so, and get their answers.
-pub struct Ear(Arc<AtomicBool>);
+pub struct Ear(Arc<AtomicBool>, String);
 impl Drop for Ear {
     fn drop(&mut self) {
         self.0.store(true, SeqCst);
         // It waits for a caller, so here is one.
-        let _ = std::fs::OpenOptions::new().read(true).write(true).open(name());
+        let _ = std::fs::OpenOptions::new().read(true).write(true).open(name(&self.1));
     }
 }
 /// `hear` gets the number of the caller and what it says, or `None` once it has gone. It may take its time: every caller has
 /// a thread. The last one tells it whether the caller still waits.
 pub fn listen(hear: impl Fn(u64, Option<&str>, &dyn Fn() -> bool) -> String + Send + Sync + 'static) -> Ear {
+    listen_as("", hear)
+}
+pub fn listen_as(whom: &str, hear: impl Fn(u64, Option<&str>, &dyn Fn() -> bool) -> String + Send + Sync + 'static) -> Ear {
     static COUNT: AtomicU64 = AtomicU64::new(1);
     let off = Arc::new(AtomicBool::new(false));
     let (stop, hear) = (off.clone(), Arc::new(hear));
+    let line = name(whom);
     thread("hands", move || {
         let mut first = FILE_FLAG_FIRST_PIPE_INSTANCE;
         while !stop.load(SeqCst) {
-            let p = unsafe { CreateNamedPipeW(&HSTRING::from(name()), PIPE_ACCESS_DUPLEX | first, PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, None) };
+            let p = unsafe { CreateNamedPipeW(&HSTRING::from(&line), PIPE_ACCESS_DUPLEX | first, PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, None) };
             if p.is_invalid() {
                 // Another copy that is about to end still has it.
                 std::thread::sleep(Duration::from_millis(500));
@@ -104,7 +112,7 @@ pub fn listen(hear: impl Fn(u64, Option<&str>, &dyn Fn() -> bool) -> String + Se
             });
         }
     });
-    Ear(off)
+    Ear(off, whom.into())
 }
 
 /// Up while agents have to keep their hands still.
