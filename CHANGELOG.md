@@ -1,23 +1,18 @@
-# Changes
+# Changelog
 
-What is under a version here becomes the text of its release. Everything up to 0.4.0 is the history of
-[Smooth](https://github.com/fursonek/smooth), from which Rancor was made.
+Each version section below doubles as its release notes when Rancor offers an update. Versions through 0.4.0 are the history of [Smooth](https://github.com/fursonek/smooth), the project Rancor grew out of.
 
 ## 0.14.0
 
 ### New
 
-- **An assistant.** Ask in its window, and it answers or does it: finds and tidies files, opens apps, sets a timer, keeps everybody quiet. Before it changes anything it shows what it will do and waits
-  for your yes, and Win+Esc stops it. You bring the model: Claude with your key or through Claude Code, anything that speaks like OpenAI, or Ollama on your own computer. Off until you choose one.
-- **Your Android phone.** Its notifications, which you can answer from here, calls, music and battery; files in both directions, one clipboard, a touchpad and keyboard on the phone, and a way to let it ring.
-  It needs KDE Connect, a free app. Both show a code once; after that everything goes encrypted through your own network.
-- **Two computers, one pointer.** Push the pointer over the edge of the screen and it goes on, on the other computer, with the keyboard and the clipboard. Send files from Files, the ring or the shelf.
-  Ctrl+Alt+Esc brings the pointer back.
-- **The same setup everywhere.** Settings, notes and lists follow you to every computer through a folder you choose, such as one of OneDrive. If you change something on two of them, both changes stay.
-- **Add-ons.** A widget, a place in the ring or a word in the search from one small script. Its card says what it wants, and you say yes or no; each runs in a process of its own, away from your files and the net.
-  Three come with the source, and [docs/ADDONS.md](docs/ADDONS.md) says how to write one.
+- **Assistant.** A built-in assistant that answers questions or handles tasks for you—finding and organizing files, opening apps, setting a timer, or turning on quiet mode. It stays off until you choose a model: Claude (with your own API key or via Claude Code), any OpenAI-compatible server, or Ollama on your computer. Whenever it is about to change something, it shows what it plans to do and waits for your yes. Press Win+Esc to stop it.
+- **Android phone link.** See and reply to notifications, check calls, media playback, and battery level, transfer files in both directions, share your clipboard, use your phone as a touchpad and keyboard, and ring it when it goes missing. This requires the free app KDE Connect on your phone. You confirm a matching code once on both devices; after that, everything travels encrypted over your local network.
+- **Second computer link.** Push your pointer past the edge of the screen to carry on using another computer with the same keyboard and clipboard, and send files between them from Files, the ring, or the shelf. Press Ctrl+Alt+Esc to bring the pointer back.
+- **Sync across computers.** Keep your settings, notes, and lists consistent across computers by pointing Rancor at a shared folder such as OneDrive. If you edit the same note in two places, both versions are kept; for other items, the newer change wins.
+- **Add-ons.** Extend Rancor with a widget, a ring item, or a search keyword written as a single small script. Each add-on opens with a card listing what it asks for, and it can only do what is on that card and what you agree to. Add-ons run in their own separate process, walled off from your files and the network. Three examples come with the source code, and [docs/ADDONS.md](docs/ADDONS.md) covers how to write one.
 
-This is the first time for phones and second computers. Tell us how it goes with yours.
+Connecting Android phones, iPhones, and second computers is new and has seen very little testing on other people's devices so far. Please tell us how it goes on yours.
 
 ## 0.13.0
 
