@@ -132,7 +132,12 @@ mod tests {
     }
     #[test]
     fn windows_has_them() {
+        // Somebody who has never seen the desktop, as on a build server, does not have them yet.
+        let there = super::reg_keys(super::HKEY_CURRENT_USER, super::STORE);
         let v = super::look();
-        assert!(v.iter().any(|r| r.what == super::What::Camera) && v.iter().any(|r| r.what == super::What::Microphone), "{v:?}");
+        for w in super::What::ALL {
+            let known = there.iter().any(|k| k == w.key()) && super::allows(&format!(r"{}\{}", super::STORE, w.key())).is_some();
+            assert_eq!(v.iter().any(|r| r.what == w), known, "{w:?} {there:?}");
+        }
     }
 }
