@@ -220,8 +220,26 @@ pub fn tongue(code: &str) -> String {
         code.into()
     }
 }
-/// What a country is called, in the language of Windows.
+/// What a country is called, in the language of Rancor. Windows' list of all languages knows it; it is loaded when it is first asked.
 pub fn land(code: &str) -> String {
+    use windows::core::{s, PCSTR};
+    use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
+    type Name = unsafe extern "C" fn(PCSTR, PCSTR, *mut u16, i32, *mut i32) -> i32;
+    static NAME: std::sync::LazyLock<Option<Name>> = std::sync::LazyLock::new(|| unsafe {
+        let dll = LoadLibraryExW(windows::core::w!("icu.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
+        GetProcAddress(dll, s!("uloc_getDisplayCountry")).map(|f| std::mem::transmute(f))
+    });
+    if let Some(f) = *NAME {
+        let place = format!("und_{code}\0");
+        let (mut b, mut wrong) = ([0u16; 128], 0);
+        let n = unsafe { f(PCSTR(place.as_ptr()), if rancor_core::i18n::polish() { s!("pl") } else { s!("en") }, b.as_mut_ptr(), 128, &mut wrong) };
+        if wrong <= 0 && n > 0 && n < 128 {
+            return String::from_utf16_lossy(&b[..n as usize]);
+        }
+    }
+    windows_name(code)
+}
+fn windows_name(code: &str) -> String {
     use windows::Win32::Globalization::{GetGeoInfoEx, GEO_FRIENDLYNAME};
     let mut b = [0u16; 128];
     let n = unsafe { GetGeoInfoEx(&HSTRING::from(code), GEO_FRIENDLYNAME, Some(&mut b)) };
@@ -235,6 +253,11 @@ pub fn land(code: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn countries_have_names() {
+        assert_eq!((land("FR"), land("JP")), ("France".into(), "Japan".into()));
+        assert_eq!(land("??"), "??");
+    }
     #[test]
     fn a_pack_keeps_pictures() {
         let dir = std::env::temp_dir().join(format!("rancor-pack-{}", std::process::id()));

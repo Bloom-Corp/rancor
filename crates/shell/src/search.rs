@@ -306,11 +306,12 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     }
     let mut v = vec![];
     if let Some(x) = calc::eval(q) {
-        let s = calc::show(x);
+        let s = calc::local(&calc::show(x));
         v.push(hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace(' ', "")), 1000));
     }
     if let Some(a) = convert::convert(q, st.rates.as_ref()).filter(|_| v.is_empty()) {
-        v.push(hit(&a.text, &a.sub, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(a.text.replace('\u{202f}', "")), 1000));
+        let s = calc::local(&a.text);
+        v.push(hit(&s, &calc::local(&a.sub), IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace('\u{202f}', "")), 1000));
     } else if !st.cfg.search.rates && convert::about_money(q) {
         v.push(hit(tr("Convert currencies"), tr("Turn this on in the settings"), IconRef::Glyph(g::CALC), tr("Settings"), Act::Open(What::Settings(Page::Search)), 930));
     }

@@ -21,6 +21,7 @@ compose  glass, text, small moving parts     ┘
 core     settings, dates, search, parsers, which button belongs to which window
 platform windows, keys, sound, media, network, notifications, taskbar, tray
 shell    state, views, input, and the loop that ties them together
+vt       what a terminal shows: a thin layer over Ghostty's libghostty-vt, linked in
 ```
 
 `compose` knows nothing about the shell, `platform` draws nothing, and `core` has no Windows in it.
@@ -331,6 +332,29 @@ Tags live in `tags.json`, not in the files, so nothing is written into anybody's
 the number the disk gave the file. When a file with a tag is not where it was, it is looked for by that number, so a tag survives
 renaming and moving in other programs too, as long as the file stays on the same disk. Copies and files on other disks begin without.
 
+## Small programs
+
+App centre, Terminal, Photos, Calendar, Player, Text, Clock, Calculator, Voice memos and Camera are windows of a second process of the same program (`--app <name>`), shared by all that are
+open and gone with the last one. The bar never waits for them, and they may fall without it.
+
+- **One frame.** `files/room.rs` owns the window, the side bar, the bar at the top, the scrolling page, menus, fields and keys. A program (`Body`) says what stands where, once, as a list
+  (`sheet.rs`): it is painted from that list, and what can be clicked or read aloud is found in it. Only what can be seen is painted.
+- **Terminal.** Windows' console engine (ConPTY, `platform/pty.rs`) runs the program, and Ghostty's engine turns its bytes into rows (`crates/vt`). Keys go back exactly as pressed for programs that ask
+  for it. The history is packed after three quiet seconds. A program may put text on the clipboard only while its tab is the one in front. `tools/ghostty.sh` builds the engine from fixed
+  sources whose SHA-256 it checks.
+- **Photos.** Small pictures of everything lie in one file, mapped into memory. What can be seen is made first. The nearest city comes from a packed list of GeoNames in the program, never from the network.
+- **Calendar.** A copy of every calendar lies on the disk; a change is shown at once, written down, and then sent with the server's own mark of the last version. If somebody else was faster, theirs counts,
+  and you are told that yours was not taken. Passwords are sealed by Windows for the account.
+- **Text.** The file is a list of lines with every step back; unsaved text goes to the disk a second after you stop. A file somebody else changed is never overwritten without a question.
+- **Clock.** Windows' list of tasks starts us for an alarm and wakes the computer, so nothing of ours has to run and wait.
+- **Player.** The next song is opened early and joined on. **Voice memos** lie on the disk as they are recorded and are made small afterwards. **Camera** switches the camera off when its window goes.
+- **App centre.** Windows' winget does everything through its COM interface; we show what it says. Administrator questions are Windows' own.
+
+## Settings of Windows
+
+`platform/knobs/` has one file for each page: what Windows says now, and one function for each switch. What Windows keeps for itself (sign-in, adding an account, a VPN password) opens there. `EVERY` in
+`views/windows.rs` is the list of all pages Windows has; the search finds them too, and a test makes sure each has a translation.
+
 ## Design
 
 - **One accent.** Colour means that something is on, chosen or needs you. All the rest is text in three strengths on glass.
@@ -495,6 +519,7 @@ In `%LOCALAPPDATA%\Rancor` (or the folder in `RANCOR_HOME`):
 | `timer.json` | there only during an update: the timer that was running |
 | `update.json` | which version ran last, which one you have been told about, and those you skipped |
 | `claude.json` | the last plan limits Claude Code reported |
+| `photos`, `calendar`, `player`, `shop`, `recordings`… | what the small programs keep: small pictures, copies of calendars, lists |
 | `rules.json` | what the folder rules did in the last week, so that it can be undone |
 | `models` | what cutting out needs, if you agreed to fetch it |
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |
@@ -509,7 +534,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 - `rancor --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `RANCOR_HOME` is the data folder. Two copies with different folders can run at once.
-- `RANCOR_SCREEN=1` uses that monitor only, counted from 0; `1,2` uses both. `RANCOR_TEST=1` is for automatic checks: the program takes neither the focus nor the clipboard.
+- `RANCOR_SCREEN=1` uses that monitor only, counted from 0; `1,2` uses both. `RANCOR_TEST=1` is for automatic checks: the program takes neither the focus nor the clipboard, makes no sound and never switches on the camera (`RANCOR_CAMERA=<film>` stands in for it).
 - `cargo run -p rancor-platform --example probe -- <part>` prints what the platform layer sees.
 
 ## Left out on purpose

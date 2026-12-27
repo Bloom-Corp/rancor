@@ -3,6 +3,32 @@
 What is under a version here becomes the text of its release. Everything up to 0.4.0 is the history of
 [Smooth](https://github.com/fursonek/smooth), from which Rancor was made.
 
+## 0.12.0
+
+### New
+
+- **Ten small programs of Rancor's own.** They are in Start and in the search, take their look from the settings, and start in a moment. Under *Settings → General* one switch
+  takes them out of Start again.
+  - **App centre:** find apps, get them, update all of them with one button and remove them. Windows' own installer (winget) does the work; it asks for nothing until you switch it on.
+  - **Terminal:** tabs, search, PowerShell, the command prompt, every Linux you have and the agents' room. [Ghostty](https://ghostty.org)'s engine reads what programs write, so editors, git,
+    tmux and agents such as Claude Code look as they should. Win+` brings one down from the top of the screen if you want that.
+  - **Photos:** all your picture folders by day, month, year and place. 20,000 of them scroll without waiting. Places are looked up on your computer.
+  - **Calendar:** day, week, month and year. Pull appointments to where they belong. iCloud, Nextcloud, Fastmail and other CalDAV accounts work in both directions, calendars from Google and
+    Outlook can be read through their private link. Passwords are kept locked for your account.
+  - **Player:** music and films from your folders, with albums, lists, a queue, words that come by themselves from files next to them, subtitles, and no gap between two songs.
+  - **Text:** plain text, Markdown and code in tabs. A file of 10 MB is there at once. What you did not save is there again next time, also after a power cut.
+  - **Clock:** alarms and timers that ring although Rancor is closed, and wake the computer if Windows allows it; world clock and stopwatch.
+  - **Calculator:** sums, science, whole numbers for programmers, units and currencies.
+  - **Voice memos:** the microphone, what the computer plays, or both. Cut them afterwards.
+  - **Camera:** pictures and films, with a timer, a mirror and lines. It is only on while you can see its window.
+- **The rest of the settings of Windows** in Rancor's settings: VPN, proxy and hotspot, updates, printers, accessibility, what programs may use, account and sign-in, language, date and region,
+  where your screens stand, night light and HDR. *Everything in Windows* lists every page Windows has, so nothing is more than a click away.
+- **"Open with" knows them.** Choose Photos, Player or Text in Windows for a kind of file, and they open it. Rancor changes no default by itself.
+
+### Better
+
+- In Polish, results have a comma where Polish has one, and countries have their Polish names.
+
 ## 0.11.0
 
 ### New

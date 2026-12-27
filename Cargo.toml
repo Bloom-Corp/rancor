@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.11.0"
+version = "0.12.0"
 edition = "2021"
 rust-version = "1.90"
 license = "GPL-3.0-only"
@@ -60,6 +60,12 @@ codegen-units = 1
 opt-level = "s"
 panic = "unwind"
 strip = true
+
+# Windows, lists and buttons: small matters more than fast here. What draws and handles pictures is in the other crates.
+[profile.release.package.rancor-shell]
+opt-level = "z"
+[profile.release.package.rancor-core]
+opt-level = "z"
 
 # Same speed class as release but builds in seconds; used for day-to-day work.
 [profile.fast]

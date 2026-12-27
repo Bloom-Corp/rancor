@@ -54,6 +54,8 @@ Needs Windows 11 on x64.
   pictures cut out, on one sheet, or safe to share, with faces and numbers covered. The original always stays.
 - **A board** on Win+Shift+B: an endless page for boxes, arrows, cards and pictures, in the open format of [Excalidraw](https://excalidraw.com).
 - **A small bar at the text you mark,** in nearly every program: copy, search, translate, note. And **clicking without the mouse:** Win+F puts letters on everything that can be clicked.
+- **Small programs of its own** in Start: an app centre that gets and updates your apps, a terminal on [Ghostty](https://ghostty.org)'s engine, photos by day and place, a calendar with your accounts,
+  a player for music and films, a text editor that loses nothing, a clock whose alarms ring although Rancor is closed, a calculator, voice memos and a camera.
 - **Rules for folders:** old screenshots go to the bin, downloads into folders by kind. Off at first; each shows what it would do, and a week can be undone.
 - **Drawing on the screen** on Win+Shift+D, over everything.
 - **Notification Centre** on Win+N: one pile per program, and widgets for music, calendar, weather, batteries, world clock, screen time, to-dos and more.
@@ -65,7 +67,7 @@ Needs Windows 11 on x64.
   grows.
 - **Files** with icons, list, columns, tabs, coloured tags and a quick look on Space, that rename, turn, shrink and join many at once.
   **Preview** for pictures, film, sound, PDF, Markdown and code, with a pen, arrows, text, crop and blur. It lets you copy the words in a picture and trim a film.
-- **What you copied** on Win+V, a home panel, a timer with focus, lyrics, headphone batteries, and a settings app for Rancor and Windows alike, which saves
+- **What you copied** on Win+V, a home panel, a timer with focus, lyrics, headphone batteries, and a settings app for Rancor and Windows alike, from Wi-Fi to printers and updates, which saves
   everything to one file.
 - **More of Windows, if you want it:** a desktop with stacks, widgets and moving wallpapers, a lock screen, themes that change with the sun, an activity
   monitor, red, yellow and green window buttons, Alt as the command key, and a clean-up of ads that can be undone.
@@ -82,7 +84,8 @@ Needs Windows 11 on x64.
 Copies from the release page ask GitHub a few times a day whether there is a new version. You see what is new and choose: install, later, or skip. New ones install
 by themselves only if you say so, and you can switch it all off. A copy you built yourself never asks. Everything else is off until you turn it on: weather, lyrics, calendars, GitHub contributions, currency
 rates from the European Central Bank, and pictures of the apps on your iPhone, which come from Apple. The first time you cut something out of a picture, Rancor asks
-whether it may fetch two free models for it (30 MB, from Hugging Face and GitHub); the picture itself stays here. The bar at marked text opens your browser when you press search or translate, and only then sends the text there. The page for the phone is reachable only in your own network, under a secret address, and is not encrypted. There is no
+whether it may fetch two free models for it (30 MB, from Hugging Face and GitHub); the picture itself stays here. The bar at marked text opens your browser when you press search or translate, and only then sends the text there. The App centre asks winget for its list, and the makers' sites for their pictures, only after you switched it on there. The calendar talks to the servers of the accounts and links you add, and to nobody else.
+The page for the phone is reachable only in your own network, under a secret address, and is not encrypted. There is no
 account and nothing is measured or reported. Settings and lists stay in `%LOCALAPPDATA%\Rancor`.
 
 ## Agents
@@ -106,6 +109,7 @@ Its first start fetches about 2 GB, and you sign in to your agents there once.
 - Browsers, editors and many others draw their own menus, which nobody else can read. For those Rancor knows the usual menus and presses the keys.
 - A few things stay with Windows: Win+L, the sign-in with its PIN, and the prompts of the administrator.
 - The bar at marked text and the letters on buttons ask a program what is in it, as screen readers do. A few programs and most games do not answer. In a browser the first time takes a moment longer.
+- Google and Outlook calendars can only be read. Films play if Windows has what their format needs.
 - *Safe to share* finds most faces and numbers, not all of them.
 - The sound of a call on the iPhone cannot come to the computer, and AirDrop only speaks to Apple devices.
 - Only one program should replace the taskbar at a time.
@@ -122,6 +126,8 @@ rancor.exe --files      a window of Files; a folder can follow
 rancor.exe --preview    a file in Preview
 rancor.exe --draw       draw on a picture
 rancor.exe --board      the board; a file can follow
+rancor.exe --app clock  one of the small programs: store, terminal, photos, calendar,
+                        player, text, clock, calculator, voice, camera
 rancor.exe --mcp        what an agent talks to
 ```
 

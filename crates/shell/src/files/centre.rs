@@ -608,8 +608,9 @@ impl Body for Centre {
                     t.icon(g::DOWNLOAD, rect(r.x + 14.0, r.y, 24.0, r.h), 16.0, c.accent);
                     let names = news.iter().take(3).map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ");
                     t.text(&plural(news.len() as u64, "update", "updates", ["aktualizacja", "aktualizacje", "aktualizacji"]), rect(r.x + 48.0, r.y, 160.0, r.h), 13.5, 600, c.text);
-                    t.text(&names, rect(r.x + 190.0, r.y, r.w - 320.0, r.h), 12.5, 400, c.dim);
-                    t.button(rect(r.right() - 110.0, r.cy() - 15.0, 96.0, 30.0), None, tr("Update all"), Look::Strong, All);
+                    t.text(&names, rect(r.x + 190.0, r.y, r.w - 350.0, r.h), 12.5, 400, c.dim);
+                    let bw = t.wide(tr("Update all"), 13.0, 600) + 30.0;
+                    t.button(rect(r.right() - 14.0 - bw, r.cy() - 15.0, bw, 30.0), None, tr("Update all"), Look::Strong, All);
                     y += 66.0;
                 }
                 let shown: HashSet<&str> = three.iter().map(|p| p.id).collect();
@@ -657,7 +658,8 @@ impl Body for Centre {
                 }
                 let col = t.column(760.0);
                 t.text(&plural(v.len() as u64, "update", "updates", ["aktualizacja", "aktualizacje", "aktualizacji"]), rect(col.x + 2.0, 8.0, 300.0, 32.0), 14.0, 500, c.dim);
-                t.button(rect(col.right() - 116.0, 8.0, 116.0, 32.0), None, tr("Update all"), Look::Strong, All);
+                let bw = t.wide(tr("Update all"), 13.0, 600) + 32.0;
+                t.button(rect(col.right() - bw, 8.0, bw, 32.0), None, tr("Update all"), Look::Strong, All);
                 let y = self.list(t, col.x, 52.0, col.w, &v, false);
                 t.reach(y + 10.0);
             }

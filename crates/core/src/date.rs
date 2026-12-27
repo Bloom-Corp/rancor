@@ -105,6 +105,16 @@ pub fn clock(minutes: i64, h24: bool) -> String {
     }
 }
 
+/// `9:00 – 11:30`; with AM and PM as short as people write it, `9 – 11:30 AM`.
+pub fn range(from: i64, to: i64, h24: bool) -> String {
+    let (a, b) = (clock(from, h24), clock(to, h24));
+    if h24 {
+        return format!("{a} – {b}");
+    }
+    let half = |m: i64| m / 60 % 24 < 12;
+    let a = if half(from) == half(to) { a[..a.len() - 3].to_string() } else { a };
+    format!("{} – {}", a.replace(":00", ""), b.replace(":00", ""))
+}
 /// `1:05`, `1:02:03`.
 pub fn countdown(secs: i64) -> String {
     let s = secs.max(0);
@@ -141,6 +151,12 @@ pub fn exact(secs: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ranges_are_short() {
+        assert_eq!(range(540, 690, false), "9 – 11:30 AM");
+        assert_eq!(range(630, 720, false), "10:30 AM – 12 PM");
+        assert_eq!(range(540, 690, true), "9:00 – 11:30");
+    }
     #[test]
     fn moments_as_text() {
         assert_eq!(to_iso(1_766_671_402), "2025-12-25T14:03:22Z");

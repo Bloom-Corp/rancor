@@ -62,7 +62,7 @@ fn geo(code: &str, what: SYSGEOTYPE) -> String {
 unsafe extern "system" fn each_country(code: PCWSTR, to: LPARAM) -> BOOL {
     let v = &mut *(to.0 as *mut Vec<(String, String)>);
     let code = code.to_string().unwrap_or_default();
-    let name = geo(&code, GEO_FRIENDLYNAME);
+    let name = if geo(&code, GEO_FRIENDLYNAME).is_empty() { String::new() } else { crate::library::land(&code) };
     if !name.is_empty() {
         v.push((code, name));
     }
@@ -112,7 +112,7 @@ pub fn look() -> Region {
     Region {
         speaks,
         writes: own(LOCALE_SLOCALIZEDDISPLAYNAME),
-        country: geo(&text(&code), GEO_FRIENDLYNAME),
+        country: crate::library::land(&text(&code)),
         countries,
         long_day: own(LOCALE_STIMEFORMAT).contains('H'),
         first_day: own(LOCALE_IFIRSTDAYOFWEEK).parse().unwrap_or(0),

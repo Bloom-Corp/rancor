@@ -135,7 +135,7 @@ impl Clock {
         let (name, sub, sound, timer) = if let Some(a) = self.all.alarms.iter().find(|a| a.id == id && a.on) {
             (if a.name.is_empty() { tr("Alarm").to_string() } else { a.name.clone() }, clean_time(date::minutes(t), util::system_look().h24), a.sound, false)
         } else if let Some(x) = self.all.timers.iter().find(|x| x.id == id && x.ends.is_some()) {
-            (if x.name.is_empty() { tr("Timer").to_string() } else { x.name.clone() }, tr("{} are over").replace("{}", &date::exact(x.secs)), 4, true)
+            (if x.name.is_empty() { tr("Timer").to_string() } else { x.name.clone() }, tr("{}, time is up").replace("{}", &date::exact(x.secs)), 4, true)
         } else {
             // It has rung already, or is gone.
             return;

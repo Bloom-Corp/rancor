@@ -35,14 +35,19 @@ fn xml(exe: &str, id: u32, at: i64, days: u8) -> String {
         let days: String = NAMES.iter().enumerate().filter(|(i, _)| days & (1 << i) != 0).map(|(_, n)| format!("<{n}/>")).collect();
         format!("<CalendarTrigger><StartBoundary>{start}</StartBoundary><Enabled>true</Enabled><ScheduleByWeek><DaysOfWeek>{days}</DaysOfWeek><WeeksInterval>1</WeeksInterval></ScheduleByWeek></CalendarTrigger>")
     };
+    let (exe, words) = (escaped(exe), format!("--app clock ring:{id}"));
+    let (exe, words) = match std::env::var("RANCOR_HOME") {
+        // A trial copy finds its own folder again, and stays silent.
+        Ok(home) => ("cmd.exe".into(), escaped(&format!("/c set \"RANCOR_HOME={home}\"&& set \"RANCOR_TEST=1\"&& start \"\" \"{exe}\" {words}"))),
+        Err(_) => (exe, words),
+    };
     let gone = if days == 0 { "<DeleteExpiredTaskAfter>PT0S</DeleteExpiredTaskAfter>" } else { "" };
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"><Triggers>{trigger}</Triggers>\
          <Principals><Principal id=\"Author\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\
          <Settings>{gone}<MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\
          <WakeToRun>true</WakeToRun><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>4</Priority></Settings>\
-         <Actions Context=\"Author\"><Exec><Command>{}</Command><Arguments>--app clock ring:{id}</Arguments></Exec></Actions></Task>",
-        escaped(exe)
+         <Actions Context=\"Author\"><Exec><Command>{exe}</Command><Arguments>{words}</Arguments></Exec></Actions></Task>"
     )
 }
 /// Ring at this local moment, or from then on on these days of the week. Blocks for a moment.
@@ -81,6 +86,8 @@ pub fn sounds() -> Vec<String> {
 }
 /// Play a file once, or over and over. `None`: be quiet.
 pub fn play(file: Option<&str>, over: bool) {
+    // A trial makes no noise.
+    let file = file.filter(|_| std::env::var_os("RANCOR_TEST").is_none());
     unsafe {
         let _ = match file {
             Some(f) => PlaySoundW(&HSTRING::from(f), None, SND_FILENAME | SND_ASYNC | SND_NODEFAULT | if over { SND_LOOP } else { SND_FLAGS(0) }),

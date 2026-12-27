@@ -884,7 +884,7 @@ impl Calendar {
             (true, true) => capital(&long_date(a)),
             (true, false) => format!("{} – {}", short_date(a), short_date(b.add(-1))),
             (false, true) if v.end <= v.start => format!("{}, {}", capital(&long_date(a)), clock(v.start)),
-            (false, true) => format!("{}, {} – {}", capital(&long_date(a)), clock(v.start), clock(v.end)),
+            (false, true) => format!("{}, {}", capital(&long_date(a)), date::range(date::minutes(v.start), date::minutes(v.end), h24)),
             _ => format!("{} {} – {} {}", short_date(a), clock(v.start), short_date(Date::of(v.end)), clock(v.end)),
         }
     }
@@ -961,7 +961,8 @@ impl Calendar {
         let now = util::local_now();
         let top = TOP + 40.0;
         if all > 0 {
-            t.right(tr("all day"), rect(a.x, top, GUTTER - 10.0, LANE - 2.0), 10.5, 400, c.faint);
+            let size = if t.wide(tr("all day"), 10.5, 400) > GUTTER - 14.0 { 9.0 } else { 10.5 };
+            t.right(tr("all day"), rect(a.x, top, GUTTER - 10.0, LANE - 2.0), size, 400, c.faint);
         }
         let mut hidden = vec![0; n];
         for b in &bars {
@@ -1054,7 +1055,7 @@ impl Calendar {
         let clock = move |x: i64| date::clock(date::minutes(x), h24);
         let title = if s.ev.title.is_empty() { tr("Without a title").to_string() } else { s.ev.title.clone() };
         let place = s.ev.place.clone();
-        let times = if b > a { format!("{} – {}", clock(a), clock(b)) } else { clock(a) };
+        let times = if b > a { date::range(date::minutes(a), date::minutes(b), h24) } else { clock(a) };
         let back = if c.dark { rgb(0x1c1c20) } else { Color::WHITE };
         t.draw(r, move |p| {
             // Lines do not show through it.

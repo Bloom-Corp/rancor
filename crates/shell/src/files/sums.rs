@@ -6,7 +6,7 @@ use super::{Env, Which};
 use crate::ui::g;
 use crate::win::held;
 use rancor_core::bits::{self, Base};
-use rancor_core::calc::{grouped, show, work};
+use rancor_core::calc::{grouped, local, show, work};
 use rancor_core::color::Color;
 use rancor_core::config::Config;
 use rancor_core::convert::{between, Kind, Rates};
@@ -97,6 +97,15 @@ fn file() -> PathBuf {
     util::data_dir().join("sums.json")
 }
 fn kind_name(i: usize) -> &'static str {
+    // These have another name in Polish than the sound, the plug and the part of a screen.
+    if rancor_core::i18n::polish() {
+        match Kind::ALL.get(i) {
+            Some(Kind::Volume) => return "Objętość",
+            Some(Kind::Area) => return "Powierzchnia",
+            Some(Kind::Power) => return "Moc",
+            _ => {}
+        }
+    }
     match Kind::ALL.get(i) {
         Some(Kind::Length) => tr("Length"),
         Some(Kind::Mass) => tr("Weight"),
@@ -374,7 +383,7 @@ impl Sums {
                 self.was = None;
             }
             Past => {
-                let mut v: Vec<Entry<Act>> = self.k.past.iter().take(12).enumerate().map(|(i, (s, a))| entry(' ', &format!("{} = {a}", pretty(s)), "", Again(i))).collect();
+                let mut v: Vec<Entry<Act>> = self.k.past.iter().take(12).enumerate().map(|(i, (s, a))| entry(' ', &local(&format!("{} = {a}", pretty(s))), "", Again(i))).collect();
                 if v.is_empty() {
                     f.say(tr("Nothing worked out yet"));
                 } else {
@@ -394,7 +403,7 @@ impl Sums {
             Copy => {
                 let s = if self.k.mode == self::Mode::Units { number(&self.typed).and_then(|v| self.turned(v)).map(show) } else { self.answer().map(|a| a.replace(['\u{202f}', ' '], "")) };
                 if let Some(s) = s {
-                    clipboard::write(f.h(), &Clip::Text(s));
+                    clipboard::write(f.h(), &Clip::Text(local(&s)));
                     f.say(tr("Copied"));
                 }
             }
@@ -456,6 +465,7 @@ impl Sums {
                 // The last one of a short row takes what is left.
                 let more = if x + 1 == row.len() { rows[0].len() - row.len() } else { 0 };
                 let r = rect(a.x + x as f32 * (w + gap), a.y + y as f32 * (h + gap), w + more as f32 * (w + gap), h);
+                let point = local(".");
                 let sign = matches!(k, "÷" | "×" | "−" | "+" | "=" | "⇅");
                 let digit = k.chars().all(|c| c.is_ascii_digit() || c == '.') || self.k.mode == self::Mode::Bits && k.len() == 1 && k.chars().all(|c| c.is_ascii_hexdigit());
                 let can = !digit || self.k.mode != self::Mode::Bits || k.chars().all(|c| self.base().allows(c));
@@ -483,7 +493,11 @@ impl Sums {
                     match k {
                         "⌫" => p.icon('\u{E750}', r, size.min(20.0), fg),
                         "⇅" => p.icon('\u{E8CB}', r, 18.0, fg),
-                        _ => p.text(k, r.offset(0.0, if sign { -1.0 } else { 0.0 }), super::kit::style(size, if small { 500 } else { 450 }, fg, rancor_compose::Align::Center)),
+                        _ => p.text(
+                            if k == "." { &point } else { k },
+                            r.offset(0.0, if sign { -1.0 } else { 0.0 }),
+                            super::kit::style(size, if small { 500 } else { 450 }, fg, rancor_compose::Align::Center),
+                        ),
                     }
                 });
                 if can {
@@ -491,6 +505,7 @@ impl Sums {
                         "⌫" => tr("Delete"),
                         "AC" => tr("Clear"),
                         "⇅" => tr("Swap"),
+                        "." => &local("."),
                         k => k,
                     };
                     t.place(r, name, q, Key(k));
@@ -514,6 +529,7 @@ impl Sums {
             (None, Some(v)) if self.typed.parse::<f64>().is_err() && !bits || self.typed.contains(|c: char| !c.is_ascii_hexdigit()) => format!("= {v}"),
             _ => String::new(),
         };
+        let (big, small) = (local(&big), local(&small));
         let mut size = 54.0;
         while size > 20.0 && t.wide(&big, size, 300) > a.w - 8.0 {
             size -= 2.0;
@@ -670,6 +686,7 @@ impl Body for Sums {
                         }),
                         _ => "–".into(),
                     };
+                    let s = local(&s);
                     let room = r.w - uw - 34.0;
                     let mut size = 32.0;
                     while size > 13.0 && t.wide(&s, size, 300) > room {

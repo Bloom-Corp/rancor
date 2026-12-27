@@ -173,6 +173,14 @@ fn clean(v: f64) -> f64 {
 fn factorial(v: f64) -> Option<f64> {
     (v.fract() == 0.0 && (0.0..=170.0).contains(&v)).then(|| (1..=v as u64).map(|n| n as f64).product())
 }
+/// The way the language of Rancor writes a number: Polish has a comma where English has a point.
+pub fn local(s: &str) -> String {
+    if crate::i18n::polish() {
+        s.replace('.', ",")
+    } else {
+        s.into()
+    }
+}
 /// With spaces between the thousands, as people write large numbers down.
 pub fn grouped(v: f64) -> String {
     let s = if v != 0.0 && (v.abs() >= 1e15 || v.abs() < 1e-9) { format!("{v:e}") } else { show(v) };

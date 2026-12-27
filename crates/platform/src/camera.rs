@@ -39,6 +39,9 @@ impl Camera {
                 };
                 return tell(film().map(|player| Camera { player, _on: channel().0 }).map_err(|_| Why::None));
             }
+            if in_a_trial() {
+                return tell(Err(Why::None));
+            }
             let it = find().and_then(|f| f.map(|(group, id)| start(&group, &id)).transpose());
             let (player, capture) = match it {
                 Ok(Some(x)) => x,
@@ -104,6 +107,10 @@ impl<T> Any<T> {
         self.0
     }
 }
+/// A trial never switches on the camera of whoever sits here, also when nobody gave it a film.
+fn in_a_trial() -> bool {
+    std::env::var_os("RANCOR_TEST").is_some()
+}
 fn trial() -> Option<String> {
     std::env::var("RANCOR_CAMERA").ok().map(|p| p.replace('/', "\\"))
 }
@@ -138,6 +145,9 @@ impl Lens {
             return Camera::open(move |c| tell(c.map(|c| Lens { size: (1280.0, 720.0), player: c.player.clone(), capture: None, hears: true, _on: c._on.clone() })));
         }
         crate::util::thread("camera", move || {
+            if in_a_trial() {
+                return tell(Err(Why::None));
+            }
             let groups = || MediaFrameSourceGroup::FindAllAsync()?.join();
             let of = |w: Option<&str>| -> Result<Option<(MediaFrameSourceGroup, HSTRING)>> {
                 for g in groups()? {

@@ -6,6 +6,7 @@ use rancor_core::shop;
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::System::Com::*;
 
@@ -109,7 +110,8 @@ struct Shop {
     tell: Tell,
     known: Known,
     going: Going,
-    all: Arc<Mutex<Option<PackageCatalog>>>,
+    /// It remembers what was here when it was opened, so it is opened again now and then.
+    all: Arc<Mutex<Option<(Instant, PackageCatalog)>>>,
 }
 impl Shop {
     /// Programs that can be had, together with what is known about them here; or only those that are here.
@@ -126,10 +128,10 @@ impl Shop {
     }
     fn everything(&self) -> Result<PackageCatalog> {
         let mut all = self.all.lock().unwrap();
-        if all.is_none() {
-            *all = Some(self.catalog(false)?);
+        if all.as_ref().is_none_or(|a| a.0.elapsed() > Duration::from_secs(60)) {
+            *all = Some((Instant::now(), self.catalog(false)?));
         }
-        Ok(all.clone().unwrap())
+        Ok(all.as_ref().unwrap().1.clone())
     }
     fn filter(field: PackageMatchField, how: PackageFieldMatchOption, what: &str) -> Result<PackageMatchFilter> {
         let f: PackageMatchFilter = make(FILTER)?;
@@ -248,13 +250,29 @@ impl Shop {
             Err(e) => return (self.tell)(Say::Done(what, id, Some(why(&e)))),
         };
         (self.tell)(Say::Step(id.clone(), Step::Waiting));
-        let (pm, tell, going, all) = (self.pm.clone(), self.tell.clone(), self.going.clone(), self.all.clone());
+        let me = self.clone();
         // Each on its own, so that several can go on at once and the list stays usable.
         crate::util::thread("install", move || {
-            let r = if what == Do::Remove { remove(&pm, &p, &id, &tell, &going) } else { install(&pm, &p, &id, what, &tell, &going) };
+            let (tell, going) = (&me.tell, &me.going);
+            let mut r = if what == Do::Remove { remove(&me.pm, &p, &id, tell, going) } else { install(&me.pm, &p, &id, what, tell, going) };
             going.lock().unwrap().remove(&id);
-            // It remembers what was here when it was opened.
-            *all.lock().unwrap() = None;
+            if what == Do::Remove && matches!(r, Ok(None)) {
+                // Many removers go on for a moment after they have said that they are done.
+                let here = || {
+                    *me.all.lock().unwrap() = None;
+                    me.look(std::slice::from_ref(&id)).is_ok_and(|v| v.iter().any(|a| a.here.is_some()))
+                };
+                let until = Instant::now() + Duration::from_secs(20);
+                while here() {
+                    if Instant::now() > until {
+                        // Somebody has said no in its window.
+                        r = Ok(Some(Why::Stopped));
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(700));
+                }
+            }
+            *me.all.lock().unwrap() = None;
             tell(Say::Done(what, id, r.unwrap_or_else(|e| Some(why(&e)))));
         });
     }

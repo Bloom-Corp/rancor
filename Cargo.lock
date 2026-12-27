@@ -431,7 +431,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "rancor-compose"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "rancor-motion",
  "rancor-shapes",
@@ -442,7 +442,7 @@ dependencies = [
 
 [[package]]
 name = "rancor-core"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "rancor-shapes",
  "serde",
@@ -452,11 +452,11 @@ dependencies = [
 
 [[package]]
 name = "rancor-motion"
-version = "0.11.0"
+version = "0.12.0"
 
 [[package]]
 name = "rancor-platform"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "libwebp-sys",
  "lopdf",
@@ -474,14 +474,14 @@ dependencies = [
 
 [[package]]
 name = "rancor-shapes"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "rancor-shell"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "rancor-compose",
  "rancor-core",
@@ -498,7 +498,7 @@ dependencies = [
 
 [[package]]
 name = "rancor-vt"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "rancor-core",
 ]

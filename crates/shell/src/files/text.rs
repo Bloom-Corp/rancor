@@ -1562,7 +1562,7 @@ impl Body for Text {
                 t.drop(r, &self.k.font, Fonts);
                 let r = row(t, tr("Text size"), 120.0);
                 t.fill(r, 16.0, c.well);
-                t.center(&format!("{}", self.k.size), r, 13.0, 600, c.text);
+                t.center(&rancor_core::calc::local(&self.k.size.to_string()), r, 13.0, 600, c.text);
                 for (glyph, x, act) in [('\u{E738}', r.x, Size(-1)), (g::ADD, r.right() - r.h, Size(1))] {
                     let b = rect(x, r.y, r.h, r.h);
                     t.icon(glyph, b, 11.0, c.dim);
