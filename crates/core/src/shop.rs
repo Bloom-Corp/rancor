@@ -152,7 +152,9 @@ pub fn pictures(html: &str, site: &str) -> Vec<String> {
 }
 /// Whether a site belongs to one maker alone, so that its picture is the picture of the app.
 pub fn own_site(host: &str) -> bool {
-    !["github.com", "gitlab.com", "sourceforge.net", "github.io", "google.com", "microsoft.com", "apps.microsoft.com", "codeberg.org", "bitbucket.org"].iter().any(|h| host == *h || host.strip_suffix(h).is_some_and(|r| r.ends_with('.') && *h != "github.io"))
+    !["github.com", "gitlab.com", "sourceforge.net", "github.io", "google.com", "microsoft.com", "apps.microsoft.com", "codeberg.org", "bitbucket.org"]
+        .iter()
+        .any(|h| host == *h || host.strip_suffix(h).is_some_and(|r| r.ends_with('.') && *h != "github.io"))
 }
 
 #[cfg(test)]

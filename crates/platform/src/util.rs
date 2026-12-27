@@ -301,7 +301,9 @@ pub fn write_over(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use windows::Win32::Storage::FileSystem::{ReplaceFileW, REPLACE_FILE_FLAGS};
     let beside = path.with_file_name(format!("~{}.{}.tmp", path.file_name().unwrap_or_default().to_string_lossy(), std::process::id()));
-    let whole = path.exists() && std::fs::File::create(&beside).and_then(|mut f| f.write_all(bytes).and_then(|_| f.sync_all())).is_ok() && unsafe { ReplaceFileW(&HSTRING::from(path), &HSTRING::from(beside.as_path()), None, REPLACE_FILE_FLAGS(0), None, None) }.is_ok();
+    let whole = path.exists()
+        && std::fs::File::create(&beside).and_then(|mut f| f.write_all(bytes).and_then(|_| f.sync_all())).is_ok()
+        && unsafe { ReplaceFileW(&HSTRING::from(path), &HSTRING::from(beside.as_path()), None, REPLACE_FILE_FLAGS(0), None, None) }.is_ok();
     if whole {
         return Ok(());
     }
@@ -402,6 +404,11 @@ pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
     }
 }
 
+/// This thread steps back for everything else.
+pub fn gently() {
+    use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+    let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+}
 /// Like `thread`, for what must be alone in its place: dialogs, and what Explorer says about its windows. Elsewhere they
 /// answer with nothing at all.
 pub fn thread_alone(name: &str, f: impl FnOnce() + Send + 'static) {

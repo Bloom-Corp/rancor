@@ -193,7 +193,40 @@ fn load_here(path: &str, max: u32) -> Result<Pixels> {
             }
         }
         let (_, fr) = best.ok_or(Error::from(E_FAIL))?;
-        Ok(turned(copy_out(&f, &fr.cast()?, max)?, orientation(&fr)))
+        let src = nearer(&f, &fr, max).map_or_else(|| fr.cast(), Ok)?;
+        Ok(turned(copy_out(&f, &src, max)?, orientation(&fr)))
+    }
+}
+/// The same picture, but smaller already, if its kind can be read that way. Photos are done many times faster so.
+fn nearer(f: &IWICImagingFactory, fr: &IWICBitmapFrameDecode, max: u32) -> Option<IWICBitmapSource> {
+    unsafe {
+        let t: IWICBitmapSourceTransform = fr.cast().ok()?;
+        let (mut w, mut h) = (0, 0);
+        fr.GetSize(&mut w, &mut h).ok()?;
+        let most = w.max(h);
+        if max == 0 || most < max * 2 {
+            return None;
+        }
+        // Twice as large as it is to be, so that the last step still makes it smooth.
+        let k = (max as f64 * 1.5 / most as f64).min(1.0);
+        let (mut a, mut b) = (((w as f64 * k) as u32).max(1), ((h as f64 * k) as u32).max(1));
+        t.GetClosestSize(&mut a, &mut b).ok()?;
+        if a >= w || a.max(b) < max {
+            return None;
+        }
+        let mut kind = GUID_WICPixelFormat24bppBGR;
+        t.GetClosestPixelFormat(&mut kind).ok()?;
+        let deep = if kind == GUID_WICPixelFormat24bppBGR {
+            3
+        } else if kind == GUID_WICPixelFormat32bppBGRA || kind == GUID_WICPixelFormat32bppBGR || kind == GUID_WICPixelFormat32bppPBGRA {
+            4
+        } else {
+            return None;
+        };
+        let line = (a * deep).next_multiple_of(4);
+        let mut buf = vec![0u8; (line * b) as usize];
+        t.CopyPixels(std::ptr::null(), a, b, &kind, WICBitmapTransformRotate0, line, &mut buf).ok()?;
+        f.CreateBitmapFromMemory(a, b, &kind, line, &buf).ok()?.cast().ok()
     }
 }
 /// How the camera was held, as photos say it: 1 to 8.

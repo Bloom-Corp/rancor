@@ -592,7 +592,9 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Text in pictures"), tr("Preview finds it, and it can be selected and copied. Nothing leaves this computer"), cfg.general.words, |c| c.general.words ^= true);
             l.toggle(tr("Open folders in Files"), tr("From the dock, the menus and search; otherwise in Explorer"), cfg.general.files, |c| c.general.files ^= true);
-            l.toggle(tr("Command lines in Rancor's Terminal"), tr("“Open in Terminal” in Files and the menus; otherwise the terminal of Windows"), cfg.general.terminal, |c| c.general.terminal ^= true);
+            l.toggle(tr("Command lines in Rancor's Terminal"), tr("“Open in Terminal” in Files and the menus; otherwise the terminal of Windows"), cfg.general.terminal, |c| {
+                c.general.terminal ^= true
+            });
             l.toggle(tr("Open and save with Files"), tr("When a program asks for a file. Those that run as administrator keep the Windows dialog"), cfg.general.pickers, |c| c.general.pickers ^= true);
             l.section(tr("One file for all of it"));
             l.buttons(

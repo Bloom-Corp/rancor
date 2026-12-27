@@ -676,7 +676,9 @@ impl<const DROP: bool> Console<DROP> {
                 let mut s = vec![];
                 while x < row.cells.len() {
                     let d = row.cells[x];
-                    let same = d.c == ' ' || (d.style & (term::BOLD | term::ITALIC | term::DIM | term::TURNED | term::HIDDEN), d.fg, d.bg) == (c.style & (term::BOLD | term::ITALIC | term::DIM | term::TURNED | term::HIDDEN), c.fg, c.bg);
+                    let same = d.c == ' '
+                        || (d.style & (term::BOLD | term::ITALIC | term::DIM | term::TURNED | term::HIDDEN), d.fg, d.bg)
+                            == (c.style & (term::BOLD | term::ITALIC | term::DIM | term::TURNED | term::HIDDEN), c.fg, c.bg);
                     let plain = d.half == 0 && !(0x2500..0x25A0).contains(&(d.c as u32)) && self.cells.has(d.c) && (row.more.is_empty() || !row.more.iter().any(|m| m.0 as usize == x));
                     if x > a && !(same && plain) {
                         break;
@@ -912,7 +914,13 @@ impl<const DROP: bool> Console<DROP> {
                 self.over_link(f, p);
                 let told = self.told(f, 35, p, true, true);
                 f.pointer = None;
-                win::cursor(if self.link.is_some() { Cursor::Hand } else if told { Cursor::Arrow } else { Cursor::Text });
+                win::cursor(if self.link.is_some() {
+                    Cursor::Hand
+                } else if told {
+                    Cursor::Arrow
+                } else {
+                    Cursor::Text
+                });
                 f.no_hover(e)?;
                 return Ok(true);
             }
@@ -1165,7 +1173,12 @@ impl<const DROP: bool> Body for Console<DROP> {
     }
     fn bar(&self, _: &Env, t: &mut Sheet<Act>) {
         let a = t.area;
-        let items = vec![(g::SEARCH, tr("Find"), true, self.found.is_some(), Find), (g::SETTINGS, tr("Settings"), true, false, Tune), (g::ADD, tr("New tab"), true, false, New), (g::DOWN, tr("Other command lines"), true, false, Kinds)];
+        let items = vec![
+            (g::SEARCH, tr("Find"), true, self.found.is_some(), Find),
+            (g::SETTINGS, tr("Settings"), true, false, Tune),
+            (g::ADD, tr("New tab"), true, false, New),
+            (g::DOWN, tr("Other command lines"), true, false, Kinds),
+        ];
         let end = t.tools(a.right() - 4.0, a.cy(), items) - 12.0;
         if self.tabs.len() < 2 {
             return;
@@ -1185,7 +1198,13 @@ impl<const DROP: bool> Body for Console<DROP> {
         });
         t.icon(g::SEARCH, rect(r.x + 14.0, r.y, 16.0, r.h), 13.0, c.dim);
         t.bare(rect(r.x + 38.0, r.y + 7.0, 140.0, 30.0), FIND, tr("Find"), 13.0);
-        let n = if t.typed(FIND).is_empty() { String::new() } else if v.at.is_empty() { tr("Nothing").into() } else { format!("{} / {}", v.now + 1, v.at.len()) };
+        let n = if t.typed(FIND).is_empty() {
+            String::new()
+        } else if v.at.is_empty() {
+            tr("Nothing").into()
+        } else {
+            format!("{} / {}", v.now + 1, v.at.len())
+        };
         t.right(&n, rect(r.x + 180.0, r.y, 62.0, r.h), 12.0, 400, c.dim);
         for (i, (glyph, name, act)) in [(g::UP, tr("Previous"), Next(false)), (g::DOWN, tr("Next"), Next(true)), (g::CLOSE, tr("Close"), NoFind)].into_iter().enumerate() {
             let b = rect(r.x + 248.0 + i as f32 * 29.0, r.y + 8.0, 28.0, 28.0);
@@ -1599,7 +1618,8 @@ impl<const DROP: bool> Body for Console<DROP> {
                 println!("{} pages, {:?} each", self.spent.0, self.spent.1 / self.spent.0);
             }
         }
-        let line = at.filter(|a| a.1 != Shape::Block).map(|(a, s)| if s == Shape::Bar { rect(a.x, a.y + 1.0, (1.6 * self.k.size / 13.0).max(1.0), a.h - 2.0) } else { rect(a.x, a.bottom() - 2.5, a.w, 2.0) });
+        let line =
+            at.filter(|a| a.1 != Shape::Block).map(|(a, s)| if s == Shape::Bar { rect(a.x, a.y + 1.0, (1.6 * self.k.size / 13.0).max(1.0), a.h - 2.0) } else { rect(a.x, a.bottom() - 2.5, a.w, 2.0) });
         let line = line.map(|a| a.offset(0.0, r.y));
         self.caret.visual.SetIsVisible(line.is_some())?;
         if line != self.caret_at {

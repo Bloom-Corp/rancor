@@ -567,7 +567,16 @@ impl Body for Sums {
         let m = self.k.mode;
         let a = t.area;
         let b = |glyph, name, mode| (glyph, name, true, m == mode, Mode(mode));
-        let x = t.tools(a.right(), 28.0, vec![b(g::CALC, tr("Basic"), self::Mode::Basic), b('\u{E94C}', tr("Science"), self::Mode::Science), b(g::CODE, tr("Programmer"), self::Mode::Bits), b('\u{ECC6}', tr("Units"), self::Mode::Units)]);
+        let x = t.tools(
+            a.right(),
+            28.0,
+            vec![
+                b(g::CALC, tr("Basic"), self::Mode::Basic),
+                b('\u{E94C}', tr("Science"), self::Mode::Science),
+                b(g::CODE, tr("Programmer"), self::Mode::Bits),
+                b('\u{ECC6}', tr("Units"), self::Mode::Units),
+            ],
+        );
         if matches!(m, self::Mode::Basic | self::Mode::Science) {
             t.tools(x - 8.0, 28.0, vec![('\u{E81C}', tr("Earlier sums"), true, false, Past)]);
         }
@@ -604,7 +613,13 @@ impl Body for Sums {
                     let name = ["HEX", "DEC", "OCT", "BIN"][b as usize];
                     t.text(name, rect(r.x + 9.0, r.y, 40.0, r.h), 11.0, 700, if on { c.accent } else { c.dim });
                     let s = bits::show(v, b, self.k.bits);
-                    let size = if s.len() > 60 { 8.0 } else if s.len() > 38 { 9.5 } else { 12.5 };
+                    let size = if s.len() > 60 {
+                        8.0
+                    } else if s.len() > 38 {
+                        9.5
+                    } else {
+                        12.5
+                    };
                     t.right(&s, rect(r.x + 44.0, r.y, r.w - 53.0, r.h), size, 400, c.text);
                     t.place(r, name, 7.0, Base(b)).kind = Sort::Pick(on);
                     y += 26.0;
@@ -647,7 +662,11 @@ impl Body for Sums {
                             // As many digits as mean something.
                             let d = if money { 2 } else { (6 - v.abs().max(1.0).log10().floor() as i32).clamp(0, 9) };
                             let p = 10f64.powi(d);
-                            if v != 0.0 && v.abs() < 1e-6 { format!("{v:.4e}") } else { grouped((v * p).round() / p) }
+                            if v != 0.0 && v.abs() < 1e-6 {
+                                format!("{v:.4e}")
+                            } else {
+                                grouped((v * p).round() / p)
+                            }
                         }),
                         _ => "–".into(),
                     };

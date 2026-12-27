@@ -576,7 +576,22 @@ pub struct Keys {
 }
 impl Default for Keys {
     fn default() -> Self {
-        Self { run: true, files: true, settings: true, tools: true, widgets: true, note: true, beam: true, lang: true, draw: true, board: true, replay: true, letters: true, drop: false, no_win: false }
+        Self {
+            run: true,
+            files: true,
+            settings: true,
+            tools: true,
+            widgets: true,
+            note: true,
+            beam: true,
+            lang: true,
+            draw: true,
+            board: true,
+            replay: true,
+            letters: true,
+            drop: false,
+            no_win: false,
+        }
     }
 }
 /// The small bar that comes when text is marked with the mouse.

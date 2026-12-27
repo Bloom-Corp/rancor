@@ -251,6 +251,13 @@ impl Drop for Watch {
     }
 }
 pub fn watch(dir: &str, changed: impl Fn() + Send + 'static) -> Option<Watch> {
+    watching(dir, false, changed)
+}
+/// The folder and everything below it.
+pub fn watch_deep(dir: &str, changed: impl Fn() + Send + 'static) -> Option<Watch> {
+    watching(dir, true, changed)
+}
+fn watching(dir: &str, deep: bool, changed: impl Fn() + Send + 'static) -> Option<Watch> {
     unsafe {
         let stop = Arc::new(Stop(CreateEventW(None, true, false, None).ok()?));
         let theirs = stop.clone();
@@ -268,7 +275,7 @@ pub fn watch(dir: &str, changed: impl Fn() + Send + 'static) -> Option<Watch> {
             loop {
                 let mut o = OVERLAPPED { hEvent: ready, ..Default::default() };
                 let _ = ResetEvent(ready);
-                if ReadDirectoryChangesW(d, buf.as_mut_ptr() as _, 4096, false, what, None, Some(&mut o), None).is_err() {
+                if ReadDirectoryChangesW(d, buf.as_mut_ptr() as _, 4096, deep, what, None, Some(&mut o), None).is_err() {
                     break;
                 }
                 let woke = WaitForMultipleObjects(&[theirs.0, ready], false, INFINITE);

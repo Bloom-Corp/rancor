@@ -299,7 +299,16 @@ const TONGUES: &[(&str, &str)] = &[
     ("lua", "Lua"),
 ];
 fn tongue_name(t: &str) -> String {
-    match TONGUES.iter().find(|x| x.0 == t || x.0 == "yaml" && t == "yml" || x.0 == "js" && matches!(t, "jsx" | "mjs" | "cjs") || x.0 == "ts" && t == "tsx" || x.0 == "cpp" && matches!(t, "h" | "hpp" | "cc") || x.0 == "html" && t == "htm" || x.0 == "bat" && t == "cmd" || x.0 == "md" && t == "markdown") {
+    match TONGUES.iter().find(|x| {
+        x.0 == t
+            || x.0 == "yaml" && t == "yml"
+            || x.0 == "js" && matches!(t, "jsx" | "mjs" | "cjs")
+            || x.0 == "ts" && t == "tsx"
+            || x.0 == "cpp" && matches!(t, "h" | "hpp" | "cc")
+            || x.0 == "html" && t == "htm"
+            || x.0 == "bat" && t == "cmd"
+            || x.0 == "md" && t == "markdown"
+    }) {
         Some(("txt", _)) => tr("Text").into(),
         Some(x) => x.1.into(),
         None if t.is_empty() => tr("Text").into(),
@@ -840,7 +849,15 @@ impl Text {
         let sels: Vec<(At, At)> = l.doc.sel.iter().map(|s| s.span()).filter(|s| s.0 != s.1).collect();
         let main = l.doc.main();
         let pair = (f.active && main.empty()).then(|| l.doc.bracket(main.at)).flatten();
-        let glow = c.accent.alpha(if f.active { if c.dark { 0.42 } else { 0.26 } } else { 0.16 });
+        let glow = c.accent.alpha(if f.active {
+            if c.dark {
+                0.42
+            } else {
+                0.26
+            }
+        } else {
+            0.16
+        });
         let (mut y, mut part) = (l.top.0, l.top.1);
         let mut py = r.y - l.shift;
         let mut spot = None;
@@ -939,7 +956,10 @@ impl Text {
     fn bar(&self, f: &Face<Act>, r: Rect) -> Option<Rect> {
         let n = self.leaf().doc.len() as f32;
         let rows = r.h / self.cells.h;
-        if n < rows - 3.0 && self.leaf().top == (0, 0) && !self.k.wrap || self.seen.is_empty() || self.leaf().top == (0, 0) && self.seen.last().is_some_and(|s| s.line + 1 == self.leaf().doc.len() && s.y + self.cells.h < f.room().bottom() - FOOT) {
+        if n < rows - 3.0 && self.leaf().top == (0, 0) && !self.k.wrap
+            || self.seen.is_empty()
+            || self.leaf().top == (0, 0) && self.seen.last().is_some_and(|s| s.line + 1 == self.leaf().doc.len() && s.y + self.cells.h < f.room().bottom() - FOOT)
+        {
             return None;
         }
         let h = ((r.h - 8.0) * rows / (n + rows)).max(28.0);
@@ -1161,7 +1181,13 @@ impl Text {
                 f.pointer = None;
                 f.no_hover(e)?;
                 let side = self.room(f).1;
-                win::cursor(if held(VK_CONTROL) && self.link(f, p).is_some() { Cursor::Hand } else if p.0 < r.x + side - 6.0 || p.0 > r.right() - 13.0 { Cursor::Arrow } else { Cursor::Text });
+                win::cursor(if held(VK_CONTROL) && self.link(f, p).is_some() {
+                    Cursor::Hand
+                } else if p.0 < r.x + side - 6.0 || p.0 > r.right() - 13.0 {
+                    Cursor::Arrow
+                } else {
+                    Cursor::Text
+                });
                 Ok(true)
             }
             Ev::Press(b, x, y, twice) => {
@@ -1204,7 +1230,13 @@ impl Text {
                 if b != Button::Left {
                     return Ok(true);
                 }
-                let n = if p.0 < r.x + side - 6.0 { 3 } else if near { self.clicks.2 % 3 + 1 } else { 1 + twice as u8 };
+                let n = if p.0 < r.x + side - 6.0 {
+                    3
+                } else if near {
+                    self.clicks.2 % 3 + 1
+                } else {
+                    1 + twice as u8
+                };
                 self.clicks = (Instant::now(), p, n);
                 let (a, z) = match n {
                     2 => l.doc.word_at(at),
@@ -1399,7 +1431,8 @@ impl Body for Text {
     fn bar(&self, _: &Env, t: &mut Sheet<Act>) {
         let a = t.area;
         let p = self.leaf();
-        let mut items = vec![(g::OPEN, tr("Open"), true, false, Files), (g::SAVE, tr("Save"), p.doc.dirty() || p.path.is_none(), false, Save), (g::SEARCH, tr("Find"), true, self.found.is_some(), Find)];
+        let mut items =
+            vec![(g::OPEN, tr("Open"), true, false, Files), (g::SAVE, tr("Save"), p.doc.dirty() || p.path.is_none(), false, Save), (g::SEARCH, tr("Find"), true, self.found.is_some(), Find)];
         if p.is_md() {
             items.push(('\u{E736}', tr("Read"), true, p.read, Read));
         }
@@ -1457,7 +1490,13 @@ impl Body for Text {
         t.icon(g::SEARCH, rect(r.x + 14.0, r.y, 16.0, 44.0), 13.0, c.dim);
         let left = w - 38.0 - 200.0;
         t.bare(rect(r.x + 38.0, r.y + 7.0, left, 30.0), FIND, tr("Find"), 13.0);
-        let n = if t.typed(FIND).is_empty() { String::new() } else if v.all.is_empty() { tr("Nothing").into() } else { format!("{} / {}", v.now + 1, v.all.len()) };
+        let n = if t.typed(FIND).is_empty() {
+            String::new()
+        } else if v.all.is_empty() {
+            tr("Nothing").into()
+        } else {
+            format!("{} / {}", v.now + 1, v.all.len())
+        };
         t.right(&n, rect(r.right() - 206.0, r.y, 58.0, 44.0), 12.0, 400, c.dim);
         for (i, (s, on, name, act)) in [("Aa", v.exact, tr("Capitals as written"), Exact), ("“”", v.whole, tr("Whole words"), Whole)].into_iter().enumerate() {
             let b = rect(r.right() - 142.0 + i as f32 * 26.0, r.y + 10.0, 25.0, 24.0);
@@ -1573,7 +1612,8 @@ impl Body for Text {
             }
             New => self.blank(f),
             Files => {
-                let mut v = vec![entry(g::OPEN, tr("Open a file…"), "Ctrl+O", Choose), entry(g::SAVE, tr("Save as…"), "Ctrl+Shift+S", SaveAs), entry(g::NEW_WINDOW, tr("New window"), "Ctrl+Shift+N", Window)];
+                let mut v =
+                    vec![entry(g::OPEN, tr("Open a file…"), "Ctrl+O", Choose), entry(g::SAVE, tr("Save as…"), "Ctrl+Shift+S", SaveAs), entry(g::NEW_WINDOW, tr("New window"), "Ctrl+Shift+N", Window)];
                 let r: Vec<_> = self.k.recent.iter().filter(|r| !self.pages.iter().any(|p| p.path.as_deref().is_some_and(|p| same(p, r)))).take(12).collect();
                 if !r.is_empty() {
                     v.push(Entry::Head(tr("Opened before").into()));
@@ -1748,7 +1788,9 @@ impl Body for Text {
             }
             Units => {
                 let own = self.leaf().unit.clone();
-                let v = ["  ", "    ", "        ", "\t"].map(|u| tick(u == own, &if u == "\t" { tr("Tabs").to_string() } else { tr("{} spaces").replace("{}", &u.len().to_string()) }, Unit(u.into()))).into();
+                let v = ["  ", "    ", "        ", "\t"]
+                    .map(|u| tick(u == own, &if u == "\t" { tr("Tabs").to_string() } else { tr("{} spaces").replace("{}", &u.len().to_string()) }, Unit(u.into())))
+                    .into();
                 f.pop_under(e, &Units, v)?;
             }
             Unit(u) => self.leaf_mut().unit = u,

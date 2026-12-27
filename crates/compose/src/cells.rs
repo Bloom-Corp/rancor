@@ -210,11 +210,15 @@ impl Cells {
                     let (dx, dy) = (if arms[1] > 0 { x + w } else { x }, if arms[2] > 0 { y + h } else { y });
                     let r = (w / 2.0).min(h / 2.0);
                     let turn = my + (dy - my).signum() * r;
-                    let v: Vec<(f32, f32)> = (0..=10).map(|i| i as f32 / 10.0).map(|t| {
-                        let q = 1.0 - t;
-                        let (a, b) = ((dx, my), (mx, turn));
-                        (q * q * a.0 + 2.0 * q * t * mx + t * t * b.0, q * q * a.1 + 2.0 * q * t * my + t * t * b.1)
-                    }).chain([(mx, dy)]).collect();
+                    let v: Vec<(f32, f32)> = (0..=10)
+                        .map(|i| i as f32 / 10.0)
+                        .map(|t| {
+                            let q = 1.0 - t;
+                            let (a, b) = ((dx, my), (mx, turn));
+                            (q * q * a.0 + 2.0 * q * t * mx + t * t * b.0, q * q * a.1 + 2.0 * q * t * my + t * t * b.1)
+                        })
+                        .chain([(mx, dy)])
+                        .collect();
                     p.pen(&v, thin, color);
                     return true;
                 }
@@ -240,7 +244,13 @@ impl Cells {
                         let (a, b) = if i % 2 == 0 { (arms[3], arms[1]) } else { (arms[0], arms[2]) };
                         for (by, near, far) in [(-thin, a, b), (thin, b, a)] {
                             // Beyond the middle: to the other line, to the nearer one, or just over it.
-                            let end = if near == 3 { -thin } else if far == 3 && arms[(i + 2) % 4] == 0 { thin } else { 0.0 };
+                            let end = if near == 3 {
+                                -thin
+                            } else if far == 3 && arms[(i + 2) % 4] == 0 {
+                                thin
+                            } else {
+                                0.0
+                            };
                             let r = match i {
                                 0 => rect(cx + by, y, thin, cy + thin + end - y),
                                 1 => rect(cx - end, cy + by, x + w - cx + end, thin),

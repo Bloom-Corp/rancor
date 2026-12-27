@@ -678,7 +678,16 @@ impl Doc {
                 let parts = grid.parts(l);
                 let p = parts.partition_point(|b| *b <= at.1) - 1;
                 let text = l.len() - l.trim_start().len();
-                (at.0, if p > 0 { parts[p] } else if at.1 == text { 0 } else { text })
+                (
+                    at.0,
+                    if p > 0 {
+                        parts[p]
+                    } else if at.1 == text {
+                        0
+                    } else {
+                        text
+                    },
+                )
             }
             Go::End => {
                 let parts = grid.parts(l);
@@ -964,7 +973,13 @@ impl Code {
             // Every second byte is nothing: letters of two bytes without the mark at the beginning.
             let zeros = |odd: usize| head.iter().skip(odd).step_by(2).filter(|b| **b == 0).count();
             let (a, b) = (zeros(0), zeros(1));
-            return if b * 4 > head.len() && a * 10 < b { Some(Code::Utf16) } else if a * 4 > head.len() && b * 10 < a { Some(Code::Utf16Be) } else { None };
+            return if b * 4 > head.len() && a * 10 < b {
+                Some(Code::Utf16)
+            } else if a * 4 > head.len() && b * 10 < a {
+                Some(Code::Utf16Be)
+            } else {
+                None
+            };
         }
         Some(if std::str::from_utf8(b).is_ok() { Code::Utf8 } else { Code::Old })
     }

@@ -78,7 +78,18 @@ impl Pty {
             let env = surroundings();
             let folder = if Path::new(folder).is_dir() { HSTRING::from(folder) } else { HSTRING::from(std::env::var("USERPROFILE").unwrap_or("C:\\".into())) };
             let mut p = PROCESS_INFORMATION::default();
-            let r = CreateProcessW(None, Some(PWSTR(line.as_mut_ptr())), None, None, false, EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT, Some(env.as_ptr() as _), &folder, &si.StartupInfo, &mut p);
+            let r = CreateProcessW(
+                None,
+                Some(PWSTR(line.as_mut_ptr())),
+                None,
+                None,
+                false,
+                EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
+                Some(env.as_ptr() as _),
+                &folder,
+                &si.StartupInfo,
+                &mut p,
+            );
             DeleteProcThreadAttributeList(list);
             if let Err(e) = r {
                 console.close();
@@ -203,16 +214,25 @@ mod tests {
         let t = Arc::new(Mutex::new(Term::new(80, 24)));
         let (tx, rx) = channel();
         let (a, sys) = (t.clone(), std::env::var("SystemRoot").unwrap());
-        let p = Pty::open(&format!("{sys}\\System32\\cmd.exe /d /q /k prompt $"), "C:\\", (80, 24), move |b| {
-            let mut t = a.lock().unwrap();
-            t.feed(b);
-            std::mem::take(&mut t.answer)
-        }, move |c| drop(tx.send(c))).unwrap();
+        let p = Pty::open(
+            &format!("{sys}\\System32\\cmd.exe /d /q /k prompt $"),
+            "C:\\",
+            (80, 24),
+            move |b| {
+                let mut t = a.lock().unwrap();
+                t.feed(b);
+                std::mem::take(&mut t.answer)
+            },
+            move |c| drop(tx.send(c)),
+        )
+        .unwrap();
         p.write("echo out-%RANDOM:~0,0%-end\r");
-        let seen = |s: &str| (0..100).any(|_| {
-            std::thread::sleep(Duration::from_millis(50));
-            !t.lock().unwrap().find(s).is_empty()
-        });
+        let seen = |s: &str| {
+            (0..100).any(|_| {
+                std::thread::sleep(Duration::from_millis(50));
+                !t.lock().unwrap().find(s).is_empty()
+            })
+        };
         assert!(seen("out--end"));
         p.resize(40, 10);
         t.lock().unwrap().resize(40, 10);

@@ -7,6 +7,7 @@ mod browser;
 mod canvas;
 mod desk;
 mod drag;
+mod gallery;
 pub mod ink;
 pub mod kit;
 mod leaf;
@@ -37,6 +38,7 @@ use rancor_core::store;
 use rancor_core::tags::Tags;
 use rancor_motion::{Motion, Speed, Style};
 use rancor_platform::{apps, util};
+use room::{Room, Window};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
@@ -44,7 +46,6 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 pub use which::Which;
-use room::{Room, Window};
 use win::Ev;
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
@@ -169,6 +170,7 @@ fn room(e: &mut Env, which: Which, what: &str) -> Result<Box<dyn Window>> {
         Which::Clock => Box::new(Room::<clock::Clock>::new(e, what)?),
         Which::Terminal => Box::new(Room::<console::Console<false>>::new(e, what)?),
         Which::Drop => Box::new(Room::<console::Console<true>>::new(e, what)?),
+        Which::Photos => Box::new(Room::<gallery::Gallery>::new(e, what)?),
         Which::Text => Box::new(Room::<text::Text>::new(e, what)?),
         _ => Box::new(Room::<sums::Sums>::new(e, what)?),
     })
@@ -567,7 +569,7 @@ impl App {
                             drop(l);
                             win::destroy(h);
                             match owner {
-                                Some(o) if self.browsers.iter().any(|b| b.h() == o) || self.desk.as_ref().is_some_and(|d| d.h() == o) => crate::win::focus(o),
+                                Some(o) if self.browsers.iter().any(|b| b.h() == o) || self.desk.as_ref().is_some_and(|d| d.h() == o) || self.rooms.iter().any(|r| r.h() == o) => crate::win::focus(o),
                                 _ => {}
                             }
                         }
@@ -581,6 +583,8 @@ impl App {
                             if let Some(i) = d.step(s) {
                                 self.env.wishes.push(Wish::Look(owner, i));
                             }
+                        } else if let Some(i) = self.rooms.iter_mut().find(|r| r.h() == owner).and_then(|r| r.step(s)) {
+                            self.env.wishes.push(Wish::Look(owner, i));
                         }
                     }
                     Wish::Bare => {

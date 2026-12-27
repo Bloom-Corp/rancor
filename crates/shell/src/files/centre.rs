@@ -591,7 +591,11 @@ impl Body for Centre {
                     t.place(r, p.name, 18.0, Open(p.id.into()));
                     self.picture(t, p.id, p.name, rect(r.x + 18.0, r.y + 18.0, 60.0, 60.0));
                     t.text(p.name, rect(r.x + 18.0, r.y + 88.0, r.w - 36.0, 26.0), 18.0, 700, c.text);
-                    t.put(about(p), rect(r.x + 18.0, r.y + 116.0, r.w - 36.0, 44.0), rancor_compose::TextStyle { size: 12.5, weight: 400, align: rancor_compose::Align::Left, color: c.text.alpha(0.75), wrap: true });
+                    t.put(
+                        about(p),
+                        rect(r.x + 18.0, r.y + 116.0, r.w - 36.0, 44.0),
+                        rancor_compose::TextStyle { size: 12.5, weight: 400, align: rancor_compose::Align::Left, color: c.text.alpha(0.75), wrap: true },
+                    );
                     self.button(t, r.right() - 18.0, r.y + 34.0, p.id, false);
                 }
                 let mut y = 204.0;
@@ -630,7 +634,13 @@ impl Body for Centre {
                 None => t.center(tr("Searching…"), rect(t.area.x, 60.0, t.area.w, 24.0), 14.0, 400, c.dim),
                 Some(v) if v.is_empty() => t.empty(g::SEARCH, super::room::nothing(), tr("Try the name of the maker, or fewer letters")),
                 Some(v) => {
-                    let v: Vec<_> = v.iter().filter_map(|i| self.apps.get(i)).map(|a| (a.id.clone(), a.name.clone(), self.more.get(&a.id).map(|m| m.about.lines().next().unwrap_or("").to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| self.line_sub(a)))).collect();
+                    let v: Vec<_> = v
+                        .iter()
+                        .filter_map(|i| self.apps.get(i))
+                        .map(|a| {
+                            (a.id.clone(), a.name.clone(), self.more.get(&a.id).map(|m| m.about.lines().next().unwrap_or("").to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| self.line_sub(a)))
+                        })
+                        .collect();
                     let y = self.grid(t, x, 10.0, w, &v);
                     t.reach(y);
                 }
@@ -638,7 +648,11 @@ impl Body for Centre {
             Tab::Updates => {
                 let v = self.updates();
                 if v.is_empty() {
-                    return if self.mine.is_none() { t.center(tr("Looking…"), rect(t.area.x, 60.0, t.area.w, 24.0), 14.0, 400, c.dim) } else { t.empty(g::CHECK, tr("Everything is up to date"), tr("Apps from the Microsoft Store are kept up to date by Windows itself")) };
+                    return if self.mine.is_none() {
+                        t.center(tr("Looking…"), rect(t.area.x, 60.0, t.area.w, 24.0), 14.0, 400, c.dim)
+                    } else {
+                        t.empty(g::CHECK, tr("Everything is up to date"), tr("Apps from the Microsoft Store are kept up to date by Windows itself"))
+                    };
                 }
                 let col = t.column(760.0);
                 t.text(&plural(v.len() as u64, "update", "updates", ["aktualizacja", "aktualizacje", "aktualizacji"]), rect(col.x + 2.0, 8.0, 300.0, 32.0), 14.0, 500, c.dim);

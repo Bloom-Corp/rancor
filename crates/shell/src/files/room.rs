@@ -12,6 +12,7 @@ use rancor_compose::{Align, Backdrop, Glass, GlassStyle, Layer, Painter, Shape};
 use rancor_core::color::{rgb, Color, Palette};
 use rancor_core::edit::TextBox;
 use rancor_core::i18n::tr;
+use rancor_core::listing::{Item, Step};
 use rancor_core::{rect, store, Rect};
 use std::any::Any;
 use std::collections::HashMap;
@@ -49,6 +50,15 @@ pub trait Body: Sized + 'static {
     /// What stands in the bar. Its area is what is left beside the title.
     fn bar(&self, e: &Env, t: &mut Sheet<Self::Act>) {}
     fn page(&self, e: &Env, t: &mut Sheet<Self::Act>) {}
+    /// Painted before what is on the page, for those with too much on it to put it into a list. It only has to paint
+    /// what the painter sees.
+    fn behind(&self, p: &mut Painter, pal: &Palette) {}
+    /// The page is laid out, but nothing of it is painted yet: now it can be scrolled.
+    fn placed(&mut self, f: &mut Face<Self::Act>) {}
+    /// The preview wants the next thing.
+    fn step(&mut self, f: &mut Face<Self::Act>, s: Step) -> Option<Item> {
+        None
+    }
     /// A window in the window: how wide it is, and what stands in it. As long as it is there nothing else can be done.
     fn panel(&self, e: &Env) -> Option<f32> {
         None
@@ -108,6 +118,7 @@ pub trait Window {
     fn restyle(&mut self, e: &Env);
     fn pictured(&mut self, path: &str);
     fn any(&mut self) -> &mut dyn Any;
+    fn step(&mut self, s: Step) -> Option<Item>;
 }
 
 enum Press<A> {
@@ -647,7 +658,10 @@ impl<B: Body> Room<B> {
         } else {
             let (from, to) = f.scroll.alive();
             let faces = f.page.faces(e, from, to);
-            f.scroll.paint(|p| f.page.paint(p, &pal, &faces))
+            f.scroll.paint(|p| {
+                self.b.behind(p, &pal);
+                f.page.paint(p, &pal, &faces)
+            })
         }
     }
     fn paint_panel(&mut self, e: &mut Env) -> Result<()> {
@@ -1040,7 +1054,10 @@ impl<B: Body> Room<B> {
                 self.b.portrait(e, f, p);
                 f.page.paint(p, &c, &faces);
             } else {
-                p.inner(rect(a.x, TOP - f.scroll.goal(), a.w, f.page.high.max(1.0)), |p| f.page.paint(p, &c, &faces));
+                p.inner(rect(a.x, TOP - f.scroll.goal(), a.w, f.page.high.max(1.0)), |p| {
+                    self.b.behind(p, &c);
+                    f.page.paint(p, &c, &faces)
+                });
             }
             if !f.bare {
                 self.b.portrait(e, f, p);
@@ -1109,6 +1126,9 @@ impl<B: Body> Window for Room<B> {
     }
     fn any(&mut self) -> &mut dyn Any {
         self
+    }
+    fn step(&mut self, s: Step) -> Option<Item> {
+        self.b.step(&mut self.f, s)
     }
     fn pictured(&mut self, path: &str) {
         let v: Vec<Rect> = self.f.page.shows(path).collect();
@@ -1239,6 +1259,7 @@ impl<B: Body> Window for Room<B> {
                 v.visual.SetSize(all)?;
             }
             self.paint_page(e)?;
+            self.b.placed(&mut self.f);
             self.paint_side(e)?;
             self.paint_top(e)?;
             self.paint_panel(e)?;

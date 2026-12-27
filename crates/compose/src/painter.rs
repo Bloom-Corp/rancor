@@ -505,7 +505,14 @@ impl<'a> Painter<'a> {
     /// Letters of a face by their numbers, standing on the line at `at`.
     pub(crate) fn glyphs(&self, face: &IDWriteFontFace, size: f32, ids: &[u16], wide: &[f32], at: (f32, f32), col: Color) {
         let Some(b) = self.brush(col).filter(|_| !ids.is_empty()) else { return };
-        let run = DWRITE_GLYPH_RUN { fontFace: std::mem::ManuallyDrop::new(Some(face.clone())), fontEmSize: size, glyphCount: ids.len() as u32, glyphIndices: ids.as_ptr(), glyphAdvances: wide.as_ptr(), ..Default::default() };
+        let run = DWRITE_GLYPH_RUN {
+            fontFace: std::mem::ManuallyDrop::new(Some(face.clone())),
+            fontEmSize: size,
+            glyphCount: ids.len() as u32,
+            glyphIndices: ids.as_ptr(),
+            glyphAdvances: wide.as_ptr(),
+            ..Default::default()
+        };
         unsafe {
             self.dc.cast::<ID2D1RenderTarget>().unwrap().DrawGlyphRun(v2(at.0, at.1), &run, &b, DWRITE_MEASURING_MODE_NATURAL);
             drop(std::mem::ManuallyDrop::into_inner(run.fontFace));
@@ -858,6 +865,10 @@ impl<'a> Painter<'a> {
         let k = (a.w / b.w as f32).min(a.h / b.h as f32);
         let to = r(a.center(b.w as f32 * k, b.h as f32 * k));
         unsafe { self.dc.DrawBitmap(&img, Some(&to), opacity, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None) }
+    }
+    /// What can be seen of the area.
+    pub fn view(&self) -> Rect {
+        self.seen
     }
     /// Draw inside `r` as if it were a painter of its own.
     pub fn inner(&mut self, r: Rect, draw: impl FnOnce(&mut Painter)) {

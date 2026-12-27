@@ -317,7 +317,11 @@ impl Body for Clock {
                         1 => tr("Tomorrow"),
                         _ => tr("Yesterday"),
                     };
-                    let off = if off.abs() < 0.01 { tr("same time").to_string() } else { format!("{}{} h", if off > 0.0 { "+" } else { "−" }, rancor_core::calc::show((off.abs() * 100.0).round() / 100.0)) };
+                    let off = if off.abs() < 0.01 {
+                        tr("same time").to_string()
+                    } else {
+                        format!("{}{} h", if off > 0.0 { "+" } else { "−" }, rancor_core::calc::show((off.abs() * 100.0).round() / 100.0))
+                    };
                     t.text(&format!("{day}, {off}"), rect(r.x + 84.0, r.y + 37.0, r.w - 100.0, 18.0), 12.0, 400, c.dim);
                     t.right(&clean_time(m, h24), rect(r.right() - 130.0, r.y + 12.0, 114.0, 28.0), 22.0, 400, c.text);
                     t.place(r, &zone::city(z), 14.0, Unplace(i));

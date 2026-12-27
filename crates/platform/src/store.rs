@@ -174,14 +174,30 @@ impl Shop {
     fn find(&self, q: &str) -> Result<Vec<App>> {
         let c = self.everything()?;
         use PackageFieldMatchOption as How;
-        let any = vec![Self::filter(PackageMatchField::Name, How::ContainsCaseInsensitive, q)?, Self::filter(PackageMatchField::Moniker, How::ContainsCaseInsensitive, q)?, Self::filter(PackageMatchField::Id, How::ContainsCaseInsensitive, q)?];
+        let any = vec![
+            Self::filter(PackageMatchField::Name, How::ContainsCaseInsensitive, q)?,
+            Self::filter(PackageMatchField::Moniker, How::ContainsCaseInsensitive, q)?,
+            Self::filter(PackageMatchField::Id, How::ContainsCaseInsensitive, q)?,
+        ];
         let mut v: Vec<App> = self.ask(&c, any, 60)?.iter().filter_map(|p| self.app(p).ok()).collect();
         let k = q.to_lowercase();
         // What is called exactly that comes first, then what begins like it; among equals the well-known ones.
         v.sort_by_key(|a| {
             let n = a.name.to_lowercase();
             let known = shop::pick(&a.id).is_none();
-            (if n == k { 0 } else if n.starts_with(&k) { 1 } else if n.contains(&k) { 2 } else { 3 }, known, n.len())
+            (
+                if n == k {
+                    0
+                } else if n.starts_with(&k) {
+                    1
+                } else if n.contains(&k) {
+                    2
+                } else {
+                    3
+                },
+                known,
+                n.len(),
+            )
         });
         dress(&mut v);
         Ok(v)

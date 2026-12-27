@@ -29,6 +29,7 @@ pub mod image;
 pub mod keys;
 pub mod langs;
 pub mod left;
+pub mod library;
 pub mod lights;
 pub mod look;
 pub mod media;
