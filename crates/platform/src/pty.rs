@@ -225,7 +225,7 @@ mod tests {
                 t.feed(b);
                 std::mem::take(&mut t.answer)
             },
-            move |c| drop(tx.send(c)),
+            move |c| _ = tx.send(c),
         )
         .unwrap();
         p.write("echo out-%RANDOM:~0,0%-end\r");
@@ -273,7 +273,8 @@ mod tests {
         assert!(seen(">") && t.lock().unwrap().mode.keys);
         // Left twice, a letter in between, Enter.
         p.write("echo one-tw");
-        (press(0x25, 0), press(0x25, 0));
+        press(0x25, 0);
+        press(0x25, 0);
         p.write("X");
         press(0x0D, 0);
         assert!(seen("one-Xtw"), "{:?}", t.lock().unwrap().text((0, 0), (23, 80)));

@@ -794,7 +794,7 @@ mod tests {
                 12 => b'?',
                 _ => (n >> 16) as u8,
             });
-            if n % 5000 == 0 {
+            if n.is_multiple_of(5000) {
                 t.feed(&v);
                 v.clear();
                 t.resize((n >> 8) as usize % 40, (n >> 12) as usize % 20);

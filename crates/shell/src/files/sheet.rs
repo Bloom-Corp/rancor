@@ -147,13 +147,12 @@ pub struct Sheet<'a, A> {
     pub y: f32,
     pub texts: &'a HashMap<u16, TextBox>,
     pub focus: Option<u16>,
-    pub active: bool,
     pub h24: bool,
     pub list: List<A>,
 }
 impl<'a, A> Sheet<'a, A> {
-    pub fn new(e: &'a Env, area: Rect, texts: &'a HashMap<u16, TextBox>, focus: Option<u16>, active: bool) -> Self {
-        Sheet { c: e.pal, sh: &e.gfx.shared, area, y: area.y, texts, focus, active, h24: e.h24, list: List::default() }
+    pub fn new(e: &'a Env, area: Rect, texts: &'a HashMap<u16, TextBox>, focus: Option<u16>) -> Self {
+        Sheet { c: e.pal, sh: &e.gfx.shared, area, y: area.y, texts, focus, h24: e.h24, list: List::default() }
     }
     pub fn done(mut self) -> List<A> {
         self.list.high = self.list.high.max(self.y);
@@ -178,10 +177,6 @@ impl<'a, A> Sheet<'a, A> {
     }
     pub fn fill(&mut self, r: Rect, q: f32, c: Color) {
         self.draw(r, move |p| p.fill(r, q, c));
-    }
-    pub fn image(&mut self, b: &Rc<Bitmap>, r: Rect, q: f32) {
-        let b = b.clone();
-        self.draw(r, move |p| p.image(&b, r, q, 1.0));
     }
     pub fn line(&mut self, x: f32, y: f32, w: f32) {
         let c = self.c.line;
@@ -294,19 +289,6 @@ impl<'a, A> Sheet<'a, A> {
         });
         self.does(r, name, -1.0, Does::Act(act), Kind::Switch(on));
     }
-    pub fn slider(&mut self, r: Rect, name: &str, value: f32, id: u16) {
-        let c = self.c;
-        let v = value.clamp(0.0, 1.0);
-        self.draw(r, move |p| {
-            let k = rect(r.x + (r.w - 16.0) * v, r.cy() - 8.0, 16.0, 16.0);
-            let line = rect(r.x + 2.0, r.cy() - 2.5, r.w - 4.0, 5.0);
-            p.fill(line, 2.5, c.track);
-            p.fill(rect(line.x, line.y, (k.cx() - line.x).max(5.0), line.h), 2.5, c.accent);
-            p.fill(k.offset(0.0, 1.0), 8.0, Color::BLACK.alpha(0.20));
-            p.fill(k, 8.0, Color::WHITE);
-        });
-        self.does(r, name, -1.0, Does::Slide(id), Kind::Slider(v));
-    }
     /// How far a song or a film is. It can be pulled.
     pub fn scrub(&mut self, r: Rect, name: &str, value: f32, id: u16) {
         let c = self.c;
@@ -394,12 +376,6 @@ impl<'a, A> Sheet<'a, A> {
     pub fn column(&self, most: f32) -> Rect {
         let w = (self.area.w - 48.0).min(most).max(60.0);
         rect(self.area.x + (self.area.w - w) / 2.0, self.y, w, self.area.h)
-    }
-    pub fn head(&mut self, s: &str, x: f32, w: f32) {
-        let c = self.c;
-        self.y += 14.0;
-        self.text(s, rect(x + 4.0, self.y, w - 8.0, 20.0), 13.0, 650, c.dim);
-        self.y += 26.0;
     }
     /// Nothing is here, and why.
     pub fn empty(&mut self, glyph: char, title: &str, sub: &str) {
@@ -502,5 +478,3 @@ impl<A> Row<A> {
         }
     }
 }
-/// What stands where nothing can be shown yet.
-pub const WAITING: char = g::REFRESH;

@@ -114,6 +114,7 @@ impl Cells {
         self.glyph(c, false, false) != 0
     }
     /// Letters side by side from this place on; each takes one cell. Those the face does not have are left out.
+    #[allow(clippy::too_many_arguments)]
     pub fn draw(&self, p: &Painter, s: &[char], x: f32, y: f32, color: Color, bold: bool, slant: bool) {
         let ids: Vec<u16> = s.iter().map(|c| if *c == ' ' { self.glyph(' ', false, false) } else { self.glyph(*c, bold, slant) }).collect();
         let wide = vec![self.w; ids.len()];

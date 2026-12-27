@@ -621,6 +621,7 @@ impl<const DROP: bool> Console<DROP> {
         let chosen = t.chosen.map(|c| c.span(&m)).filter(|c| c.0 != c.1);
         let first = base(&m);
         // Most letters look like the one before.
+        #[allow(clippy::type_complexity)]
         let last: std::cell::Cell<Option<((Ink, Ink, u8), Shade)>> = std::cell::Cell::new(None);
         let of = |c: &term::Cell| {
             let key = (c.fg, c.bg, c.style & !(term::UNDER | term::STRUCK | term::ITALIC | term::HIDDEN));
@@ -1646,7 +1647,7 @@ impl<const DROP: bool> Body for Console<DROP> {
         self.layer.paint(r.w, r.h, k, |p| at = self.draw(p, e, f, rect(0.0, 0.0, r.w, r.h)))?;
         if std::env::var_os("RANCOR_TEST").is_some() {
             self.spent = (self.spent.0 + 1, self.spent.1 + since.elapsed());
-            if self.spent.0 % 100 == 0 {
+            if self.spent.0.is_multiple_of(100) {
                 println!("{} pages, {:?} each", self.spent.0, self.spent.1 / self.spent.0);
             }
         }

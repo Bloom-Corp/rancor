@@ -52,7 +52,7 @@ fn calendars() {
             "BEGIN:VEVENT\nSUMMARY:x\nDTSTART;VALUE=DATE:19900315\nDURATION:P1DT2H\nRRULE:FREQ=MONTHLY;COUNT=400;BYDAY=2TU\nRECURRENCE-ID:20261223T093000\nEND:VEVENT",
             "BEGIN:VEVENT\nDTSTART:20260101\nRRULE:FREQ=DAILY\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20240229\nRRULE:FREQ=YEARLY\nEND:VEVENT",
         ],
-        |t| drop(ics::events(t, from, to, &|x| x + 3600)),
+        |t| drop(ics::events(t, from, to, &|x, _| x + 3600)),
     );
 }
 

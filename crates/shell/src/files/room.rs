@@ -652,7 +652,7 @@ impl<B: Body> Room<B> {
         let (from, to) = (card.y + 44.0, card.bottom() - 6.0);
         let total: f32 = rows.iter().map(|r| r.high()).sum();
         f.side_y = f.side_y.clamp(0.0, (total - (to - from)).max(0.0));
-        let mut t = Sheet::new(e, rect(card.x, from, card.w, to - from), &f.texts, f.focus, f.active);
+        let mut t = Sheet::new(e, rect(card.x, from, card.w, to - from), &f.texts, f.focus);
         t.draw(card, move |p| {
             let q = 14.0;
             p.fill(card, q, if c.dark { Color::WHITE.alpha(0.055) } else { Color::WHITE.alpha(0.55) });
@@ -708,7 +708,7 @@ impl<B: Body> Room<B> {
         let c = f.pal(e);
         let a = f.area();
         let r = rect(a.x, a.bottom() - f.foot, a.w, f.foot);
-        let mut t = Sheet::new(e, r, &f.texts, f.focus, f.active);
+        let mut t = Sheet::new(e, r, &f.texts, f.focus);
         t.c = c;
         t.line(r.x, r.y, r.w);
         self.b.in_foot(e, &mut t);
@@ -725,7 +725,7 @@ impl<B: Body> Room<B> {
         let a = f.area();
         let left = if f.has_side() || f.plain { a.x + 20.0 } else { 92.0 };
         let title = self.b.title();
-        let mut t = Sheet::new(e, rect(left, 0.0, a.right() - 12.0 - left, TOP), &f.texts, f.focus, f.active);
+        let mut t = Sheet::new(e, rect(left, 0.0, a.right() - 12.0 - left, TOP), &f.texts, f.focus);
         t.c = c;
         self.b.bar(e, &mut t);
         // The title gets what the buttons leave of the row.
@@ -744,7 +744,7 @@ impl<B: Body> Room<B> {
         let f = &mut self.f;
         let a = f.area();
         let area = if f.bare { f.room() } else { rect(0.0, 0.0, a.w, (a.h - f.top - f.foot - 16.0).max(1.0)) };
-        let mut t = Sheet::new(e, area, &f.texts, f.focus, f.active);
+        let mut t = Sheet::new(e, area, &f.texts, f.focus);
         self.b.page(e, &mut t);
         f.page = t.done();
         if f.bare {
@@ -789,11 +789,11 @@ impl<B: Body> Room<B> {
         };
         let w = w.min(f.s.w - 40.0);
         // Its height is what stands in it; so it is written once to see how much that is.
-        let mut t = Sheet::new(e, rect(0.0, 0.0, w, f.s.hgt), &f.texts, f.focus, f.active);
+        let mut t = Sheet::new(e, rect(0.0, 0.0, w, f.s.hgt), &f.texts, f.focus);
         self.b.in_panel(e, &mut t);
         let h = t.done().high.min(f.s.hgt - 40.0);
         let r = rect(((f.s.w - w) / 2.0).round(), ((f.s.hgt - h) * 0.42).round().max(20.0), w, h);
-        let mut t = Sheet::new(e, r, &f.texts, f.focus, f.active);
+        let mut t = Sheet::new(e, r, &f.texts, f.focus);
         self.b.in_panel(e, &mut t);
         let list = t.done();
         let k = f.s.scale;
@@ -1013,7 +1013,7 @@ impl<B: Body> Room<B> {
             };
         }
         let (ctrl, shift) = (held(VK_CONTROL) && !held(VK_MENU), held(VK_SHIFT));
-        if ctrl && k == VK_W || ctrl && k == VK_Q {
+        if ctrl && (k == VK_W || k == VK_Q) {
             e.link.event(f.h(), Ev::Close);
             return Ok(());
         }

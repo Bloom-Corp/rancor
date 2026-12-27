@@ -74,6 +74,7 @@ pub struct Centre {
     sure: Option<String>,
     icons: HashMap<String, Option<Rc<Bitmap>>>,
     wanted: Sender<(String, String)>,
+    #[allow(clippy::type_complexity)]
     from: Option<Arc<Mutex<Receiver<(String, String)>>>>,
     looked: bool,
 }

@@ -1,5 +1,4 @@
 //! Our small programs: what they are called and what their pictures are.
-use crate::ui::g;
 use rancor_compose::{Align, Painter, TextStyle};
 use rancor_core::color::{rgb, Color};
 use rancor_core::i18n::tr;
@@ -85,20 +84,6 @@ impl Which {
             Player => tr("Music and films from your folders"),
             Voice => tr("Record what you hear and say"),
             Camera => tr("Take pictures and films"),
-        }
-    }
-    pub fn glyph(self) -> char {
-        match self {
-            Store => g::DOWNLOAD,
-            Photos => g::PICTURE,
-            Calendar => g::CALENDAR,
-            Clock => g::CLOCK,
-            Sums => g::CALC,
-            Text => g::TEXT,
-            Terminal | Drop => g::PROMPT,
-            Player => g::PLAY,
-            Voice => g::MIC,
-            Camera => g::CAMERA,
         }
     }
     /// The number of its icon in the program, counted from 0.

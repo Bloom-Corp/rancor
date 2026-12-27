@@ -9,9 +9,9 @@ use crate::win::{capture, held};
 use rancor_compose::{Align, Bitmap, Layer, Painter, TextStyle};
 use rancor_core::color::{rgb, Color, Palette};
 use rancor_core::i18n::{plural, tr};
-use rancor_core::listing::{extension, natural, Item, Kind};
+use rancor_core::listing::{natural, Item, Kind};
 use rancor_core::lyrics::Lyrics;
-use rancor_core::tunes::{self, albums, episode, fits, plain, said, subtitles, Again, Album, Queue, Said, Tune};
+use rancor_core::tunes::{albums, episode, fits, plain, said, subtitles, Again, Album, Queue, Said, Tune};
 use rancor_core::{date, rect, store, Rect};
 use rancor_platform::folder::{self, Known, Watch};
 use rancor_platform::play::{self, Card, Engine, Heard};
@@ -1006,6 +1006,7 @@ impl Player {
         }
     }
     /// The top of an album, an artist or a list. Answers where the rest begins.
+    #[allow(clippy::too_many_arguments)]
     fn top(&self, t: &mut Sheet<Act>, of: Option<&Tune>, round: bool, title: &str, sub: &str, link: Option<Act>, more: Option<Act>) -> f32 {
         let c = t.c;
         let s = if t.area.w > 620.0 { 176.0 } else { 120.0 };
@@ -1251,6 +1252,7 @@ impl Player {
         let to = (((b - how.r.y) / how.r.h).ceil().max(0.0) as usize).min(self.rows.len());
         for i in from..to {
             let c = self.cover(&self.all[self.rows[i] as usize].t);
+            #[allow(clippy::map_entry)]
             if !self.faces.contains_key(&c.path) {
                 if let Some(b) = e.thumb(&c, 96) {
                     self.faces.insert(c.path, b);

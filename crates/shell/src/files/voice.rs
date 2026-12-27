@@ -357,8 +357,7 @@ impl Body for Voice {
             let y = (a.h * 0.16).max(6.0);
             let paused = k.paused;
             t.center(
-                &if paused { tr("Paused") } else { [tr("Listening to the microphone"), tr("Listening to the computer"), tr("Listening to the microphone and the computer")][self.k.from as usize] }
-                    .to_string(),
+                if paused { tr("Paused") } else { [tr("Listening to the microphone"), tr("Listening to the computer"), tr("Listening to the microphone and the computer")][self.k.from as usize] },
                 rect(a.x, y, a.w, 22.0),
                 13.5,
                 500,

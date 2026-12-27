@@ -93,7 +93,6 @@ pub struct Lens {
     capture: Option<MediaCapture>,
     /// It hears, too.
     pub hears: bool,
-    source: HSTRING,
     _on: Sender<()>,
 }
 unsafe impl Send for Lens {}
@@ -136,13 +135,13 @@ impl Lens {
     /// Switch it on, which takes a moment: this one, or the first there is. `still`: for photos, so as sharp as it can be.
     pub fn open(which: Option<String>, still: bool, tell: impl FnOnce(std::result::Result<Lens, Why>) + Send + 'static) {
         if trial().is_some() {
-            return Camera::open(move |c| tell(c.map(|c| Lens { size: (1280.0, 720.0), player: c.player.clone(), capture: None, hears: true, source: HSTRING::new(), _on: c._on.clone() })));
+            return Camera::open(move |c| tell(c.map(|c| Lens { size: (1280.0, 720.0), player: c.player.clone(), capture: None, hears: true, _on: c._on.clone() })));
         }
         crate::util::thread("camera", move || {
             let groups = || MediaFrameSourceGroup::FindAllAsync()?.join();
             let of = |w: Option<&str>| -> Result<Option<(MediaFrameSourceGroup, HSTRING)>> {
                 for g in groups()? {
-                    if w.is_none_or(|w| g.Id().is_ok_and(|i| i.to_string() == w)) {
+                    if w.is_none_or(|w| g.Id().is_ok_and(|i| i == w)) {
                         if let Some(i) = colours(&g)? {
                             return Ok(Some((g, i)));
                         }
@@ -182,7 +181,7 @@ impl Lens {
             };
             let size = capture.FrameSources().and_then(|s| s.Lookup(&id)).and_then(|s| s.CurrentFormat()).and_then(|f| f.VideoFormat()).and_then(|f| Ok((f.Width()? as f32, f.Height()? as f32)));
             let (on, off) = channel();
-            tell(Ok(Lens { player: player.clone(), size: size.unwrap_or((1280.0, 720.0)), capture: Some(capture.clone()), hears, source: id, _on: on }));
+            tell(Ok(Lens { player: player.clone(), size: size.unwrap_or((1280.0, 720.0)), capture: Some(capture.clone()), hears, _on: on }));
             let _ = off.recv();
             // Its light goes out only once both are closed.
             let _ = player.Close();
@@ -229,13 +228,6 @@ impl Lens {
     pub fn cut(&self, tell: impl FnOnce(bool) + Send + 'static) {
         let c = Any(self.capture.clone());
         crate::util::thread("film", move || tell(c.get().is_none_or(|c| c.StopRecordAsync().and_then(|a| a.join()).is_ok())));
-    }
-    /// For photos the most dots, for films enough of them each second.
-    pub fn tune(&self, still: bool) {
-        if let Some(s) = self.capture.as_ref().and_then(|c| c.FrameSources().ok()?.Lookup(&self.source).ok()) {
-            let s = Any(s);
-            crate::util::thread("lens", move || sharpen(&s.get(), still));
-        }
     }
 }
 fn file(path: &str) -> Result<windows::Storage::StorageFile> {

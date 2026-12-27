@@ -7,7 +7,7 @@ use super::win::{self, Button, Cursor, Ev};
 use super::{Env, Which};
 use crate::ui::g;
 use crate::win::capture;
-use rancor_compose::{Align, Painter};
+use rancor_compose::Align;
 use rancor_core::cal::{self, Account, Book, Plan, Thing};
 use rancor_core::clock::time;
 use rancor_core::color::{rgb, Color, Palette};
@@ -135,6 +135,7 @@ impl Seen {
     }
 }
 /// Something that was changed, and how it is taken back.
+#[allow(clippy::large_enum_variant)]
 enum Step {
     Own(Option<OwnEvent>, Option<OwnEvent>),
     Thing(String, String, Option<String>),
@@ -167,7 +168,6 @@ enum Open {
         service: usize,
         busy: bool,
         why: Option<Why>,
-        again: Option<String>,
     },
     Link(bool),
     Name(usize),
@@ -407,6 +407,7 @@ impl Calendar {
         out
     }
     /// The month on a page of this size: what stands where, and where there is more than fits.
+    #[allow(clippy::type_complexity)]
     fn month(&self, w: f32, h: f32) -> (Vec<(grid::Bar, usize, Rect)>, Vec<(Date, usize, Rect)>) {
         let (from, n) = self.days();
         let rows = n / 7;
@@ -835,7 +836,7 @@ impl Calendar {
         f.set(USER, known.as_ref().map_or("", |a| &a.user));
         f.secret(PASS);
         f.go_to(if known.is_some() { PASS } else { USER });
-        self.open = Some(Open::Account { service, busy: false, why: None, again });
+        self.open = Some(Open::Account { service, busy: false, why: None });
     }
     fn sign_in(&mut self, e: &Env, f: &mut Face<Act>) {
         let Some(Open::Account { service, busy, why, .. }) = &mut self.open else { return };

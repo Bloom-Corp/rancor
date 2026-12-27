@@ -68,12 +68,6 @@ impl Shot {
     }
 }
 
-/// Where a photo was taken, in words: the city and its country.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Spot {
-    pub city: u32,
-    pub land: String,
-}
 /// Does it fit everything that was typed? `extra`: the names of its place.
 pub fn fits(s: &Shot, typed: &str, extra: &str) -> bool {
     let d = Date::of(s.taken);

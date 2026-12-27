@@ -19,7 +19,6 @@ use rancor_platform::clipboard::{self, Clip};
 use rancor_platform::util;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Sender};
@@ -315,11 +314,10 @@ fn tongue_name(t: &str) -> String {
         None => t.to_uppercase(),
     }
 }
-/// What is painted in one row: the line, which part of it, and where.
+/// What is painted in one row: the line, and from where to where.
 #[derive(Clone, Copy)]
 struct Seen {
     line: usize,
-    part: usize,
     from: usize,
     to: usize,
     y: f32,
@@ -871,7 +869,7 @@ impl Text {
                 }
                 let (from, to) = (parts[q], parts.get(q + 1).copied().unwrap_or(line.len()));
                 let ry = snap(py);
-                seen.push(Seen { line: y, part: q, from, to, y: ry - off });
+                seen.push(Seen { line: y, from, to, y: ry - off });
                 py += ch;
                 let s = &line[from..to];
                 let col = |b: usize| g.col(s, b.clamp(from, to) - from);

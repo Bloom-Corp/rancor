@@ -198,7 +198,7 @@ impl Sums {
                     }
                 }
             }
-            "=" => return self.equals(f),
+            "=" => self.equals(f),
             "⇅" => {
                 let _ = self.act_now(e, f, Swap);
             }
