@@ -1,16 +1,14 @@
 # How Rancor works
 
-This is the map: what the parts are, which rules hold them together, and the reasons that cannot be read from the code.
+An architecture map of Rancor: its crates, core invariants, and design choices that are not obvious from reading the code alone.
 
 ## Rules
 
-1. **The taskbar can always be brought back.** Everything that touches it is written so that the program may die on the next line.
-2. **Nothing runs when nothing happens.** The program sleeps in `GetMessageW`. There are no frames, no polling for things that can
-   announce themselves, and what must be polled (processor load, for example) is polled only while it is on screen.
-3. **What moves is moved by the compositor.** The program says where things should end up; Windows' own compositor gets them
-   there, on its own thread and at the refresh rate of each screen. A busy program does not make a movement stutter.
-4. **What can be decided without Windows is decided in `core`** and has tests.
-5. **No guest code in other programs.** No injection, no hooks inside other processes, no changed system files.
+1. **The taskbar must always be recoverable.** Every code path touching the taskbar assumes the process may terminate on the very next line.
+2. **Idle means idle.** The main loop blocks in `GetMessageW`. There is no frame tick, no polling for event-driven state, and anything that must be polled (such as CPU load) is polled only while visible on screen.
+3. **The compositor drives motion.** Rancor sets target values; Windows' compositor animates them on its own thread at each monitor's refresh rate, so busy app code does not cause stutter.
+4. **Windows-independent logic lives in `core`** and is covered by unit tests.
+5. **No code inside other processes.** No injection, no in-process hooks, and no modified system files.
 
 ## Crates
 
@@ -25,78 +23,60 @@ vt       what a terminal shows: a thin layer over Ghostty's libghostty-vt, linke
 js       runs the script of an add-on: a thin layer over QuickJS-ng, built from the source in it
 ```
 
-`compose` knows nothing about the shell, `platform` draws nothing, and `core` has no Windows in it.
+`compose` does not depend on `shell`, `platform` does not draw, and `core` contains no Windows code.
 
 ## One screen
 
-Each monitor has a pair of windows covering all of it:
+Each monitor has a pair of full-screen windows:
 
-- the **showing** window has no redirection bitmap, holds the tree of visuals and lets every click through;
-- the **input** window is invisible and has a region cut to the islands and panels, so clicks elsewhere reach whatever is below.
+- The **display** window has no redirection bitmap, owns the visual tree, and passes all pointer input through.
+- The **input** window is invisible and shaped with a region covering only active islands and panels, so clicks outside them go straight to the windows underneath.
 
-One pair per screen, however many islands there are, is what makes a pill able to grow into a panel without any window being
-resized. Neither window ever takes part in Alt+Tab, Win+Tab or “show desktop”.
+Using one pair per monitor—regardless of how many islands exist—lets a pill expand into a panel without resizing any window. Neither window appears in Alt+Tab, Win+Tab, or "show desktop".
 
-Above the painted content come live window pictures from the window manager (`compose/thumbs.rs`).
+Live window thumbnails from the window manager (`compose/thumbs.rs`) sit above painted content.
 
 ## Glass
 
-A `Glass` is a backdrop, a tint, a rim, a shadow and content. All of them are tied by expressions to **five numbers in one property
-set**: x, y, width, height, corner radius. The springs run on those numbers. The parts cannot drift apart while the shape
-changes, because none of them has a size of its own.
+A `Glass` combines a backdrop, tint, rim, shadow, and content. All five are bound via compositor expressions to a **single five-property set**: x, y, width, height, and corner radius. Springs animate those five properties, so layers stay locked together during transitions because none has its own independent geometry.
 
-The edge is four lines (`glass::edge`): a dark one outside, two soft bands inside where light gathers, and a highlight that runs from the
-upper left to the lower right. They are strokes and not pictures, so they fit every shape and radius.
+The rim (`glass::edge`) is drawn with four strokes rather than bitmaps: an outer dark edge, two soft inner bands where light collects, and a diagonal highlight from top-left to bottom-right. Because they are vector strokes, they adapt cleanly to any size and corner radius.
 
-Before the tint, the light behind the glass goes through a tone curve (`Palette::tone`). It leaves dark places alone and holds bright ones
-down (on light glass the other way round), so that clear glass shows more of what is behind and text can still be read. The curve is
-worked out from the tint, for the worst case.
+Before applying the tint, background light passes through a tone curve (`Palette::tone`) that preserves dark areas and compresses highlights (inverted for light glass). This lets clear glass show more behind it while keeping text legible. The curve is derived from the tint for the worst-case background.
 
-Four backdrops: *live* (blurred windows behind, from the host backdrop brush), *wallpaper* (a blurred picture painted once, the
-cheapest that still looks like glass), *ribbed* (the same picture, less blurred, behind upright ribs: each is a lens that squeezes five times its own width into itself, `Pixels::ribbed`) and *solid* (also used when Windows is told to show no transparency).
+There are four backdrop modes:
+- *live* — blurs windows behind Rancor via the host backdrop brush.
+- *wallpaper* — blurs the wallpaper once into a static bitmap (the cheapest glass-like mode).
+- *ribbed* — uses the same wallpaper image with less blur behind vertical lens ribs, each compressing five times its own width into itself (`Pixels::ribbed`).
+- *solid* — flat color, also used when Windows disables transparency.
 
-The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
-blur between backdrop and tint that takes care of those (`Glass::over`).
+Because the live backdrop only samples what is behind the *window* (not other visuals inside the same window), menus that open over panels insert a second blur layer between backdrop and tint (`Glass::over`).
 
 ## Movement
 
-`motion` describes springs by angular frequency and damping, and keeps an exact model of each one that runs. When a movement is
-interrupted, the model supplies the position and the velocity at that moment and the next spring starts from there. This avoids asking
-the compositor, whose answer would be a frame old.
+`motion` models springs by angular frequency and damping, tracking the exact analytic state of every active spring. When an animation is interrupted, the next spring starts from the model's current position and velocity rather than querying the compositor, whose reported value lags by a frame.
 
-Measured, because the documentation says otherwise: what the Windows spring animation calls `Period` is `1/ω`, not the time of one
-oscillation.
+Measured directly (contradicting Microsoft's documentation): the Windows spring animation `Period` parameter is `1/ω`, not the period of one oscillation.
 
-Three things move on layers of their own, so that they never have to know about each other:
+Three independent layers keep motion decoupled:
 
-- An island sits in a *carrier* (`compose/play.rs`) that takes it over the edge of the screen and back. All islands set out from the pointer: the delay grows
-  with the distance to it, and what is close starts smaller and is damped less, so it swings further. That is why the bar looks fullest where the
-  pointer is. A carrier that is called back halfway turns around where it is.
-- An app icon is two visuals. The outer one glides along the bar and grows under the pointer, by an expression; the inner one is squashed by a click
-  and hops.
-- The highlight of a button is squeezed, and a round light clipped to the button spreads from the click. It is thrown away afterwards.
+- **Carriers** (`compose/play.rs`) move islands onto and off the screen edge. Delays ripple outward from the pointer; closer islands start smaller with less damping so they overshoot further, making the bar swell around the pointer. Interrupting a carrier reverses it from its current position.
+- **App icons** use two visuals. The outer visual slides along the bar and magnifies under the pointer via an expression; the inner visual handles click squash and hop.
+- **Button feedback** squeezes the highlight and spawns a clipped radial ripple at the click point, discarding it once finished.
 
-To put a moving value somewhere *at once*, start an animation of a millisecond (`glass::put`). Stopping the old one and setting the value looks right
-and is wrong now and then: the compositor skips a value it believes to be there already, and does not know where an animation has left it.
-For the same reason a spring from a value to the same value is not started at all.
+To snap an animated property immediately, start a 1 ms animation (`glass::put`). Stopping the existing animation and assigning a value directly can fail intermittently because the compositor skips writes matching its cached target and ignores where an active animation left the property. For the same reason, starting a spring whose start and target values are equal is skipped.
 
-If Windows is set to show no animations, values jump and only short fades remain.
+When Windows disables animations, properties jump immediately and only brief fades remain.
 
 ## Painting
 
-A view is a function `fn(&mut Ui)`. It draws itself and, in the same pass, records what it is made of: clickable spots with their action and
-accessible name, and things that must move (progress, wave, caret, running text). The record is then used for hit
-testing, keyboard focus, hover frames and screen readers. There is no tree of widgets that could disagree with the picture.
+Views are immediate-mode functions `fn(&mut Ui)`. During a single pass, each view draws itself and records interactive regions (with action and accessible name) plus animated elements (progress bars, waveforms, carets, scrolling text). That record drives hit testing, keyboard focus, hover states, and screen-reader exposure—there is no separate widget tree to drift out of sync.
 
-Everything that changes has a topic (a bit). A message sets bits, and a surface repaints if it cares about one of them. Long lists are
-painted in strips, only near what is visible.
+Change tracking uses topic bitmasks. Messages set topic bits, and surfaces repaint only if they subscribe to a dirty bit. Long lists are painted in strips around the visible viewport.
 
-Direct2D draws into composition surfaces. The device is WARP, Windows' software rasteriser: the pictures are small and
-rarely change, and on the computer this was written on the driver of a hardware device alone took the program from 31 to 110 MB. The blur, the springs and the blending are done by
-the compositor on the graphics card either way. The device can be lost at any time, so everything on it can be rebuilt.
+Direct2D renders into composition surfaces using WARP (Windows' software rasterizer). Surfaces are small and change infrequently, and on the development machine a hardware Direct2D driver alone pushed memory usage from 31 MB to 110 MB. Blurs, springs, and compositing still run on the GPU either way. Because the device can be lost at any time, every surface resource is rebuildable.
 
-Icons are taken straight from the files they are in. The usual way, `IShellItemImageFactory`, leaves every icon it has touched in a list of the shell's, at
-256×256 and for as long as the process lives, which made 48 MB for some 230 apps.
+App icons are extracted straight from their source files. Using `IShellItemImageFactory` caches every requested icon at 256×256 inside the shell for the lifetime of the process, which consumed 48 MB for roughly 230 apps.
 
 ## The loop
 
@@ -106,504 +86,335 @@ threads change the state and set topics → repaint what cares → publish names
 for screen readers → wait
 ```
 
-A window procedure only writes down what happened. Nothing re-enters the program halfway through a change, which is what makes one
-mutable `App` possible without locks.
+Window procedures only enqueue events; nothing mutates `App` re-entrantly, allowing a single mutable `App` without locks.
 
-Four things learned the hard way:
+Four hard-won constraints:
 
-- wait in `GetMessageW` with a timer, not in `MsgWaitForMultipleObjects`: the compositor sends out changes from inside `GetMessageW`;
-- `GetMessageW` handles *sent* messages without returning, so an event written down there is followed by a posted one;
-- the dispatcher queue controller must live as long as its thread;
-- do not touch the compositor in a tick that changes nothing, because every touch makes it draw a frame.
+- Block in `GetMessageW` with a timer rather than `MsgWaitForMultipleObjects`, because the compositor dispatches updates from inside `GetMessageW`.
+- `GetMessageW` processes *sent* messages without returning, so enqueueing from one must be followed by a posted message to wake the loop.
+- Keep the dispatcher queue controller alive for the full lifetime of its thread.
+- Do not touch the compositor on a tick with no changes—any touch triggers a rendered frame.
 
-Slow work (files, network, icons, sound, media) lives on other threads and answers with messages.
+Blocking or slow work (disk I/O, network, icons, audio, media) runs on worker threads and posts messages back.
 
 ## Keys
 
-The low-level keyboard hook has a thread to itself and only runs a small state machine (`platform/keys.rs`, tested key by key). If the hook did
-not return within the time Windows allows, it would be removed without notice, so nothing else may happen there. The machine also compares
-its idea of the held keys with the real one, since key releases disappear behind the lock screen and administrator prompts. And a release always
-goes where its press went: if Windows saw Ctrl go down and not come up, it would stay down for every program.
+The low-level keyboard hook runs on a dedicated thread and executes only a small state machine (`platform/keys.rs`, unit-tested key by key). If the hook misses Windows' timeout, the OS silently removes it, so nothing else runs there. The state machine also reconciles its tracked modifier state against actual key state, since key-up events can vanish behind lock screens or UAC prompts. Every key-up is routed to the same target that received its key-down so keys like Ctrl never get stuck down globally.
 
 ## Handing on the keyboard
 
-Start needs the keyboard, so its window is the one in front when something is launched from it. Windows lets a program we start take over from there,
-but takes that right back at the next key, and the release of Enter is one. A browser that is running already never had it. The new window would then
-lie on top without the keyboard. So whoever starts something says so (`App::expect`), and the first window that is new, or that flashes because it may
-not come forward, is brought to the front by us. If the keyboard has moved on in the meantime, nothing happens. If no window comes, the keyboard
-goes back to where it was before Start.
+Because Start takes focus when opened, it owns the foreground right when launching an app. Windows grants foreground rights to the child process, but revokes them on the next key event—including releasing Enter. An already-running browser never received those rights at all, so its new window could appear on top without focus. Callers therefore invoke `App::expect`, which brings the first newly created window (or one flashing because foreground was denied) to the front. If focus moved elsewhere meanwhile, it stands down; if no window arrives, focus returns to whatever held it before Start.
 
 ## What was copied
 
-`core/stash.rs` keeps the list, `shell/clips.rs` does everything with it. Pictures are saved the way they were copied, each in a folder
-of its own, so that the file can have a name that says something wherever it is dragged to. The folder is named after the
-picture, so the same one is never there twice. There is room for 60 pictures and 150 other things; what is kept for good does not count.
+`core/stash.rs` manages clipboard history and `shell/clips.rs` wires it into the app. Images are stored in their original format inside subdirectories named after the image so they keep meaningful filenames when dragged out and duplicates are never saved twice. Limits are 60 images and 150 other entries; pinned items do not count against either cap.
 
-Pasting is a short wait rather than an action. The thing goes on the clipboard, the window from before gets the keyboard back, and Ctrl+V is only
-pressed once that window has had it for a moment and *every key is up*. An Enter still held down would repeat in the other window, and in a chat that
-sends the message. If the window does not come, or runs as administrator, it stays with copying, and the pill says so.
+Pasting is staged rather than instantaneous: Rancor places the item on the clipboard, restores focus to the previous window, and sends Ctrl+V only after that window holds focus briefly and *all keys are released*. (A still-held Enter could repeat inside the target window and prematurely send a chat message.) If the window does not regain focus or runs elevated, Rancor leaves the item copied and reports that in the pill.
 
-A picture counts as a screenshot if it comes from a program that takes them, or right after the keys for one. It then flies from
-the pointer to its place in the pill. While the editor of the Snipping Tool is in front, each stroke copies the picture again;
-only the last version is worth keeping, so it replaces the one before.
+An image is classified as a screenshot if it comes from a screenshot tool or immediately follows a screenshot shortcut, making it animate from the pointer into the pill. While the Snipping Tool editor is focused, every stroke re-copies the image; Rancor replaces the previous entry instead of accumulating intermediates.
 
-Windows runs a drag in a loop of its own until the button is let go. That loop has a thread for itself (`shell/take.rs`), which borrows the state of the
-mouse from ours, or the bar would stand still for as long. Only copying is offered, so no program can take the file out of the list.
-The picture on the pointer is ours: Windows draws one only over programs that ask for it, and none on the way there. It leans back from the way it
-goes, and a screenshot that nobody took flies back into the pill.
+OLE drag-and-drop runs its own modal loop until mouse-up, so it executes on a dedicated thread (`shell/take.rs`) reading mouse state from the main thread to keep the bar responsive. Only copy semantics are advertised so external apps cannot remove items from history. Rancor renders the drag preview itself (Windows only draws one over cooperating targets and not in between), tilts it opposite the motion vector, and animates rejected screenshots back into the pill.
 
 ## Taskbar
 
-1. `hide` writes the current state of the taskbar to `taskbar.txt`, then sets it to hide itself and hides its windows. While the file
-   exists there is something to put back.
-2. The guard process waits for the main one to end, for whatever reason, and puts it back. It is started by an intermediate process that ends at once,
-   so it does not belong to the process tree of the main one and “End process tree” does not reach it.
-   If Explorer is down at that moment, the guard keeps trying for ten minutes.
-3. If both die, the next start (or `rancor --restore`) finds the file.
-4. If Explorer restarts, it broadcasts `TaskbarCreated`. The new taskbar is hidden again.
+1. `hide` records the taskbar's current state to `taskbar.txt`, enables auto-hide, and hides its windows. While `taskbar.txt` exists, there is pending state to restore.
+2. A guard process waits for the main process to exit for any reason and restores the taskbar. It is spawned via a short-lived intermediate process so it sits outside the main process tree and survives "End process tree". If Explorer is not running yet, the guard retries for ten minutes.
+3. If both processes die, the next startup (or `rancor --restore`) finds `taskbar.txt` and restores the taskbar.
+4. When Explorer restarts, it broadcasts `TaskbarCreated`, prompting Rancor to hide the new taskbar again.
 
-The bar reserves its strip as an ordinary app bar, so maximised windows end above it. A bar that hides by itself reserves nothing.
-A second copy of the program (`--strip`, gone at once) says where the strip is: Windows hands the rectangle over in shared memory, but only
-between two processes, and the first `Shell_TrayWnd` it finds is our own.
+When always visible, the bar registers as a standard app bar so maximized windows stop at its edge. An auto-hiding bar reserves no work area. A short-lived helper invocation (`--strip`) retrieves the taskbar rectangle because Windows transfers that rectangle via cross-process shared memory and the first `Shell_TrayWnd` encountered in-process is Rancor's own.
 
 ## From signing in to the desktop
 
-Rancor starts through the `Run` key with `--start` (`shell/begin.rs`). It never replaces the shell of Windows: Explorer keeps running behind it, because apps from
-the Store need it.
+Rancor launches via the `Run` key with `--start` (`shell/begin.rs`). It never replaces Explorer as the Windows shell, because Store apps depend on Explorer running.
 
-- **Whether to start.** With Shift held down it stays out that time and asks. `starts.txt` counts a start before anything else happens, and the count is taken away
-  after twenty seconds, or when Windows ends properly. At two, the third start stays out, gives Windows its taskbar back and says so. A thread of its own ends
-  a start that hangs, so the picture below cannot stay on the screen.
-- **The picture.** If it is switched on, one window per screen with the wallpaper behind ribbed glass is the first thing that is made. It waits for the pictures in the dock, for at least 0.7 and at most five
-  seconds, and then becomes the desktop.
-- **No taskbar in between.** When Windows ends with that switch on, the taskbar is left hiding itself (`taskbar-stays.txt`), as it would otherwise be there again
-  before we are. Windows normally keeps the programs of the `Run` key waiting for some seconds; two values in the registry take that away, and what they were is kept in `delay.txt`.
-- **Open again.** `session.json` holds which windows are open and where, written when windows come and go, and once more when Windows ends, before the other programs hear of it.
-  After the next sign-in each app is started once, with what it registered for a restart, and its windows are put where they were. Folders come back by their path. Games, setups and what runs as administrator do not.
-- **Everywhere.** One switch turns on sixteen others. Which of them were off is written in `general.everywhere`, so switching it off puts back exactly those.
+- **Startup safety.** Holding Shift at sign-in skips starting for that session and prompts the user. `starts.txt` increments before startup work begins and resets after 20 seconds or on clean shutdown. After two incomplete starts, the third run skips launch, restores the taskbar, and notifies the user. A watchdog thread aborts a hung startup so a splash overlay cannot remain stuck on screen.
+- **Boot cover.** When enabled, Rancor immediately puts up a ribbed-glass wallpaper window on every monitor. It holds for at least 0.7 s and at most 5 s while dock icons load, then reveals the desktop.
+- **Avoiding taskbar flicker.** On shutdown with this setting enabled, Windows' taskbar stays on auto-hide (`taskbar-stays.txt`) so it does not flash before Rancor launches. Two registry values also suppress Windows' default startup delay for `Run` entries; their original values are stored in `delay.txt`.
+- **Session restore.** `session.json` tracks open windows and bounds as windows open/close, with a final flush on shutdown before other apps are notified. On next sign-in, each app launches once with its registered restart arguments and its windows are repositioned; Explorer folders reopen by path. Games, installers, and elevated apps are excluded.
+- **Everywhere toggle.** One master switch enables sixteen other switches. It saves which ones were previously off in `general.everywhere` so turning it off restores only those.
 
 ## To another computer
 
-`shell/moving.rs`, `platform/moving.rs` and `core/answer.rs`. *Pack it* makes an ordinary folder, `Rancor move`: the settings, the folders of the user, and `move.json` with the apps winget knows. The list is written
-last, so a box that is only half full is never taken for a whole one. Reading it, only the six folders and proper app names count, whatever else is in there. Copying never replaces a file, checks the room first, and leaves
-files alone that are only in the cloud.
+Implemented in `shell/moving.rs`, `platform/moving.rs`, and `core/answer.rs`. *Pack it* writes a plain folder named `Rancor move` containing settings, user folders, and `move.json` (the list of apps known to winget). `move.json` is written last so an incomplete export is never treated as valid. On import, only the six user folders and valid app IDs are read regardless of any extra files present. Copies never overwrite existing files, check free space first, and skip cloud-only placeholders.
 
-For a new computer the user makes a stick with Microsoft's tool. Rancor adds two things to it: itself, and an `autounattend.xml` that says yes to the licence, sets the language and the time zone,
-and starts Rancor at the first sign-in. It chooses no disk, sets no password, and goes round none of the checks of Windows. An answer file of somebody else is left alone, and
-taking Rancor off leaves the stick as Microsoft made it. Rancor hands out no image of Windows.
+For clean Windows installs, the user creates installation media using Microsoft's tool. Rancor adds two files: itself and an `autounattend.xml` that accepts the license, sets language and time zone, and launches Rancor at first sign-in. It never picks a disk, sets a password, or bypasses Windows hardware checks. Any existing third-party answer file is left untouched, and removing Rancor restores the drive to Microsoft's original layout. Rancor does not distribute Windows images.
 
 ## Hiding
 
-What a screen shows of the bar is one of four things (`Side` in `shell/overlay.rs`): all of it, only the pill, only a panel in the middle
-of the screen, or nothing. A pure function decides, from whether the bar is unwanted there (a full-screen window, the setting, a window that
-reaches it), whether the pointer called it back, whether something of it is open, and whether the pill has something to say.
+On each monitor, the bar takes one of four visibility states (`Side` in `shell/overlay.rs`): full bar, pill only, centered panel only, or completely hidden. A pure function computes the state from whether the bar is suppressed (fullscreen window, user setting, or touching window), whether the pointer summoned it, whether a panel is open, and whether the pill has active status to show.
 
-- The islands are one row in the middle of the screen. A pill that comes out alone takes the middle itself, and slides to its place in the row
-  if the rest of the bar follows.
-- With nothing to show, the window is hidden too, so the system can hand the screen to a video or a game directly.
-- The input window keeps a thread of two pixels along the edge. Touching it lights up the place at once, and 30 ms later the bar comes out
-  from there. It leaves once the pointer is 80 units away.
-- What is full screen has the edge to itself, without the thread. A video has buttons down there, and in many games the pointer wanders about
-  unseen while the mouse turns the view.
-- The space between an island and the edge belongs to the island. The pointer that called the bar is right there, so it already points at something,
-  and the edge is easy to hit.
-- To notice windows that come close, Rancor listens to the end of every move, and to changes of place only from the thread of the window in
-  front: listened to globally, they are reported for everything that moves, the pointer included. A look every two seconds catches the rest.
-
-- A corner of the screen that does something keeps two pixels of its own in the input window, so nothing has to follow the pointer.
+- Islands sit centered in a single row. When a pill appears alone, it centers itself and slides into its row position if the full bar joins it.
+- In the hidden state, the window itself is hidden so the system can hand the screen directly to games and video.
+- The input window keeps a 2-pixel trigger strip along the screen edge. Touching it lights the spot immediately and reveals the bar 30 ms later. It hides again once the pointer moves 80 units away.
+- Fullscreen windows suppress the trigger strip so video controls remain usable and games with free-look mouse capture do not trigger the bar.
+- Gaps between an island and the screen edge count as part of the island, making the summoned bar easier to hit.
+- To detect windows approaching the edge, Rancor listens for move-end events globally and position changes only on the foreground window's thread (global position hooks fire for every moving object, including the cursor). A 2-second timer catches anything missed.
+- Hot corners keep their own 2-pixel hit targets in the input window, avoiding continuous pointer polling.
 
 ## Dock
 
-What stands in it and in which order is decided in `core/dock.rs`; where each thing is, on any side of the screen, in `shell/layout.rs`
-(`Dock`, `cells`). A gap for files that are dragged in, and the gap that closes behind something pulled out, are entries of that same list.
+`core/dock.rs` controls dock items and ordering; `shell/layout.rs` (`Dock`, `cells`) computes geometry for any screen edge. Drop gaps for dragged files and closing gaps for removed items are represented as entries in the same list.
 
-- **Growing under the pointer** is a sum the compositor does (`compose/parts.rs`, `Lens`): the program passes on where the pointer is,
-  and every icon finds its size and place by itself. Hits and names use the same sum, in `core`.
-- **Minimised windows** are live pictures from the window manager. Windows asks the shell where a minimised window goes (`HSHELL_GETMINRECT`);
-  the answer is the place in the dock, so its own animation flies there. The way a Mac squeezes them is not possible: the picture of a foreign
-  window can be moved, cut and faded, but not bent.
-- **A fan** follows a curve measured on a Mac: `x = 0.04 i + 0.0104 i²` steps to the right, and each thing leans as the curve does there.
-  It is painted leaning, so it is sharp at rest, and turned back by the compositor only while it comes out. A click is turned back before it is
-  compared with the straight box.
-- **Folders** are watched, not polled. Their pictures are dropped as soon as no folder is open.
-- **Apps without a window** are found by their processes, only every so often, and only for apps that are in the dock.
+- **Magnification** is computed inside the compositor (`compose/parts.rs`, `Lens`): Rancor updates only the pointer coordinate, and each icon derives its own position and size. Hit testing and accessible names reuse the same formula from `core`.
+- **Minimized windows** render as live DWM thumbnails. Responding to `HSHELL_GETMINRECT` returns the dock slot rectangle so Windows' minimize animation targets the dock. True macOS-style genie distortion is unavailable because foreign window thumbnails can only be moved, clipped, and faded—not warped.
+- **Fan layout** follows a curve measured on macOS: `x = 0.04 i + 0.0104 i²` steps right, with each item tilted along the tangent. Items are painted pre-rotated so they remain crisp at rest, and un-rotated by the compositor only while animating open. Clicks are inverse-rotated before hit testing against the unrotated box.
+- **Folders** use filesystem watchers rather than polling; their thumbnails are freed when no folder view is open.
+- **Windowless apps** are matched by process list periodically, and only for apps pinned in the dock.
 
-What Windows does not tell: progress on the icon of another program, and what another program would put into its menu in the dock.
+Windows does not expose other apps' taskbar progress bars or custom dock context-menu items.
 
 ## Menus of other programs
 
-There are two kinds. A classic program has a menu that Windows keeps for it, and `GetMenu` gives it to everybody, so `platform/menus.rs` reads
-the names without asking the program. Before one is opened the program gets `WM_INITMENUPOPUP`, as it would from a click, because that is when
-many fill in or grey out things. This happens on a thread of its own with a limit of a quarter of a second: a program that hangs shows what it
-had. What is chosen goes back as `WM_COMMAND` with the number of the line.
+Two mechanisms cover external app menus:
 
-The others, which are most of the new ones, draw their menus themselves and tell nobody. For those `core/menus.txt` says which keys they answer
-to, sorted into menus by program. UI Automation could read some of them, but only while they are open on the screen, and asking makes browsers
-and everything built on them work for screen readers all the time, which costs them speed. A program that runs as administrator takes neither
-messages nor keys from us, and Rancor says so.
+1. **Classic Win32 menus.** Windows owns the menu structure, so `platform/menus.rs` reads it via `GetMenu` without asking the target app. Before displaying a submenu, Rancor sends `WM_INITMENUPOPUP` (just like a real click) so the app can populate or disable entries. That call runs on a worker thread with a 250 ms timeout so a hung app falls back to its previous menu state. Selecting an item posts `WM_COMMAND` with its command ID.
+2. **Custom-drawn menus.** Most modern apps draw their own menus and expose nothing via Win32. `core/menus.txt` maps their menu structure to keyboard shortcuts per application. UI Automation could inspect some of them, but only while visibly open—and querying it forces browsers and apps built on them into persistent accessibility mode, slowing them down.
+
+Elevated programs refuse both messages and synthesized keystrokes from Rancor; the UI tells the user when this happens.
 
 ## Notification Centre
 
-`views/centre.rs` first makes a plan, a list of places and what stands there, and both the height of the panel and the painting come from that
-plan, so they cannot disagree. Small widgets fill the gap next to the last small one even when a wide one comes between. The cards are the
-same ones the home panel of the Pill style has. While widgets are put in order, nothing inside them can be pressed.
+`views/centre.rs` builds a layout plan first—a list of slots and items—then computes both panel height and rendering from that same plan so they cannot diverge. Small widgets backfill gaps next to prior small widgets even across an intervening wide widget. Cards are shared with the Pill style's home panel. Drag-reordering disables interaction inside widgets while active.
 
 ## All windows
 
-- `mission.rs` makes one window per screen, right below the bar. It first shows exactly what is there: the live picture of the
-  desktop window (`Progman`) and of every other window at its own place. Only when that has been on the screen for a frame does
-  anything move, so nothing jumps. On the way back the chosen window comes to the front below the pictures.
-- `compose/stage.rs` hands every flight to the compositor as a curve of cubic pieces taken from the spring. The program sleeps
-  meanwhile. A flight that is interrupted goes on from where it is, with the speed it has.
-- `core/mission.rs` decides the places. The windows are split into rows by their height on the desktop, sorted from the left, and
-  the split that leaves them largest wins. When the strip of desktops opens they only move closer and keep their order.
-- Pictures of other windows without square corners need `DwmpCreateSharedThumbnailVisual`, which is not documented. Without it
-  Windows' own view opens instead.
-- Virtual desktops (`platform/desks.rs`): only the question which desktop a window is on is documented. The rest uses interfaces of
-  the shell, asked for by the id of the version we know. Windows changes the id with every change of the interface, so a version
-  we do not know gives nothing, and then the shortcuts of Windows are pressed and windows cannot be moved. Explorer is another
-  process, so all of it runs on a thread of its own, started when it is first wanted.
+- `mission.rs` creates one overlay window per monitor just below the bar. It first presents live thumbnails of the desktop (`Progman`) and every window in their exact current positions for one frame before animating anything, preventing visual pops. On exit, the chosen window rises underneath the thumbnails.
+- `compose/stage.rs` bakes each spring trajectory into piecewise cubic curves for the compositor so the main process sleeps during motion. Interrupted flights continue from their current position and velocity.
+- `core/mission.rs` computes placement by bucketing windows into rows by vertical position, sorting left-to-right, and picking the split that maximizes window size. Opening the virtual desktop strip simply compacts the grid while preserving order.
+- Rounded-corner thumbnails of foreign windows require the undocumented `DwmpCreateSharedThumbnailVisual`. If unavailable, Rancor falls back to Windows' native view.
+- Virtual desktops (`platform/desks.rs`): only querying which desktop a window belongs to is documented. Everything else relies on shell COM interfaces identified by versioned GUIDs. Microsoft changes these GUIDs whenever interfaces change; unrecognized builds disable window moves and fall back to Windows keyboard shortcuts. Because calls talk to Explorer out-of-process, everything runs on a lazily started worker thread.
 
 ## Pictures of the screen
 
-- `snap.rs` takes the pictures of all screens before it shows anything, so an open menu is in them, and lays each in a window over
-  its own screen. What is chosen is cut out of that picture: it is what was seen, whatever has moved since. The dark around the box is four plain
-  surfaces that the compositor cuts to size, so pulling paints nothing but the size.
-- A window that nothing lies on is cut out of the same picture, glass and all. Another one is asked to paint itself (`PrintWindow`), which
-  gets everything but what is seen through its glass.
-- Saving, copying and reading text happen on a thread. The reading is done by `Windows.Media.Ocr`, which works on the computer itself, in
-  the languages Windows is set to.
-- The overlay has the keyboard while it is open. When it goes, whoever had it gets it back.
-- A long page is made on a thread (`platform/roll.rs`): turn the wheel, wait until the picture rests, take it, and let `core/stitch.rs` find how far
-  the rows have moved. It compares rows by a few sums, leaves out columns that never move (a wallpaper next to the page), and keeps a header or
-  footer that stands still only once. If it loses the thread, it scrolls half as far. It ends when nothing moves any more, or when the user moves
-  the mouse. The frame around the area is left out of the pictures by Windows itself.
+- `snap.rs` captures every monitor *before* showing any overlay so open menus are preserved, then places each capture over its monitor. Selections crop from that frozen bitmap rather than live screen state. The dimmed mask around the selection consists of four solid compositor surfaces resized during drag, avoiding repaints.
+- An unobstructed window is cropped directly from the capture (including glass). Obscured windows are asked to paint via `PrintWindow`, which omits backdrop transparency.
+- Saving, copying, and OCR run on worker threads. OCR uses `Windows.Media.Ocr` locally with Windows' installed languages.
+- The capture overlay owns focus while open and restores focus to the prior window on exit.
+- **Scrolling screenshots** run on a worker thread (`platform/roll.rs`): scroll the wheel, wait for the image to settle, capture, and pass to `core/stitch.rs` to detect vertical offset. Row matching compares compact row sums, ignores static columns (such as wallpaper flanking a document), and keeps fixed headers/footers only once. If alignment fails, step size halves. Capture stops when the image stops moving or the user moves the mouse. Windows excludes the selection border itself from the capture.
 
 ## Finding the pointer
 
-`platform/seek.rs` hears the raw movements of the mouse, no more than a hundred a second, and sleeps while it rests. `core/shake.rs` decides: a few quick
-turns back and forth along one line, without a button held. The large pointer is a small window of ours that grows with a spring, while the real one is
-made empty. The program that watches over Rancor gives the real one back, should Rancor end in between.
+`platform/seek.rs` reads raw mouse input, throttled to at most 100 events/second, and sleeps when idle. `core/shake.rs` triggers on rapid back-and-forth movement along a single axis with no buttons held. The enlarged cursor is a small Rancor window scaled by a spring while the system cursor is replaced with a blank one; the taskbar guard restores the real cursor if Rancor terminates abruptly.
 
-The same listener hears when text may have been marked, as Windows tells only one window of a program about the mouse: `letters::Marking` knows the pull and the double click.
+Because Windows only delivers mouse events to a program's own windows, the same raw-input listener detects drag-selects and double-clicks that may have highlighted text (`letters::Marking`).
 
 ## Marked text and letters
 
-`platform/reader.rs` asks UI Automation, the way screen readers do, on a thread that sleeps until somebody asks. For marked text it goes from the thing with the keyboard upwards to the
-first one that has text, and wants its selection. Nothing goes through the clipboard. A field for a password ends it at once, and so does a program on the list. What was marked must lie close to where the
-mouse was, as it may have been marked long ago. A browser begins to describe its pages only when asked for the first time, so it is asked again for about a second. `textbar.rs` shows the bar; it goes
-with the next key, click or turn of the wheel, and fades with the distance of the pointer.
+`platform/reader.rs` queries UI Automation on an idle-sleeping worker thread. For marked text, it walks upward from the focused element to the first text-bearing ancestor and reads its selection without touching the clipboard. Password fields and apps on the exclusion list abort immediately. Selections far from the pointer are ignored to avoid stale highlights. Because browsers lazily initialize accessibility trees on first query, Rancor retries for roughly a second. `textbar.rs` renders the floating bar, dismissing it on the next key, click, or scroll, and fading it as the pointer moves away.
 
-For the letters it looks for everything that can be clicked with one question, as each answer costs a way into the other program: 130 ms in Edge for a page with 120 links in sight, 215 ms for 460. `core/letters.rs` makes
-words of which none begins like another, throws out what lies on something else, and places the labels. Buttons and links are pressed without the pointer, everything else is clicked, and the pointer goes back.
+For hint letters, a single query fetches all clickable elements to minimize cross-process round trips (130 ms in Edge for 120 visible links; 215 ms for 460). `core/letters.rs` generates prefix-free codes, drops occluded items, and lays out labels. Buttons and links invoke via UI Automation without moving the cursor; other controls click and restore the pointer.
 
 ## Notes
 
-`core/notes.rs` is plain text with three marks at the start of a line: ☐, ☑ and •. The caret never stops in front of one. The page is laid out by
-DirectWrite as a whole (`Shared::lay`), and the same layout answers where a click falls and where the caret stands, so they cannot disagree.
-Undo keeps whole texts, one for each run of letters. Notes are written to `notes.json` a moment after the last key.
+`core/notes.rs` stores plain text with three line prefixes: `☐`, `☑`, and `•`. The caret is blocked from landing before a prefix. DirectWrite lays out the entire note once (`Shared::lay`), and both hit testing and caret placement query that same layout so they always agree. Undo stores whole-text snapshots grouped by typing runs. Changes flush to `notes.json` shortly after typing pauses.
 
 ## Something new out of a file
 
-`craft.rs` is the one list of what can be made of a file; ring, menus, search and preview all show it. Films, sounds and cutting out run in a process of their own, because a strange file may bring a decoder
-down, and because they can be stopped that way. The result is written next to its place and only then gets its name.
+`craft.rs` defines the single catalog of file conversions used across the ring, context menus, search, and Preview. Video, audio, and background-cutout jobs run in separate helper processes so a malformed file cannot crash the shell and cancellation can kill the process cleanly. Outputs are written to a temporary neighbor and atomically renamed on completion.
 
-`platform/remake.rs` reads and writes films with Media Foundation; the pictures stay on the graphics card. How good a film may be so that it fits below a size is worked out in `core/media.rs`, and if it still came
-out too large it is made once more. `platform/paper.rs` changes PDFs with `lopdf` and leaves what is on a page alone. `paper::Signature` is locked with the key of the Windows account. Scans are read by the text recognition of
-Windows, and the words lie invisibly on the page. `platform/cutout.rs` runs two small models with the machine learning of Windows; they are fetched once, after a question, and compared with their SHA-256.
+`platform/remake.rs` transcodes video with Media Foundation, keeping frames on the GPU. `core/media.rs` estimates bitrates for target file sizes and retries once if output exceeds the limit. `platform/paper.rs` edits PDFs with `lopdf` while preserving existing page content; `paper::Signature` is protected with the user's Windows account key. Scanned PDFs run through Windows OCR and embed invisible searchable text. `platform/cutout.rs` runs two small Windows ML models, downloaded only after prompting and verified by SHA-256.
 
 ## The board
 
-`core/board.rs` reads and writes the format of Excalidraw. What a file says that Rancor does not know is kept, and what was not changed is written back as it was. `files/canvas.rs` paints square pieces of
-the page and lets the compositor move and scale them, so moving about costs nothing even with thousands of things. Boards lie in *Documents → Boards* and save themselves.
+`core/board.rs` reads and writes the Excalidraw format, preserving unknown fields and serializing untouched elements verbatim. `files/canvas.rs` tiles the canvas into squares shifted and scaled by the compositor, keeping pan/zoom fast even with thousands of items. Boards autosave in *Documents → Boards*.
 
-A stroke of the pen that ends with the pen held still for half a second becomes what it was meant to be: `board::meant` measures how far it is from a line, a box, a
-diamond and an oval, and leaves everything else alone. The stroke stays in the history, so one step back returns it.
+Holding a pen stroke still for 500 ms snaps it to a recognized shape: `board::meant` tests closeness to a line, rectangle, diamond, or ellipse, leaving freehand strokes untouched. The original stroke stays in undo history so one undo reverts snapping.
 
-Cards that open keep their address in the `link` of the format. `board::goal` decides where a link may lead: to a page, or to a file on a drive of this computer. Boards
-come from other people as well, so network paths and every other kind of address lead nowhere, and what would run is shown in its folder instead of started. The title
-bar says where a link leads before it is pressed.
+Clickable cards store their target in Excalidraw's `link` field. `board::goal` restricts links to web URLs or files on local drives. Because boards can come from untrusted sources, network paths and other URI schemes are blocked, and executables open their containing folder instead of running. The title bar previews the destination before a click.
 
-While a profile is on, Win+Shift+B opens the board with its name (`shared_board` switches that off). For Dev it is the folder with code whose name is in the title of the
-window in front, or else the first one.
+When a profile is active, Win+Shift+B opens that profile's board (unless `shared_board` disables it). Under the Dev profile, it matches the repository folder whose name appears in the active window's title, falling back to the first repo.
 
 ## Films of the screen
 
-The film itself never changes: clicks and the way of the pointer are noted beside it, and the zooms are made from that in the preview, where they can be moved. Keys and camera are windows on the screen (`filming.rs`), so they
-are simply in the picture. Only keys with Ctrl, Alt or Win and the ones that write nothing are shown, never what is typed. The last 30 seconds are already encoded and lie in memory (`core/film.rs`, `Tape`); a whole picture every
-second is where a film can begin.
+Recordings stay raw: pointer paths and clicks are logged alongside the video, and Preview applies (and lets you move or remove) zooms during playback. Key-press and webcam overlays (`filming.rs`) are ordinary on-screen windows captured directly into the video. Only modifier combos (Ctrl, Alt, Win) and non-printing keys appear—typed text is never shown. Replay buffers keep the last 30 seconds already encoded in memory (`core/film.rs`, `Tape`), with a keyframe every second for clean start points.
 
 ## Rules for folders
 
-`core/rules.rs` plans, `rules.rs` does it. A plan needs only the list of a folder, so what the settings show and what happens is the same thing. A watcher per folder sleeps until something changes, a timer waits for
-the next file to be old enough. A file somebody has put back is left alone from then on.
+`core/rules.rs` generates action plans; `rules.rs` executes them. Planning only needs a directory listing, ensuring Settings previews match execution identically. One watcher per folder sleeps until files change, and a timer waits for the next file to cross its age threshold. Any file the user restores manually is skipped going forward.
 
 ## Drawing on a picture
 
-`core/marks.rs` knows the marks, in pixels of the picture, and what they were before each change; undo swaps whole states, as there are
-never many. `files/ink.rs` paints them on layers that hang on the picture and are moved and scaled with it: one with all marks at rest, and
-one with the mark that is being changed, no larger than that mark. The file is painted once more in full size when it is saved, and only by
-then replaces the old one. A blur is made of a few averages, at least 18 pixels each, so what was there cannot be worked out from it.
+`core/marks.rs` tracks annotations in image-pixel coordinates with whole-state undo snapshots (count is always small). `files/ink.rs` keeps two compositor-tracked layers: one cached layer for committed marks and one bounded to the currently dragged mark. Full-resolution rendering runs only on save, atomically replacing the original file. Blur redaction averages blocks at least 18 pixels wide so underlying content cannot be reconstructed.
 
 ## Files and Preview
 
-Both are windows of their own in a process of their own (`shell/files`), with the same painter and the same springs. Content that is higher
-than the window is painted in bands, and only those near the view exist (`scroll.rs`). Everything slow, such as listing, sizes and pictures, is
-done by workers, and what has been scrolled past is not painted any more.
+Both run as separate windows in their own process (`shell/files`), sharing the shell's renderer and springs. Tall content is rendered in bands, instantiating only bands near the viewport (`scroll.rs`). Slow work (directory listing, folder sizes, thumbnails) runs on worker threads, skipping off-screen items.
 
-A window always has one folder that the keyboard is in, whatever the view. In columns (`files/columns.rs`) that is one of them, and those to
-its left and the one to its right only show their folders. When one of them is clicked, it trades places with the first: nothing is read
-again, and the columns glide only as far as is needed to keep the chosen folder and what is in it in sight.
+Each window tracks a single active keyboard folder regardless of view mode. In column view (`files/columns.rs`), clicking an adjacent column swaps it with the active column without re-reading anything, scrolling just enough to keep the selection and its contents visible.
 
-Tags live in `tags.json`, not in the files, so nothing is written into anybody's documents and it works on every disk. Beside the path is
-the number the disk gave the file. When a file with a tag is not where it was, it is looked for by that number, so a tag survives
-renaming and moving in other programs too, as long as the file stays on the same disk. Copies and files on other disks begin without.
+Tags live in `tags.json` rather than file metadata, keeping user files untouched across every filesystem. Each entry stores both the path and the filesystem file ID; if a tagged file goes missing, Rancor resolves it by ID so tags survive external renames and moves on the same volume. Copies and cross-volume moves start untagged.
 
 ## Small programs
 
-App centre, Terminal, Photos, Calendar, Player, Text, Clock, Calculator, Voice memos, Camera and the Assistant are windows of a second process of the same program (`--app <name>`), shared by all that are
-open and gone with the last one. The bar never waits for them, and they may fall without it. Terminal and Text share one of their own, so an update of the rest does not end what runs in them.
+The eleven built-in apps—App centre, Terminal, Photos, Calendar, Player, Text, Clock, Calculator, Voice memos, Camera, and Assistant—run inside a secondary process (`--app <name>`) shared across open apps and exiting when the last window closes. The bar never blocks on them, and a crash cannot take down the shell. Terminal and Text share a dedicated process of their own so updating the other apps does not kill running sessions.
 
-- **One frame.** `files/room.rs` owns the window, the side bar, the bar at the top, the scrolling page, menus, fields and keys. A program (`Body`) says what stands where, once, as a list
-  (`sheet.rs`): it is painted from that list, and what can be clicked or read aloud is found in it. Only what can be seen is painted.
-- **Terminal.** Windows' console engine (ConPTY, `platform/pty.rs`) runs the program, and Ghostty's engine turns its bytes into rows (`crates/vt`). Keys go back exactly as pressed for programs that ask
-  for it. The history is packed after three quiet seconds. A program may put text on the clipboard only while its tab is the one in front. `tools/ghostty.sh` builds the engine from fixed
-  sources whose SHA-256 it checks.
-- **Photos.** Small pictures of everything lie in one file, mapped into memory. What can be seen is made first. The nearest city comes from a packed list of GeoNames in the program, never from the network.
-- **Calendar.** A copy of every calendar lies on the disk; a change is shown at once, written down, and then sent with the server's own mark of the last version. If somebody else was faster, theirs counts,
-  and you are told that yours was not taken. Passwords are sealed by Windows for the account.
-- **Text.** The file is a list of lines with every step back; unsaved text goes to the disk a second after you stop. A file somebody else changed is never overwritten without a question.
-- **Clock.** Windows' list of tasks starts us for an alarm and wakes the computer, so nothing of ours has to run and wait.
-- **Player.** The next song is opened early and joined on. **Voice memos** lie on the disk as they are recorded and are made small afterwards. **Camera** switches the camera off when its window goes.
-- **App centre.** Windows' winget does everything through its COM interface; we show what it says. Administrator questions are Windows' own.
+- **Shared frame.** `files/room.rs` manages the window, sidebar, top bar, scrolling page, menus, fields, and keyboard input. Each app (`Body`) emits a flat display list (`sheet.rs`) used for rendering, hit testing, and screen readers; only visible items draw.
+- **Terminal.** Hosts shells via ConPTY (`platform/pty.rs`) and parses output with Ghostty's engine (`crates/vt`). Key encoding preserves exact presses for programs requesting it. Scrollback compresses after three idle seconds. Apps may write the clipboard only while their tab is active. `tools/ghostty.sh` builds Ghostty from pinned sources verified by SHA-256.
+- **Photos.** Stores thumbnails in a single memory-mapped file, generating visible items first. Nearest-city lookup uses a bundled GeoNames table offline—never the network.
+- **Calendar.** Caches calendars locally; edits display immediately, persist locally, and upload with the server's version token. On conflict, the server copy wins and the user is notified that their edit was rejected. Credentials are sealed with Windows' per-account protection.
+- **Text.** Represents files as a line list with full undo history. Unsaved changes flush one second after typing stops. External modifications are never overwritten silently.
+- **Clock.** Alarms register with Windows Task Scheduler to wake the system when due, so Rancor does not need to stay running.
+- **Player.** Pre-opens the next track for gapless transitions. **Voice memos** record raw to disk and compress afterward. **Camera** turns off the device as soon as its window closes.
+- **App centre.** Drives winget via COM, displaying its output and delegating elevation prompts to Windows.
 
 ## Settings of Windows
 
-`platform/knobs/` has one file for each page: what Windows says now, and one function for each switch. What Windows keeps for itself (sign-in, adding an account, a VPN password) opens there. `EVERY` in
-`views/windows.rs` is the list of all pages Windows has; the search finds them too, and a test makes sure each has a translation.
+`platform/knobs/` has one module per settings page with readers for current state and setters for each toggle. Windows-only flows (sign-in, adding accounts, VPN passwords) open Windows' own UI. `EVERY` in `views/windows.rs` lists every Windows settings page for search indexing, and a test verifies each entry has a translation.
 
 ## Design
 
-- **One accent.** Colour means that something is on, chosen or needs you. All the rest is text in three strengths on glass.
-- **Lists are cards** with a line between rows, titles above them, and what a row does at its right end. Choices of up to four are a
-  row of segments, longer ones are a menu.
-- **Corners belong together:** what lies in something has its radius minus the distance to the edge.
-- **A press answers at once,** in under a frame: it gets darker, it does not wait for the release. Menus open with the press.
-- **Coming is slower than going.** What appears moves by the same small distance, however large it is, and what leaves never swings.
-- **Nothing draws attention without a reason.** Icons hop when an app starts, wants something, or a download is there, and at no other time.
-- **What has an end shows it.** Under a finger the content gives a little beyond it and draws back (`motion::Slack`).
-- Everything can be reached with the keyboard, is named for screen readers, and arrives without movement when Windows is told to animate nothing.
+- **One accent.** Color indicates active state, selection, or attention. Everything else uses three text strengths over glass.
+- **Cards for lists.** Rows separated by dividers, headings above, actions aligned right. Choices of up to four items use segmented controls; longer lists use menus.
+- **Nested radii.** Inner elements subtract their inset from the outer corner radius.
+- **Immediate press feedback.** Controls darken on press in under a frame rather than waiting for release; menus open on press.
+- **Asymmetric motion.** Arrivals move a fixed small distance regardless of element size and take longer than exits; exits never bounce.
+- **Earned motion.** Icons hop only when an app starts, requests attention, or finishes a download.
+- **Bounded scrolling.** Touch scrolling stretches slightly past content edges and rebounds (`motion::Slack`).
+- Everything is keyboard-accessible, named for screen readers, and skips motion when Windows disables animations.
 
 ## Moving windows
 
-A preview dragged out of the bar becomes a card of its own (`Overlay::haul`). It follows the pointer without a spring, on every
-screen it touches, so between two screens each shows its part. The outline is where the window will go; no outline means that
-letting go changes nothing: over the bar, over the place the preview came from, or on the same screen for a maximised window.
+Dragging a preview out of the bar creates a floating card (`Overlay::haul`) that tracks the pointer without a spring across every monitor it overlaps. An outline indicates where the window will land; no outline means releasing is a no-op (over the bar, over its origin slot, or on the same monitor for a maximized window).
 
-`wins::landing` works that out from the window as it is now, and `wins::move_to` does it. An ordinary window keeps its size,
-corrected for the scale of the other screen, and its invisible edges do not count. A maximised one has to be restored first:
-Windows keeps it on its screen otherwise. Everything is posted, never sent, so a program that hangs cannot take the bar with it.
+`wins::landing` computes the destination from current window bounds, and `wins::move_to` applies it. Normal windows preserve size adjusted for target monitor DPI, excluding invisible shadow borders. Maximized windows restore first because Windows otherwise keeps them pinned to their original monitor. Messages are posted, never sent, so a hung app cannot stall the bar.
 
-The live picture is moved, not registered again, or it would blink with every step of the mouse.
+Live thumbnails are repositioned in place rather than re-registered, preventing flicker during drags.
 
 ## Notification-area icons
 
-Programs send their icons to the window of class `Shell_TrayWnd`. Rancor has one of the same name in front of Explorer's, reads each request, and
-passes it on unchanged, so Explorer stays up to date and takes over without a gap when Rancor ends. The layout of those requests is
-not documented by Microsoft; the notes of the [ManagedShell](https://github.com/cairoshell/ManagedShell) project (Apache-2.0) were the source.
-The parser accepts any bytes without panicking.
+Apps send tray icon messages to `Shell_TrayWnd`. Rancor places a window with that class in front of Explorer's, parses incoming messages, and forwards them untouched so Explorer stays synchronized and takes over seamlessly when Rancor exits. The wire format is undocumented; parsing derives from [ManagedShell](https://github.com/cairoshell/ManagedShell) (Apache-2.0) and handles arbitrary bytes without panicking.
 
 ## Limits and faces
 
-Plan limits are read, never asked for. `core/usage.rs` turns each source into the same accounts: the files T3 Code refreshes in
-`~/.t3/caches` (only the limits; the rest of those files is left alone), the sessions Codex writes down, what Claude Code hands to its status
-line, and files or addresses in a format of our own. The same account from two sources is one account, with the newer numbers. An
-account T3 Code has not refreshed for a day longer than the others is a leftover and is not shown. Numbers, bars and rings say what is left, unless the settings ask for what is used.
+Plan limits are read passively, never polled from external APIs. `core/usage.rs` normalizes each source into a common account model: T3 Code caches in `~/.t3/caches` (limits only; other fields are ignored), Codex session logs, Claude Code status-line input, and custom files/endpoints. Matching accounts merge across sources, keeping the newer values. A T3 Code cache more than a day staler than the others is treated as stale and hidden. UI values show remaining quota unless Settings asks for used quota.
 
-The agents of T3 Code come from its database, `userdata/statev2.sqlite`. It is opened read-only and only for the length of one query (3 ms on a
-database of 1.2 GB), because T3 Code replaces the file when it tidies up, and only after its write-ahead log has changed. The query asks for
-titles and states, never for messages. `core/agents.rs` decides what they mean, by the rules T3 Code applies itself. A database this does not
-understand is the same as none.
+T3 Code agents are read from `userdata/statev2.sqlite`, opened read-only for the duration of a single query (3 ms on a 1.2 GB database) only after its WAL changes—because T3 Code replaces the file during compaction. Queries read only titles and states, never message bodies. `core/agents.rs` applies T3 Code's own state rules; unrecognized schemas behave as if no database exists.
 
-Windows gives other programs the words of a notification but not its picture. That is in the original text, which Windows keeps in
-`wpndatabase.db`; it is opened read-only, with the SQLite that comes with Windows, and only when there is a new notification. If that ever stops working, the icon of the app
-is shown instead.
+Windows supplies notification text to third-party apps but omits notification images. Rancor reads the original payload from `wpndatabase.db` read-only using Windows' built-in SQLite whenever a new notification arrives, falling back to the app icon if that stops working.
 
 ## Uninstalling
 
-Windows has a list of apps and a list of uninstallers, and nothing that ties one to the other. `core/removal.rs` does, by the name without its
-version, the program the entry shows as its icon, and the folder. A folder that holds several entries proves nothing, and two entries that fit equally
-well are none. Then, and for everything without an entry, the menu leads to *Installed apps* in the settings of Windows.
+Windows exposes installed apps and uninstaller entries separately with no direct link. `core/removal.rs` matches them by version-stripped name, icon executable, and install directory. Shared folders prove nothing, and ambiguous ties yield no match. Unmatched items fall back to *Installed apps* in Windows Settings.
 
-Packages are removed by Windows directly, games by Steam, and the rest by their own uninstaller. Quite a few of those ask nothing, so Rancor does, and
-names what the entry says: “Git”, not the “Git Bash” that was clicked. As uninstallers copy themselves elsewhere and end at once, the end of the
-process means nothing. An app counts as gone when its entry is, and only then do its pins go.
+Packaged apps are removed by Windows, Steam games by Steam, and other apps by their own uninstaller. Because many uninstallers run silently, Rancor prompts first using the uninstaller's display name (e.g., "Git" rather than the clicked "Git Bash"). Because uninstallers often copy themselves elsewhere and exit immediately, process exit does not mean completion; an app is treated as removed (and its pins dropped) only once its registry entry disappears.
 
 ## Updating
 
-`shell/update.rs` does it, `core/release.rs` reads what GitHub says. Which repository to ask is put in while building, from `RANCOR_REPO`; the release
-workflow sets it, and a copy built by hand has none and never asks. Rancor looks 40 seconds after it starts and every six hours, and shows a card
-with what was added and improved. *Later* asks again the next day, *Skip* never for that version, and one that failed to install counts as skipped.
-Only if the user says so does it install by itself: when nobody has been at the computer for a while, and not during a game, a film, a call or a
-recording (`release::Memory::may`).
+`shell/update.rs` manages updates and `core/release.rs` parses GitHub metadata. The target repository is compiled in from `RANCOR_REPO` by the release workflow; manual builds leave it empty and never check for updates. Rancor checks 40 seconds after launch and every six hours, presenting additions and improvements. *Later* postpones until the next day, *Skip* ignores that version permanently, and failed installs count as skipped. Auto-install runs only when opted in, after idle time, and never during games, video playback, calls, or recordings (`release::Memory::may`).
 
-A release counts if it is neither a draft nor a preview, its number is higher, and it has a file `rancor.exe` in this repository with a
-SHA-256 sum. The sum is the one GitHub works out for every uploaded file, and nothing is run before it matches. It guards against a broken
-download. Against somebody who can publish releases here there is a signature: `rancor.exe.sig`, ECDSA over P-256, of the version and the sum together, so an
-old file cannot come back under a new number. The public key is in `core/release.rs` (a fork gives its own as `RANCOR_KEY`), `platform/sign.rs` checks it
-with what Windows has for that, and a release without the file is not offered. The private key is on no server.
+A release qualifies only if it is not a draft or prerelease, has a higher version number, and contains `rancor.exe` with a GitHub-computed SHA-256 digest. That digest guards against corrupted downloads and must match before execution. To defend against a compromised release account, `rancor.exe.sig` holds an ECDSA P-256 signature over the version and digest combined (preventing replay of old binaries under higher version numbers). The public key lives in `core/release.rs` (forks override it via `RANCOR_KEY`), verified via Windows crypto APIs in `platform/sign.rs`; unsigned releases are never offered. The private key is never stored on any server.
 
-A running program cannot be overwritten, but it can be renamed. So:
+Because running executables cannot be overwritten, updates use renames:
 
-1. The download goes next to the program as `rancor.new.exe`, and has to answer `--version` with `Rancor x.y.z`, the version it was announced as.
-   A file for another processor, or one that a virus scanner took away, fails here, while nothing has changed yet.
-2. The program is renamed to `rancor.old.exe`, the new one to `rancor.exe`.
-3. `rancor.old.exe --handover` waits for the running copy to end, starts the new one and watches it for 20 seconds. If it ends badly or has no
-   windows by then, the names are changed back, the old version starts, and says what happened.
-4. The new copy deletes `rancor.old.exe` once that is over.
+1. Download to `rancor.new.exe` beside the binary and verify `--version` prints `Rancor x.y.z` matching the release. Architecture mismatches or antivirus removals abort here before touching the live binary.
+2. Rename `rancor.exe` to `rancor.old.exe`, and `rancor.new.exe` to `rancor.exe`.
+3. `rancor.old.exe --handover` waits for the old process to exit, launches the new binary, and monitors it for 20 seconds. If it crashes or fails to open windows, it reverts the names, restarts the old version, and reports the error.
+4. Once handover succeeds, the new process deletes `rancor.old.exe`.
 
-The other file of a release, `rancor-setup.exe`, is the same program: by its name it knows that it should install itself. Files that a browser fetched
-carry a mark, and a copy inherits it, so Windows would ask about Rancor at every start; installing takes the mark off the copy.
+`rancor-setup.exe` is the same binary, recognizing from its filename that it should install itself. Browser downloads carry a Zone.Identifier mark that would trigger warnings on every launch; installation strips that mark from the copied binary.
 
-`site/install.ps1` does the same from one line in a terminal: it takes the setup of the latest release, compares its sum, and starts it with `--install`,
-which asks nothing. What PowerShell fetches carries no mark, so Windows does not ask about the publisher there; the sum guards only against a broken download.
+`site/install.ps1` provides a one-line terminal installer: it fetches the latest setup binary, verifies its SHA-256 digest, and runs it silently with `--install`. PowerShell downloads carry no browser mark; the digest protects only against corrupt downloads.
 
-So two things have to stay as they are, because older versions rely on them: the name of the file in a release, and the answer to `--version`.
+Two external contracts must never break because older versions depend on them: the release asset filename (`rancor.exe`) and the `--version` output format.
 
-GitHub answers “not found” for a repository that is not public. In that case Rancor asks `gh`, GitHub's own command line tool, if it is installed;
-it signs in by itself, and Rancor never sees a token.
+For private repositories where GitHub returns "not found", Rancor falls back to the `gh` CLI if installed; `gh` handles its own authentication and Rancor never sees a token.
 
 ## Profiles
 
-A profile (`core/profile.rs`) says what should be different, and everything it does not mention stays. Before one goes on, the shell keeps how those things were;
-when it goes off, exactly these go back, but not what the user has changed since. What was kept is on the disk, so after a crash or a power cut the next start still knows
-what to put back. The power mode goes back whenever Rancor ends. One that came by itself also goes by itself, and one that was taken off by hand stays off until its reason comes anew.
-Ports and repositories are looked at only while the panel is open. The branch comes from `git` itself, if there is one.
+A profile (`core/profile.rs`) overrides only the properties it specifies. Before activation, the shell snapshots prior values; on deactivation, it restores only those values—leaving anything the user modified manually in the meantime. Snapshots persist on disk so recovery works after a crash or power cut. Power mode always resets when Rancor exits. Automatically triggered profiles deactivate automatically when their trigger clears; manually deactivated ones stay off until the trigger recurs. Listening ports and git repositories are scanned only while the profile panel is open, calling `git` when present for branch names.
 
 ## Tools at the pointer
 
-`ring.rs` is one window for four things: tools, files, places for a window, and the name of a file. The hook for the mouse exists only while the
-Windows key is down. What is being dragged is not known before something is asked to take it, so for a moment there is a small window under the
-pointer that says yes and never takes anything. What the ring does with files goes through `work`, which keeps how to undo it. The shelf (`basket.rs`) holds
-paths, not files.
+`ring.rs` uses one window for four modes: tools, file actions, window placement, and file naming. The mouse hook installs only while the Windows key is held. Because dragged content type is unknown until queried as a drop target, a tiny temporary window beneath the cursor accepts probes without taking ownership. File actions route through `work` for undo support. The shelf (`basket.rs`) stores file paths, not copies.
 
-`core/plain.rs` understands a sentence in the search. It knows a few verbs, sizes, times and kinds of files, and says what it understood in the row, so nothing
-happens that nobody meant. There is no model behind it and nothing goes online.
+`core/plain.rs` parses plain-language search queries using a small set of verbs, sizes, times, and file types. It echoes its interpretation in the result row so unintended actions cannot happen silently. No AI model is involved and nothing leaves the computer.
 
 ## Agents
 
-An agent starts `rancor --mcp` (`shell/mcp.rs`) and speaks JSON with it. That program holds no power of its own: it calls the running Rancor over a named pipe
-(`platform/wire.rs`), which only takes calls from a program in its own folder, and asks before each step. The rules are in `core/gate.rs`, the questions and the list of
-what was done in `shell/hands.rs`. An answer waits 50 seconds at most, because agents give up on a call after a minute; then the agent is told to ask again.
+Agents spawn `rancor --mcp` (`shell/mcp.rs`) and communicate over JSON. The helper holds no privileges itself; it forwards requests over a named pipe (`platform/wire.rs`) that accepts connections only from executables in Rancor's own folder, asking permission before each action. Rules live in `core/gate.rs`; prompts and the action log live in `shell/hands.rs`. Prompts time out after 50 seconds (since most agents abort calls at 60 seconds) and instruct the agent to retry.
 
-- **Windows as text.** `platform/look.rs` reads a window the way a screen reader does, and `core/hands.rs` leaves out what says nothing. Everything that can be used has a number that stays the same.
-  After a step only what changed is said. Pressing goes through the same interface, so the window need not be in front. Real keys are the last way: they wait until the user rests, and
-  put the window and the pointer back.
-- **Risk** is read from the name of a button: send, buy, delete, in several languages. It is looked at once more right before the press, because names change. It is a safety net and
-  not a proof: a page can call a button anything.
-- **A yes counts for what was shown.** The whole request belongs to the question, so the same words with other files are another question. Numbers of things belong to one window. Paths are
-  followed to where they really lead before they are judged.
-- **Win+Esc** raises an event both sides can see, so an agent stops between two keys and not only at the next question. What runs in the room is frozen, and goes on when the agents may.
-- **Never:** password fields, sign-in and administrator windows, password managers, Rancor itself, folders of Windows, of keys and of programs' own data, and places from which things start by themselves.
+- **Windows as text.** `platform/look.rs` inspects windows via UI Automation and `core/hands.rs` strips noise. Interactive elements keep stable numeric IDs, and responses report only diffs after each action. Actions invoke through UI Automation so windows do not need focus. Synthesized keystrokes are a last resort, wait for user idle, and restore prior focus and cursor position.
+- **Risk detection.** Flags sensitive button labels (send, buy, delete) in multiple languages, re-checking immediately before clicking in case labels change. This is a safety net, not a guarantee—webpages can label buttons anything.
+- **Bound approvals.** Approvals include the full request, so identical text with different file targets triggers a fresh prompt. Element IDs are scoped to a single window, and file paths are canonicalized before policy checks.
+- **Global stop (`Win+Esc`).** Sets a cross-side event so agents halt mid-action rather than at the next prompt. Room workloads freeze until resumed.
+- **Hard exclusions.** Password fields, sign-in/UAC prompts, password managers, Rancor itself, Windows system folders, key directories, app-data folders, and autostart locations are always off-limits.
 
-The room (`platform/room.rs`) is a distribution of its own, `rancor-room`. No drive is mounted, programs of Windows cannot be started, what WSL shares between its systems is taken away
-(`fence.sh`), and nobody inside can become root. Each agent gets a systemd scope with 2 GB and a virtual screen (Xvnc on a socket, no port), and all it started ends when it leaves.
-Agents in the room run as the same user, so they are kept from Windows but not from each other. A folder opened for this time only is shut when the agent leaves.
-`cargo run -p rancor-platform --example room` sets it up and tries the known ways out.
+The agent room (`platform/room.rs`) is an isolated WSL distro named `rancor-room`. Windows drives are unmounted, Windows executable interop is disabled, WSL cross-distro sharing is stripped (`fence.sh`), and privilege escalation to root is blocked. Each agent receives a systemd scope capped at 2 GB and a socket-only Xvnc virtual display (no TCP port); exiting terminates everything it spawned. Agents inside the room share one user account, so they are isolated from Windows but not from each other. Temporarily shared folders close when the agent exits. `cargo run -p rancor-platform --example room` sets up the room and tests known escape vectors.
 
-- **Copies.** Nobody in the room can change anything but the home of `agent` and `/work`, so a copy of the room is an archive of these two and takes a moment. One is kept when an agent comes into
-  an empty room where something has changed since the last one. Going back empties both, and refuses as long as anything of Windows is still mounted there (`--example copies` tries that).
-- **T3 Code** is one more agent with a place in the room: `rancor --t3`, started by the running Rancor and ended with it, so the stop key and the live picture work for it as well. It listens on
-  the loopback only. Of what it says Rancor takes nothing but the pairing code, and writes the link itself.
+- **Snapshots.** Because agents can only modify `agent`'s home directory and `/work`, snapshots simply archive those two paths quickly. A snapshot is captured whenever an agent enters an empty room with changes since the previous snapshot. Restoring wipes both paths and refuses to proceed if any Windows mount remains (`--example copies` tests this).
+- **T3 Code.** Runs inside the room via `rancor --t3`, launched and terminated by Rancor so `Win+Esc` and live thumbnails apply to it as well. It binds to loopback only. Rancor reads only the pairing code from its output and constructs the link itself.
 
 ## The assistant
 
-`files/chat.rs` is the window, `shell/talker.rs` speaks with the model on a thread of its own, and `core/chat.rs` knows the three ways to say it: Anthropic's, the one many servers share, and
-Ollama's. A fourth is the Claude Code that is already on the computer. Keys are sealed by Windows for the account and are only ever sent to the place they were entered for.
+`files/chat.rs` provides the window, `shell/talker.rs` talks to the model on a background thread, and `core/chat.rs` implements Anthropic's API, OpenAI-compatible servers, and Ollama, plus local Claude Code as a fourth option. API keys are sealed with Windows' per-account key protection and sent only to the endpoint they were entered for.
 
-- **It has no hands of its own.** What it wants to do goes through the same door as any agent's wish (above): the same rules, the same questions, the same list, the same key that stops it. What reads
-  is free to go where the rules allow; what changes something waits for a yes in the window, with all of it shown.
-- **What it reads are not orders.** A page or a file comes to the model marked as something that was found, never as something the user said. That is a help and not a proof; the proof is that every
-  step that changes anything still needs a yes.
-- Talks stay on the computer and can be switched off. What a model runs into while it writes, such as a line that breaks, leaves what was there and says so.
+- **No separate privileges.** Every tool call routes through the same agent gate above—same policies, approval prompts, action log, and `Win+Esc` stop key. Read actions run where rules permit; write/mutating actions always pause for confirmation in the window with full arguments visible.
+- **Untrusted content tagging.** Webpages and file contents are marked as retrieved data, not user instructions. This helps reduce prompt injection, though the actual enforcement guarantee is mandatory confirmation on every state-changing step.
+- Conversations remain local and can be turned off. Mid-stream failures (such as dropped connections) preserve prior output and report the error.
 
 ## The same setup on every computer
 
-`core/same.rs` and `shell/same.rs`. Every computer writes one file of its own into a folder the user chose, such as one of OneDrive, and reads those of the others, so two never write the same one.
-Each thing carries when it was changed; the later change counts, and of a note that was changed in two places both are kept. What belongs to one computer stays there: screens, keys to
-models, which devices it knows, what agents may do. Nothing runs until Windows says that the folder has changed.
+`core/same.rs` and `shell/same.rs` sync across machines through any shared folder the user picks (such as OneDrive). Each computer writes its own separate file and reads peers' files so two machines never contend over one file. Every entry carries a modification timestamp: the newer timestamp wins, and notes edited on two machines preserve both versions. Machine-specific state stays local (displays, model API keys, paired devices, agent permissions). Sync runs only when Windows reports a folder change.
 
 ## Add-ons
 
-[ADDONS.md](ADDONS.md) says what they are for whoever writes one. `platform/cage.rs` starts the process: an AppContainer without a single right, a job with little memory and processor that may not
-start others, and only one line in and one out. `crates/js` in it runs the script. `core/addon.rs` holds what may be asked for, and `shell/addons.rs` does it, or does not. Everything is decided
-on our side of the line, so nothing in the cage has to be trusted. A widget says what it shows, not how, so none can look like a question of Windows.
+See [ADDONS.md](ADDONS.md) for the authoring guide. `platform/cage.rs` launches each script inside an AppContainer with zero capabilities, inside a job object enforcing memory/CPU caps and disallowing child processes, communicating over a single stdin/stdout pipe pair running `crates/js`. `core/addon.rs` defines permitted requests and `shell/addons.rs` enforces them on Rancor's side—nothing inside the cage is trusted. Add-ons specify content rather than styling so none can spoof Windows prompts.
 
 ## A phone and a second computer
 
-`core/link.rs`, `platform/link` and `shell/friends.rs` speak the open protocol of [KDE Connect](https://kdeconnect.kde.org), version 8, written anew from how it behaves. So an Android phone needs no
-app of ours, and two computers with Rancor use the same line.
+`core/link.rs`, `platform/link`, and `shell/friends.rs` implement version 8 of the open [KDE Connect](https://kdeconnect.kde.org) protocol from scratch based on observed behavior. Android devices use the standard KDE Connect app, and paired Rancor PCs use the same protocol.
 
-- **Knowing each other.** Each makes a certificate once; its key never leaves Windows' key store. Both show a code made from both certificates and the time. After a yes on both sides only that certificate
-  is let in. Nobody else gets an answer, except while the page is open and looks for new ones; then the name of the computer can be seen in the network.
-- **What a device may do** is a switch each, looked at when something comes and not only when it is sent. Files go to Downloads under a name without a path, and never over another one.
-- **One pointer.** A line one dot wide lies along the edge and costs nothing. When the pointer is pushed against it, two hooks take mouse and keys and send them over; they are gone as soon as it is
-  back. The hooks run on a thread that does nothing else. Ctrl+Alt+Esc always brings it back, and so does a line that breaks. A pointer never leaves while a button is held, from a game, or from a locked screen.
-- **Not here:** the sign-in screen and administrator windows of the other computer. Windows lets no program press there.
+- **Pairing.** Each host generates a certificate once, keeping the private key inside Windows' key store. Pairing displays a verification code derived from both certificates and the timestamp. Once accepted on both sides, only that certificate is allowed to connect. All other peers are ignored except while actively discovering on the Settings page, when the computer's name is visible on the local network.
+- **Permissions.** Each device capability has its own toggle, checked on incoming requests as well as outgoing ones. Incoming files land in Downloads under a stripped filename without overwriting existing files.
+- **Shared pointer.** A 1-pixel edge strip sits idle at zero cost. Crossing it attaches mouse and keyboard hooks on a dedicated thread and forwards input until the pointer returns, at which point both hooks detach. Ctrl+Alt+Esc or a dropped connection always returns control. Pointer transfer is blocked while a mouse button is held, during games, or on locked screens.
+- **Limitations.** Remote control cannot interact with the sign-in screen or elevated (UAC/admin) windows—Windows prohibits third-party input there.
 
 ## What programs leave behind
 
-Nothing in Windows says to whom a folder belongs, only its name does. `core/leftover.rs` compares it with the name, the maker and the file of the program that is
-gone. Folders of Windows, of drivers and of makers are never offered, nor what another installed program could need; a name that is only similar is offered but not ticked.
-It all goes to the Recycle Bin.
+Windows does not record which folders belong to which uninstalled app, only folder names. `core/leftover.rs` matches remaining folders against the removed program's name, publisher, and executable. Windows system folders, driver directories, manufacturer folders, and anything potentially used by another installed app are excluded. Partial name matches are shown unchecked. Removal always moves items to the Recycle Bin.
 
 ## The first minute
 
-`intro.rs` is one window over the whole screen, below the windows of the bar. It comes up before the taskbar is hidden, so it is the real desktop that gets
-torn. Three ellipses are clips for one picture of a world; they grow until nothing is left between them, and six pictures of letters fall in on
-springs. The pictures were made once by the code behind the website and weigh 260 KB together. The compositor moves all of it.
+`intro.rs` opens a full-screen window beneath the bar before hiding the taskbar, so the reveal tears apart the real desktop. Three elliptical clips reveal a world image as they expand, and six letter sprites drop in on springs. Assets are pre-rendered by the website build code (260 KB combined) and animated entirely by the compositor.
 
-While it is up, that world counts as the wallpaper: glass bends it, and colours taken from the wallpaper come from it. The questions are an ordinary panel
-(`views/welcome.rs`), so every choice can be seen on the real bar at once. When the panel goes, for whatever reason, the claws close, the pictures are
-dropped, and the old colours come back.
+While active, that world image acts as the wallpaper for glass refraction and dynamic palette colors. Setup prompts use a normal panel (`views/welcome.rs`) so every selection updates the live bar immediately. Closing the panel—for any reason—closes the claws, releases the images, and restores prior colors.
 
 ## Files
 
-In `%LOCALAPPDATA%\Rancor` (or the folder in `RANCOR_HOME`):
+Stored in `%LOCALAPPDATA%\Rancor` (or the directory set by `RANCOR_HOME`):
 
-| | |
+| File / folder | Purpose |
 |---|---|
-| `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml` |
-| `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
-| `stash` | the pictures that were copied |
-| `files.json`, `tags.json`, `dock.json` | places and pins of Files; which file has which colours; apps used lately |
-| `taskbar.txt` | there only while the taskbar is hidden |
-| `taskbar-stays.txt`, `starts.txt`, `delay.txt` | what the start after signing in needs to know |
-| `session.json` | what was open and where, if it is to be opened again |
-| `timer.json` | there only during an update: the timer that was running |
-| `update.json` | which version ran last, which one you have been told about, and those you skipped |
-| `claude.json` | the last plan limits Claude Code reported |
-| `addons` | the scripts of add-ons, and what each of them keeps |
-| `link.cer` | who this computer is for its phone and other computers; the key to it is with Windows |
-| `photos`, `calendar`, `player`, `shop`, `recordings`… | what the small programs keep: small pictures, copies of calendars, lists |
-| `rules.json` | what the folder rules did in the last week, so that it can be undone |
-| `models` | what cutting out needs, if you agreed to fetch it |
-| `crash.txt` | the last panic, if there was one; it is not sent anywhere |
+| `config.toml` | Settings; invalid values fall back individually, and unreadable files move to `config.broken.toml` |
+| `todos.json`, `events.json`, `stash.json`, `screen.json` | User data |
+| `stash` | Saved clipboard images |
+| `files.json`, `tags.json`, `dock.json` | Files places and pins, file color tags, and recently used apps |
+| `taskbar.txt` | Present only while the taskbar is hidden |
+| `taskbar-stays.txt`, `starts.txt`, `delay.txt` | State persisted across sign-in startup |
+| `session.json` | Open windows and bounds for session restore |
+| `timer.json` | Present only during an update: an active timer carried across handover |
+| `update.json` | Last run version, notified version, and skipped versions |
+| `claude.json` | Latest plan limits reported by Claude Code |
+| `addons` | Add-on scripts and their persistent `rancor.keep` data |
+| `link.cer` | Local device identity certificate for phones/PCs (private key stays in Windows' key store) |
+| `photos`, `calendar`, `player`, `shop`, `recordings`… | Data for built-in apps (thumbnails, cached calendars, lists) |
+| `rules.json` | Folder rule history from the past week for undo |
+| `models` | Optional cutout models, downloaded after consent |
+| `crash.txt` | Last panic trace, if any; never uploaded |
 
-Every file is written next to the old one and then swapped in, so a power cut leaves either the old or the new version.
+Every file writes to a temporary neighbor and swaps in atomically so a power cut leaves either the old or the new version intact.
 
 ## Trying things
 
-- `rancor --try` starts beside the taskbar and takes no keys.
-- `rancor --render <view> out.png [light] [pl] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `month`, `notes`, `jots`, `run`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`, `live-ask`, `live-room`…
-- `rancor --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
-  Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
-- `RANCOR_HOME` is the data folder. Two copies with different folders can run at once.
-- `RANCOR_SCREEN=1` uses that monitor only, counted from 0; `1,2` uses both. `RANCOR_TEST=1` is for automatic checks: the program takes neither the focus nor the clipboard, makes no sound and never switches on the camera (`RANCOR_CAMERA=<film>` stands in for it).
-- `cargo run -p rancor-platform --example probe -- <part>` prints what the platform layer sees.
+- `rancor --try` runs alongside the taskbar without seizing global hotkeys.
+- `rancor --render <view> out.png [light] [pl] [scale=1.5] [wall=picture.jpg]` renders a view with mock data and no window: `bar`, `home`, `month`, `notes`, `jots`, `run`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`, `live-ask`, `live-room`…
+- `rancor --render layers <folder> <view>…` exports layered assets (content without glass, standalone icons, and `layers.json` layout metadata). Views accept arguments such as `pill-volume:0.4` or `search:timer 10`. Website screenshots and the trailer are composited from these layers.
+- `RANCOR_HOME` overrides the data directory, allowing parallel instances.
+- `RANCOR_SCREEN=1` restricts Rancor to that 0-indexed monitor; `1,2` selects multiple. `RANCOR_TEST=1` disables focus/clipboard grabs, audio output, and camera activation (`RANCOR_CAMERA=<film>` feeds a substitute video).
+- `cargo run -p rancor-platform --example probe -- <part>` dumps what the platform layer observes.
 
 ## Left out on purpose
 
-- A model of our own, an account with us, or a shop for add-ons. Whoever wants the assistant brings a model; whoever wants an add-on gets a file.
-- Updates that install themselves without having been asked to: a shell should not restart in the middle of something.
+- No bundled AI model, Rancor user account, or add-on store. Users bring their own model and share add-on files directly.
+- No unprompted silent self-updates: a desktop shell should never restart out from under the user unasked.
