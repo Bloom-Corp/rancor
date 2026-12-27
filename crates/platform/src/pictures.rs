@@ -1,6 +1,7 @@
 //! More that can be done with pictures: read the codes in them, find faces, put several on one sheet, and WebP.
 use crate::image::{self, Pixels};
 use crate::snap;
+use rancor_core::order::Order as _;
 use rancor_core::private::{self, Kind};
 use rancor_core::{rect, Rect};
 use windows::core::*;
@@ -51,7 +52,7 @@ pub fn codes(p: &Pixels) -> Vec<Code> {
             break;
         }
     }
-    out.sort_by(|a, b| (a.r.y, a.r.x).partial_cmp(&(b.r.y, b.r.x)).unwrap_or(std::cmp::Ordering::Equal));
+    out.order_by(|a, b| (a.r.y, a.r.x).partial_cmp(&(b.r.y, b.r.x)).unwrap_or(std::cmp::Ordering::Equal));
     out
 }
 

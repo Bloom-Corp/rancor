@@ -9,6 +9,7 @@ use crate::views::topic;
 use rancor_core::addon::{self, Bad, Board, Card, Found, Kept, Name, Needs, View};
 use rancor_core::config::Piece;
 use rancor_core::i18n::tr;
+use rancor_core::order::Order as _;
 use rancor_core::ring::Tool;
 use rancor_core::store;
 use rancor_platform::cage::{self, Cage};
@@ -393,7 +394,7 @@ impl App {
                 Err(b) => s.bad.push((stem, b)),
             }
         }
-        s.all.sort_by_key(|a| a.1.name.to_lowercase());
+        s.all.order_key(|a| a.1.name.to_lowercase());
         self.dirty |= topic::ALL;
         self.after(Tick::AddOns, 200);
     }
@@ -408,7 +409,7 @@ impl App {
             v.extend(self.st.cfg.centre.widgets.iter().filter_map(name));
         }
         v.retain(|n| self.st.there(Piece::AddOn(*n)));
-        v.sort();
+        v.order();
         v.dedup();
         v
     }

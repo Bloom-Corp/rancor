@@ -1,6 +1,7 @@
 //! Language, how numbers and times are written, the country and the time zone.
 use crate::helper::{ask, Job};
 use crate::util::*;
+use rancor_core::order::Order as _;
 use windows::core::*;
 use windows::Win32::Globalization::*;
 use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
@@ -99,7 +100,7 @@ pub fn look() -> Region {
         dates.push((date.clone(), today(&date)));
         let _ = EnumDateFormatsExEx(Some(each_date), PCWSTR::null(), DATE_SHORTDATE, LPARAM(&mut dates as *mut _ as isize));
     }
-    countries.sort_by_key(|c: &(String, String)| c.1.to_lowercase());
+    countries.order_key(|c: &(String, String)| c.1.to_lowercase());
     dates.truncate(12);
     let mut zones: Vec<(String, String)> = reg_keys(HKEY_LOCAL_MACHINE, ZONES)
         .into_iter()
@@ -108,7 +109,7 @@ pub fn look() -> Region {
             Some((k, says))
         })
         .collect();
-    zones.sort_by_key(|z| z.1.clone());
+    zones.order_key(|z| z.1.clone());
     Region {
         speaks,
         writes: own(LOCALE_SLOCALIZEDDISPLAYNAME),

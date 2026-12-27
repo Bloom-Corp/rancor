@@ -10,6 +10,7 @@ use rancor_core::color::{rgb, Color, Palette};
 use rancor_core::i18n::tr;
 use rancor_core::marks::{edges, pulled, At, Edges};
 use rancor_core::media::{self, Order, Part, Zoom};
+use rancor_core::order::Order as _;
 use rancor_core::{date, rect, Rect};
 use windows::core::Result;
 
@@ -165,7 +166,7 @@ impl Reel {
                 let until = (from + 2.5).min(next);
                 if until - from >= LEAST {
                     self.zooms.push(Zoom { from, until, x: 0.5, y: 0.5, by: 1.8 });
-                    self.zooms.sort_by(|a, b| a.from.total_cmp(&b.from));
+                    self.zooms.order_by(|a, b| a.from.total_cmp(&b.from));
                     self.chosen = self.zooms.iter().position(|z| z.from == from);
                 }
             }

@@ -1,5 +1,6 @@
 //! Printers: which there are, which is used, and what waits in front of them.
 use crate::util::*;
+use rancor_core::order::Order as _;
 use windows::core::*;
 use windows::Win32::Graphics::Printing::*;
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
@@ -62,7 +63,7 @@ fn all() -> Result<Vec<Printer>> {
                 }
             })
             .collect();
-        v.sort_by_key(|p| (!p.main, p.name.to_lowercase()));
+        v.order_key(|p| (!p.main, p.name.to_lowercase()));
         Ok(v)
     }
 }

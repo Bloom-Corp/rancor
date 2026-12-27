@@ -1,5 +1,6 @@
 //! Look for what a program left behind. `rancor_core::leftover` says which folders are its own.
 use rancor_core::leftover::{judge, of_maker, Program, Sure};
+use rancor_core::order::Order as _;
 use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -41,7 +42,7 @@ fn find_in(roots: &[PathBuf], gone: &Program, others: &[Program]) -> Vec<Left> {
     // A cache can have a hundred thousand files, and nobody waits for the last of them.
     let until = Instant::now() + Duration::from_secs(8);
     let mut v: Vec<Left> = v.into_iter().map(|(p, sure)| Left { size: crate::system::weigh(&p, &|| Instant::now() < until).unwrap_or(0), path: p.to_string_lossy().into_owned(), sure }).collect();
-    v.sort_by_key(|l| (l.sure != Sure::Yes, std::cmp::Reverse(l.size)));
+    v.order_key(|l| (l.sure != Sure::Yes, std::cmp::Reverse(l.size)));
     v
 }
 
@@ -63,7 +64,7 @@ mod tests {
         let names: Vec<_> = v.iter().map(|l| (l.path[dir.to_string_lossy().len() + 1..].replace('\\', "/"), l.sure == Sure::Yes)).collect();
         assert_eq!((names[0].clone(), v[0].size), (("local/Harbour Notes".into(), true), 5000));
         let mut rest = names[1..].to_vec();
-        rest.sort();
+        rest.order();
         assert_eq!(rest, [("local/Harbour/Notes".into(), true), ("local/harbournotes-updater".into(), false), ("roaming/hnotes".into(), true)]);
         let _ = std::fs::remove_dir(dir.join("roaming").join("Harbour Notes"));
         let _ = std::fs::remove_dir_all(&dir);

@@ -2,6 +2,7 @@
 #![allow(non_snake_case)] // for `IPolicyConfig`, whose names are not ours
 use crate::util::{process_path, take};
 use crate::Post;
+use rancor_core::order::Order as _;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::time::Duration;
@@ -147,7 +148,7 @@ fn sessions(d: &IMMDevice) -> Vec<Session> {
             }
         }
     }
-    out.sort_by_key(|s| (s.exe.is_empty(), !s.playing, s.exe.to_lowercase()));
+    out.order_key(|s| (s.exe.is_empty(), !s.playing, s.exe.to_lowercase()));
     out
 }
 

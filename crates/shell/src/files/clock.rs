@@ -9,6 +9,7 @@ use rancor_core::clock::{fine, time, Alarm, Clocks, Timer, DAY};
 use rancor_core::color::Color;
 use rancor_core::date::{self, Date};
 use rancor_core::i18n::{capital, long_date, tr, weekday, weekday_short};
+use rancor_core::order::Order as _;
 use rancor_core::{quickadd, rect, store, Rect};
 use rancor_platform::{alarm, util, zone};
 use std::path::PathBuf;
@@ -341,7 +342,7 @@ impl Body for Clock {
                     return;
                 }
                 let mut v: Vec<&Alarm> = self.all.alarms.iter().collect();
-                v.sort_by_key(|a| a.at);
+                v.order_key(|a| a.at);
                 for a in v {
                     let r = rect(col.x, y, col.w, 82.0);
                     t.card(r);

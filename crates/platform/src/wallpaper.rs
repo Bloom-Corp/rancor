@@ -1,6 +1,7 @@
 //! The desktop picture: which it is, what it looks like, and changing it.
 use crate::image::{self, Pixels};
 use crate::util::take;
+use rancor_core::order::Order as _;
 use windows::core::*;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::System::Com::*;
@@ -105,7 +106,7 @@ pub fn choices(max: usize) -> Vec<String> {
             .filter(|p| p.extension().is_some_and(|e| ["jpg", "jpeg", "png", "bmp", "webp", "jxl"].contains(&e.to_string_lossy().to_lowercase().as_str())))
             .map(|p| p.to_string_lossy().into_owned())
             .collect();
-        v.sort();
+        v.order();
         for p in v {
             if !out.contains(&p) {
                 out.push(p);

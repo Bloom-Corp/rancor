@@ -1,5 +1,6 @@
 //! Parsers for the few things that come from the network, and for Steam's own files.
 use crate::date::Date;
+use crate::order::Order as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -118,7 +119,7 @@ pub fn contributions(html: &str) -> Vec<(Date, u8, u32)> {
             Some((date, attr(tag, "data-level")?.parse().ok()?, n))
         })
         .collect();
-    out.sort();
+    out.order();
     out
 }
 

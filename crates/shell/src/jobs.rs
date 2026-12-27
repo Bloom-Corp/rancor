@@ -8,6 +8,7 @@ use rancor_core::i18n::tr;
 use rancor_core::ics::Event;
 use rancor_core::listing::Item;
 use rancor_core::lyrics::Lyrics;
+use rancor_core::order::Order as _;
 use rancor_core::removal::Remove;
 use rancor_core::stash::{is_shot, Picture, StashKind};
 use rancor_core::usage::{self, Plan};
@@ -510,7 +511,7 @@ pub fn apps(link: &Link) {
                 v.push(g);
             }
         }
-        v.sort_by_key(|a| a.name.chars().flat_map(|c| rancor_core::search::fold(c).to_lowercase()).collect::<String>());
+        v.order_key(|a| a.name.chars().flat_map(|c| rancor_core::search::fold(c).to_lowercase()).collect::<String>());
         link.send(Msg::Apps(v));
     });
 }
@@ -752,7 +753,7 @@ pub fn calendars(link: &Link, urls: Vec<String>, ask: bool) {
         let books = agenda::books();
         let things: Vec<_> = books.iter().map(|b| agenda::things(&b.id)).collect();
         let mut all: Vec<_> = agenda::events(&books, &things, today.add(-60), today.add(370)).into_iter().map(|e| e.2).collect();
-        all.sort_by_key(|e| e.start);
+        all.order_key(|e| e.start);
         link.send(Msg::Events(all, stamp));
     });
 }
@@ -789,7 +790,7 @@ pub struct Found {
 fn t3_files() -> Option<Vec<PathBuf>> {
     let dir = std::fs::read_dir(os::agents::root()?.join("caches")).ok()?;
     let mut v: Vec<_> = dir.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
-    v.sort();
+    v.order();
     Some(v)
 }
 pub fn agents(link: &Link) {
@@ -828,7 +829,7 @@ pub fn limits(link: &Link, cfg: &rancor_core::config::Ai) {
         all = usage::merge(all);
         // Claude and Codex first, accounts of one service together.
         let maker: Vec<String> = all.iter().map(|p| p.maker.clone()).collect();
-        all.sort_by_key(|p| match p.id.as_str() {
+        all.order_key(|p| match p.id.as_str() {
             "claude" => 0,
             "codex" => 1,
             _ => 2 + maker.iter().position(|m| *m == p.maker).unwrap_or(0),
@@ -854,13 +855,13 @@ fn codex() -> Option<Plan> {
     // Year, month, day: the newest folders are the last ones by name.
     let newest = |p: &PathBuf| {
         let mut v: Vec<PathBuf> = std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path()).collect();
-        v.sort();
+        v.order();
         v.reverse();
         v
     };
     let days = newest(&root).into_iter().take(2).flat_map(|y| newest(&y).into_iter().take(2)).flat_map(|m| newest(&m).into_iter().take(4));
     let mut files: Vec<_> = days.take(6).flat_map(|d| newest(&d)).filter_map(|f| Some((age(&f)?, f))).collect();
-    files.sort_by_key(|f| std::cmp::Reverse(f.0));
+    files.order_key(|f| std::cmp::Reverse(f.0));
     files.iter().take(5).find_map(|(at, f)| {
         // The limits are repeated all the time, so the end of the file is enough.
         let mut f = std::fs::File::open(f).ok()?;

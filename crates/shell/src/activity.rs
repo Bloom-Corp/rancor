@@ -5,6 +5,7 @@ use crate::state::*;
 use crate::views::topic;
 use rancor_core::edit::TextBox;
 use rancor_core::i18n::tr;
+use rancor_core::order::Order as _;
 use rancor_core::search::fold;
 use rancor_platform::helper::{self, End, Job};
 use rancor_platform::procs::Program;
@@ -64,7 +65,7 @@ impl App {
             })
             .collect();
         let by = st.activity.by;
-        v.sort_by(|a, b| {
+        v.order_by(|a, b| {
             let first = match by {
                 By::Name => std::cmp::Ordering::Equal,
                 // What is shown as the same is the same, or idle rows would swap places all the time.

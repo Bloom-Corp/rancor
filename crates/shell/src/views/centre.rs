@@ -11,6 +11,7 @@ use rancor_core::color::{rgb, Color};
 use rancor_core::config::{Island, Piece};
 use rancor_core::date::{minutes, span};
 use rancor_core::i18n::{capital, long_date, tr, weekday_short};
+use rancor_core::order::Order as _;
 use rancor_core::{rect, Rect};
 use rancor_platform::notify::Note;
 use std::rc::Rc;
@@ -587,7 +588,7 @@ fn todo(ui: &mut Ui, r: Rect) {
     a.cut_top(24.0);
     // What is still to be done comes first.
     let mut all: Vec<_> = st.todos.iter().enumerate().collect();
-    all.sort_by_key(|t| t.1.done);
+    all.order_key(|t| t.1.done);
     for (i, t) in all.into_iter().take(TODOS) {
         let mut q = a.cut_top(32.0);
         ui.spot(q.inset(-6.0, 1.0), &t.text, 10.0, Act::TodoDone(i)).role = Role::Toggle(t.done);

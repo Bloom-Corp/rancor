@@ -4,6 +4,7 @@ use crate::feeds::Town;
 use crate::profile::Profiles;
 use crate::ring::Tool;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -1035,21 +1036,17 @@ impl Config {
     /// One bad value must not throw away the whole file, so each section is read on its own.
     pub fn parse(text: &str) -> Config {
         let Ok(t) = text.parse::<toml::Table>() else { return Config::default() };
-        fn section<T: for<'a> Deserialize<'a> + Default + Serialize>(t: &toml::Table, k: &str) -> T {
+        // The same settings travel as JSON to other computers, so there is one way to read them.
+        let t = from_toml(toml::Value::Table(t));
+        fn section<T: for<'a> Deserialize<'a> + Default>(t: &Value, k: &str) -> T {
             let Some(v) = t.get(k) else { return T::default() };
-            if let Ok(x) = v.clone().try_into() {
+            if let Ok(x) = serde_json::from_value(v.clone()) {
                 return x;
             }
             // Drop the keys that do not parse, keep the rest.
-            let mut good = toml::Table::new();
-            for (key, val) in v.as_table().into_iter().flatten() {
-                let mut one = toml::Table::new();
-                one.insert(key.clone(), val.clone());
-                if toml::Value::Table(one).try_into::<T>().is_ok() {
-                    good.insert(key.clone(), val.clone());
-                }
-            }
-            toml::Value::Table(good).try_into().unwrap_or_default()
+            let mut good = v.as_object().cloned().unwrap_or_default();
+            good.retain(|key, val| serde_json::from_value::<T>(serde_json::json!({ key.as_str(): val })).is_ok());
+            serde_json::from_value(Value::Object(good)).unwrap_or_default()
         }
         let mut c = Config {
             general: section(&t, "general"),
@@ -1137,17 +1134,57 @@ impl Config {
         Config::parse(&t)
     }
     pub fn text(&self) -> String {
-        toml::to_string_pretty(self).unwrap_or_default()
+        let v = serde_json::to_value(self).ok().and_then(to_toml);
+        v.and_then(|v| toml::to_string_pretty(&v).ok()).unwrap_or_default()
     }
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        let text = toml::to_string_pretty(self).map_err(std::io::Error::other)?;
+        let text = self.text();
+        if text.is_empty() {
+            return Err(std::io::Error::other("settings"));
+        }
         crate::store::write_atomic(path, text.as_bytes())
     }
+}
+
+fn from_toml(v: toml::Value) -> Value {
+    match v {
+        toml::Value::String(s) => s.into(),
+        toml::Value::Integer(i) => i.into(),
+        toml::Value::Float(f) => f.into(),
+        toml::Value::Boolean(b) => b.into(),
+        toml::Value::Datetime(d) => d.to_string().into(),
+        toml::Value::Array(a) => a.into_iter().map(from_toml).collect(),
+        toml::Value::Table(t) => Value::Object(t.into_iter().map(|(k, v)| (k, from_toml(v))).collect()),
+    }
+}
+/// `None` is nothing at all.
+fn to_toml(v: Value) -> Option<toml::Value> {
+    Some(match v {
+        Value::Null => return None,
+        Value::Bool(b) => b.into(),
+        Value::String(s) => s.into(),
+        Value::Number(n) => match (n.as_i64(), n.as_f64()) {
+            (Some(i), _) => i.into(),
+            // What was a short number before stays a short one: 0.3, and not 0.30000001192092896.
+            (_, Some(f)) => (if (f as f32) as f64 == f { (f as f32).to_string().parse().unwrap_or(f) } else { f }).into(),
+            _ => return None,
+        },
+        Value::Array(a) => toml::Value::Array(a.into_iter().filter_map(to_toml).collect()),
+        Value::Object(o) => toml::Value::Table(o.into_iter().filter_map(|(k, v)| Some((k, to_toml(v)?))).collect()),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn it_is_written_as_before() {
+        let mut c = Config::default();
+        c.look.tint = 0.1 + 0.2;
+        c.link.friends.push(crate::link::Friend { name: "Żółw \"one\"".into(), ..Default::default() });
+        assert_eq!(c.text(), toml::to_string_pretty(&c).unwrap());
+        assert_eq!(Config::parse(&c.text()), c);
+    }
     #[test]
     fn everywhere_and_back() {
         let mut c = Config::default();

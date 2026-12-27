@@ -14,6 +14,7 @@ use rancor_core::color::{rgb, Color};
 use rancor_core::colouring::{self, Inside, Tint, Tongue};
 use rancor_core::doc::{At, Code, Doc, Go, Grid, Sel};
 use rancor_core::i18n::tr;
+use rancor_core::order::Order as _;
 use rancor_core::{json, listing, markdown, rect, store, Rect};
 use rancor_platform::clipboard::{self, Clip};
 use rancor_platform::util;
@@ -795,7 +796,7 @@ impl Text {
                 let end = s.ends_with('\n');
                 let mut v: Vec<&str> = s.strip_suffix('\n').unwrap_or(s).split('\n').collect();
                 if c == Craft::Sort {
-                    v.sort_by_cached_key(|l| l.to_lowercase());
+                    v.order_key(|l| l.to_lowercase());
                 } else {
                     let mut seen = std::collections::HashSet::new();
                     v.retain(|l| seen.insert(*l));

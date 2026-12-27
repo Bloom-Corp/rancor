@@ -8,6 +8,7 @@ use rancor_core::color::{rgb, Color};
 use rancor_core::config::{Config, Sides};
 use rancor_core::date::span;
 use rancor_core::i18n::tr;
+use rancor_core::order::Order as _;
 use rancor_core::rect;
 use rancor_core::removal::Remove;
 use rancor_platform::defaults::Kind;
@@ -324,7 +325,7 @@ fn apps(l: &mut List) {
     l.field(tr("Find an app"), "", Field::Apps, tr("Name"));
     let wanted = st.draft(Field::Apps).trim();
     let mut v: Vec<_> = st.apps.iter().filter(|a| a.remove != Remove::No && (wanted.is_empty() || rancor_core::search::score(wanted, &a.name).is_some())).collect();
-    v.sort_by_key(|a| a.name.to_lowercase());
+    v.order_key(|a| a.name.to_lowercase());
     l.section(&rancor_core::i18n::plural(v.len() as u64, "app", "apps", ["aplikacja", "aplikacje", "aplikacji"]));
     for a in v {
         let from = match &a.remove {

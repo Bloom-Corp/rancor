@@ -11,6 +11,7 @@ use rancor_core::color::{rgb, Color, Palette};
 use rancor_core::i18n::{plural, tr};
 use rancor_core::listing::{natural, Item, Kind};
 use rancor_core::lyrics::Lyrics;
+use rancor_core::order::Order as _;
 use rancor_core::tunes::{albums, episode, fits, plain, said, subtitles, Again, Album, Queue, Said, Tune};
 use rancor_core::{date, rect, store, Rect};
 use rancor_platform::folder::{self, Known, Watch};
@@ -366,7 +367,7 @@ impl Player {
             }
         }
         self.artists = who.into_values().collect();
-        self.artists.sort_by_cached_key(|a| plain(&a.0));
+        self.artists.order_key(|a| plain(&a.0));
     }
     fn put(&mut self, t: Tune, out: bool) -> u32 {
         match self.ids.get(&t.path) {
@@ -418,10 +419,10 @@ impl Player {
         let sort = if matches!(self.tab, Tab::Artist(_)) { Sort::Album } else { self.k.sort };
         if matches!(self.tab, Tab::Songs | Tab::Loved | Tab::Artist(_)) {
             match sort {
-                Sort::Title => v.sort_by_cached_key(|i| plain(&t(i).title)),
-                Sort::Artist => v.sort_by_cached_key(|i| (plain(t(i).owner()), plain(&t(i).album), t(i).disc, t(i).track, plain(&t(i).title))),
-                Sort::Album => v.sort_by_cached_key(|i| (t(i).album.is_empty(), plain(&t(i).album), t(i).disc, t(i).track, plain(&t(i).title))),
-                Sort::New => v.sort_by_key(|i| std::cmp::Reverse(t(i).modified)),
+                Sort::Title => v.order_key(|i| plain(&t(i).title)),
+                Sort::Artist => v.order_key(|i| (plain(t(i).owner()), plain(&t(i).album), t(i).disc, t(i).track, plain(&t(i).title))),
+                Sort::Album => v.order_key(|i| (t(i).album.is_empty(), plain(&t(i).album), t(i).disc, t(i).track, plain(&t(i).title))),
+                Sort::New => v.order_key(|i| std::cmp::Reverse(t(i).modified)),
             }
         }
         self.rows = v;
@@ -459,7 +460,7 @@ impl Player {
             On::Album(k) => self.albums.iter().find(|a| key(a) == *k).map(|a| of(&a.tunes)).unwrap_or_default(),
             On::Artist(n) => {
                 let mut v: Vec<u32> = (0..self.all.len() as u32).filter(|i| !self.all[*i as usize].out && !self.all[*i as usize].t.film && plain(self.all[*i as usize].t.owner()) == *n).collect();
-                v.sort_by_cached_key(|i| {
+                v.order_key(|i| {
                     let t = &self.all[*i as usize].t;
                     (t.year, plain(&t.album), t.disc, t.track)
                 });
@@ -767,7 +768,7 @@ impl Player {
         if let (Some(ep), Some(d)) = (episode(path.rsplit('\\').next().unwrap_or("")), path.rsplit_once('\\')) {
             let mut more: Vec<((u16, u16), &str)> =
                 self.all.iter().filter(|o| o.t.film && o.t.folder() == d.0).filter_map(|o| Some((episode(o.t.path.rsplit('\\').next()?)?, o.t.path.as_str()))).filter(|x| x.0 > ep).collect();
-            more.sort();
+            more.order();
             v.extend(more.into_iter().map(|x| x.1.to_string()));
         }
         if !self.watching && !self.k.queue.list.is_empty() {
@@ -802,7 +803,7 @@ impl Player {
         for p in files {
             if std::path::Path::new(&p).is_dir() {
                 let mut i = library::walk_for(&[p], || true, |i| i.kind == Kind::Audio).unwrap_or_default();
-                i.sort_by(|a, b| natural(&a.path, &b.path));
+                i.order_by(|a, b| natural(&a.path, &b.path));
                 v.extend(i.into_iter().take(5000).map(|i| i.path));
             } else if matches!(Kind::of(&p, false), Kind::Audio | Kind::Video) {
                 v.push(p);
@@ -1054,12 +1055,12 @@ impl Player {
         if v.is_empty() {
             return self.none(t, FILM, tr("No films here yet"), tr("Everything in your Videos folder is shown here. You can add other folders."));
         }
-        v.sort_by(|a, b| natural(&a.title.to_lowercase(), &b.title.to_lowercase()));
+        v.order_by(|a, b| natural(&a.title.to_lowercase(), &b.title.to_lowercase()));
         let c = t.c;
         let mut y = 6.0;
         let mut begun: Vec<&Tune> = v.iter().copied().filter(|t| self.k.films.get(&t.path).is_some_and(|s| !s.done)).collect();
         if !begun.is_empty() && typed.is_empty() {
-            begun.sort_by_key(|t| std::cmp::Reverse(self.k.films[&t.path].when));
+            begun.order_key(|t| std::cmp::Reverse(self.k.films[&t.path].when));
             begun.truncate(4);
             t.text(tr("Go on watching"), rect(24.0, y, 400.0, 26.0), 17.0, 700, c.text);
             y += 38.0 + self.cards(t, y + 38.0, 230.0, 0.5625, begun.into_iter().map(|t| self.film_tile(t)).collect()) + 6.0;

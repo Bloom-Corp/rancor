@@ -1,4 +1,5 @@
 //! What goes on in the folders with code in them. Asked of git itself, which changes nothing for that.
+use rancor_core::order::Order as _;
 use rancor_core::repo::Repo;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -22,7 +23,7 @@ pub fn find(folders: &[String]) -> Vec<PathBuf> {
         }
     }
     let touched = |p: &PathBuf| ["index", "HEAD"].iter().filter_map(|f| p.join(".git").join(f).metadata().ok()?.modified().ok()).max().unwrap_or(SystemTime::UNIX_EPOCH);
-    v.sort_by_cached_key(|p| std::cmp::Reverse(touched(p)));
+    v.order_key(|p| std::cmp::Reverse(touched(p)));
     v.dedup();
     v.truncate(MOST);
     v

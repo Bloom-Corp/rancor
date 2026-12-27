@@ -10,6 +10,7 @@ use rancor_compose::Painter;
 use rancor_core::color::{rgb, Color};
 use rancor_core::i18n::tr;
 use rancor_core::listing::{Item, Kind, Step};
+use rancor_core::order::Order as _;
 use rancor_core::{date, rect, store, Rect};
 use rancor_platform::camera::{self, Lens, Why};
 use rancor_platform::folder::{self, Known};
@@ -96,7 +97,7 @@ impl Camera {
     }
     fn look(&mut self) {
         let mut v: Vec<Item> = folder::list(&dir()).unwrap_or_default().into_iter().filter(|i| matches!(i.kind, Kind::Image | Kind::Video) && !i.hidden).collect();
-        v.sort_by_key(|i| std::cmp::Reverse(i.modified));
+        v.order_key(|i| std::cmp::Reverse(i.modified));
         (self.taken, self.looked) = (v, 0);
     }
     fn on(&mut self, e: &Env, f: &mut Face) {

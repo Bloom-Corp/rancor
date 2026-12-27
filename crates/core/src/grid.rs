@@ -1,10 +1,11 @@
 //! How a calendar puts its events on a page, and how something repeats, in the words of a person.
 use crate::date::{Date, DAY};
+use crate::order::Order as _;
 
 /// Things of one day that overlap stand side by side: which column, of how many, and how many it may fill.
 pub fn columns(v: &[(i64, i64)]) -> Vec<(usize, usize, usize)> {
     let mut order: Vec<usize> = (0..v.len()).collect();
-    order.sort_by_key(|&i| (v[i].0, std::cmp::Reverse(v[i].1)));
+    order.order_key(|&i| (v[i].0, std::cmp::Reverse(v[i].1)));
     let mut out = vec![(0, 1, 1); v.len()];
     // Those that hang together share the width.
     let mut group: Vec<usize> = vec![];

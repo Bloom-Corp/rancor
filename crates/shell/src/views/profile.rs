@@ -8,6 +8,7 @@ use crate::ui::*;
 use rancor_core::agents::Phase;
 use rancor_core::config::{Config, Glass, Size};
 use rancor_core::i18n::tr;
+use rancor_core::order::Order as _;
 use rancor_core::profile::{Auto, For, Power, Profile, Voices};
 use rancor_core::rect;
 use rancor_core::repo::Repo;
@@ -74,7 +75,7 @@ fn focus(st: &State) -> Tile {
 fn games(st: &State) -> Vec<String> {
     let mut v: Vec<&str> = STARTERS.iter().filter_map(|n| st.apps.iter().find(|a| a.name == *n)).map(|a| a.id.as_str()).collect();
     let mut games: Vec<_> = st.apps.iter().filter(|a| a.id.starts_with("steam:")).collect();
-    games.sort_by_key(|a| (st.lately.iter().position(|l| *l == a.id).unwrap_or(usize::MAX), a.name.to_lowercase()));
+    games.order_key(|a| (st.lately.iter().position(|l| *l == a.id).unwrap_or(usize::MAX), a.name.to_lowercase()));
     v.extend(games.iter().map(|a| a.id.as_str()));
     v.truncate(GAMES);
     v.into_iter().map(String::from).collect()

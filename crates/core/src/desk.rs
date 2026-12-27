@@ -2,6 +2,7 @@
 //! Places are counted from the corner where the icons begin, so that they stay with it on another screen.
 use crate::i18n::tr;
 use crate::listing::{Item, Kind, Step};
+use crate::order::Order as _;
 use crate::{rect, Rect};
 use std::collections::{BTreeMap, HashSet};
 
@@ -108,8 +109,8 @@ pub fn nook((w, h): (f32, f32), others: &[Rect], area: Rect, right: bool) -> Rec
         }
         ys.push(o.bottom() + GAP);
     }
-    xs.sort_by(f32::total_cmp);
-    ys.sort_by(f32::total_cmp);
+    xs.order_by(f32::total_cmp);
+    ys.order_by(f32::total_cmp);
     let at = |x: f32, y: f32| rect(if right { area.x + area.right() - x - w } else { x }, y, w, h);
     xs.iter().flat_map(|x| ys.iter().map(move |y| (*x, *y))).map(|(x, y)| at(x, y)).find(|r| fits(*r, others, area)).unwrap_or(at(area.x, area.y))
 }
@@ -236,7 +237,7 @@ pub fn stacked(items: &[Item], open: &[Pile]) -> Vec<Thing> {
             continue;
         }
         // The newest on top.
-        v.sort_by_key(|i| std::cmp::Reverse(items[*i].added.max(items[*i].modified)));
+        v.order_key(|i| std::cmp::Reverse(items[*i].added.max(items[*i].modified)));
         let on = open.contains(&p);
         out.push(Thing::Pile(p, v.len(), on));
         if on {
@@ -249,7 +250,7 @@ pub fn stacked(items: &[Item], open: &[Pile]) -> Vec<Thing> {
 /// The things in a stack that can be seen on top of it, the first is the uppermost.
 pub fn top(items: &[Item], p: Pile, n: usize) -> Vec<usize> {
     let mut v: Vec<usize> = (0..items.len()).filter(|i| Pile::of(items[*i].kind) == Some(p)).collect();
-    v.sort_by_key(|i| std::cmp::Reverse(items[*i].added.max(items[*i].modified)));
+    v.order_key(|i| std::cmp::Reverse(items[*i].added.max(items[*i].modified)));
     v.truncate(n);
     v
 }

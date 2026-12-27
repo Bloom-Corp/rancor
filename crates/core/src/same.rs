@@ -4,6 +4,7 @@
 //! two places both are kept.
 use crate::config::Config;
 use crate::notes::{Note, Notes};
+
 use crate::store::{OwnEvent, Todo};
 use crate::tiling::Arrangement;
 use serde::{Deserialize, Serialize};

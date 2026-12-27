@@ -1,5 +1,6 @@
 //! The words of a song with the time of each line, as LRCLIB has them, and finding out from the
 //! title of a video which song it is.
+use crate::order::Order as _;
 use serde_json::Value;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -31,7 +32,7 @@ impl Lyrics {
             lines.extend(times.into_iter().map(|t| (t, rest.trim().to_string())));
         }
         lines.iter_mut().for_each(|l| l.0 = (l.0 - shift).max(0.0));
-        lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+        lines.order_by(|a, b| a.0.total_cmp(&b.0));
         Lyrics { lines: apart(lines) }
     }
     pub fn lines(&self) -> &[(f64, String)] {

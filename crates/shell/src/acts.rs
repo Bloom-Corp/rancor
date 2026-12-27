@@ -7,6 +7,7 @@ use crate::views::topic;
 use rancor_core::config::Island;
 use rancor_core::edit::TextBox;
 use rancor_core::i18n::tr;
+use rancor_core::order::Order as _;
 use rancor_core::removal::Remove;
 use rancor_core::stash::StashKind;
 use rancor_core::store::{OwnEvent, Todo};
@@ -211,7 +212,7 @@ impl App {
             }
             Act::EndTask(id) => {
                 let mut pids: Vec<u32> = self.st.wins.iter().filter(|w| self.st.owner.get(&w.hwnd) == Some(&id)).map(|w| w.pid).collect();
-                pids.sort_unstable();
+                pids.order();
                 pids.dedup();
                 let failed = pids.into_iter().filter(|p| !wins::end_task(*p)).count();
                 if failed > 0 {

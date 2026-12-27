@@ -1,5 +1,6 @@
 //! Connection, Wi-Fi networks, Bluetooth.
 use crate::Post;
+use rancor_core::order::Order as _;
 use std::sync::mpsc::{channel, Sender};
 use std::time::Duration;
 use windows::core::*;
@@ -142,7 +143,7 @@ impl Wlan {
                 }
             }
             WlanFreeMemory(l as _);
-            out.sort_by_key(|w| (!w.connected, !w.known, std::cmp::Reverse(w.signal)));
+            out.order_key(|w| (!w.connected, !w.known, std::cmp::Reverse(w.signal)));
             Ok(out)
         }
     }
@@ -255,7 +256,7 @@ fn paired() -> Vec<Bluetooth> {
         }
     }
     out.retain(|d| !d.name.is_empty());
-    out.sort_by_key(|d| (!d.connected, d.name.to_lowercase()));
+    out.order_key(|d| (!d.connected, d.name.to_lowercase()));
     out
 }
 

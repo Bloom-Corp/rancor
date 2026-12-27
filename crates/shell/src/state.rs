@@ -10,6 +10,7 @@ use rancor_core::feeds::{Town, Weather};
 use rancor_core::ics::Event;
 use rancor_core::listing::Item;
 use rancor_core::lyrics::Lyrics;
+use rancor_core::order::Order as _;
 use rancor_core::release::{Release, Version};
 use rancor_core::stash::{Sort, Stash};
 use rancor_core::store::{OwnEvent, ScreenTime, Todo};
@@ -1411,7 +1412,7 @@ impl State {
         };
         let shown = |l: &Live| self.lasts(*l) && !(!matches!(l, Live::Film | Live::Hands) && self.island() && (self.cfg.island.off.contains(l) || self.hushed.contains(l)));
         let mut v: Vec<Live> = Live::ALL.into_iter().filter(shown).collect();
-        v.sort_by_key(|l| (rank(l) > -2, self.island() && self.first != Some(*l), rank(l)));
+        v.order_key(|l| (rank(l) > -2, self.island() && self.first != Some(*l), rank(l)));
         v
     }
     /// What the small island next to the other one shows.
@@ -1453,7 +1454,7 @@ impl State {
         for (i, e) in self.own.iter().enumerate() {
             v.extend(e.times(a, b).into_iter().map(|(s, t)| if e.all_day { (a, b, e.title.clone(), e.place.clone(), Some(i)) } else { (s, t, e.title.clone(), e.place.clone(), Some(i)) }));
         }
-        v.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.cmp(&b.2)));
+        v.order_by(|a, b| a.0.cmp(&b.0).then(a.2.cmp(&b.2)));
         v
     }
     pub fn unread(&self) -> usize {

@@ -1,5 +1,6 @@
 //! The pointer and the sounds of Windows: which sets there are, and choosing one.
 use crate::util::*;
+use rancor_core::order::Order as _;
 use windows::core::HSTRING;
 use windows::Win32::System::Registry::*;
 use windows::Win32::UI::Shell::SHLoadIndirectString;
@@ -34,7 +35,7 @@ fn plain() -> String {
 /// The sets of pointers, and which is in use.
 pub fn pointers() -> (Vec<String>, String) {
     let mut v: Vec<String> = [(HKEY_LOCAL_MACHINE, SYSTEM), (HKEY_CURRENT_USER, OWN)].into_iter().flat_map(|(r, p)| reg_values(r, p)).filter(|n| !n.is_empty()).collect();
-    v.sort_by_key(|n| n.to_lowercase());
+    v.order_key(|n| n.to_lowercase());
     v.dedup();
     let own = plain();
     if !own.is_empty() && !own.starts_with('@') && !v.contains(&own) {

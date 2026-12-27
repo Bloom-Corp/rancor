@@ -1,5 +1,6 @@
 //! Reads calendars in iCalendar form and lists what happens between two days.
 use crate::date::{Date, DAY};
+use crate::order::Order as _;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Event {
@@ -163,7 +164,7 @@ pub fn events(text: &str, from: Date, to: Date, to_local: Zones) -> Vec<Event> {
             repeat(&r.rule, start, lo - len, hi, to_local, &mut push);
         }
     }
-    out.sort_by(|a, b| (a.start, &a.title).cmp(&(b.start, &b.title)));
+    out.order_by(|a, b| (a.start, &a.title).cmp(&(b.start, &b.title)));
     out
 }
 
@@ -209,7 +210,7 @@ pub fn repeat(rule: &str, start: i64, lo: i64, hi: i64, to_local: Zones, push: &
             "WEEKLY" => {
                 let mon = d0.week_start(true).add(7 * k);
                 let mut days: Vec<usize> = by.iter().map(|b| b.1).collect();
-                days.sort();
+                days.order();
                 days.into_iter().all(|w| emit(mon.add(w as i64)))
             }
             "MONTHLY" => {

@@ -7,6 +7,7 @@ use crate::ui::g;
 use crate::views::topic;
 use rancor_core::answer::{self, Had, Move, BOX, FOLDERS, LIST};
 use rancor_core::i18n::{plural, tr};
+use rancor_core::order::Order as _;
 use rancor_core::{backup, store};
 use rancor_platform::folder::{known, Known};
 use rancor_platform::moving::{self as os, Stick, Sum};
@@ -85,7 +86,7 @@ fn apps() -> Option<Vec<Had>> {
         match s {
             shop::Say::Mine(v) => {
                 let mut v: Vec<Had> = v.into_iter().filter(|a| a.listed && answer::is_id(&a.id)).map(|a| Had { id: a.id, name: a.name }).collect();
-                v.sort_by_key(|a| a.name.to_lowercase());
+                v.order_key(|a| a.name.to_lowercase());
                 v.dedup_by(|a, b| a.id == b.id);
                 return Some(v);
             }

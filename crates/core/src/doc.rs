@@ -1,5 +1,6 @@
 //! A text that is edited: lines, places in it, what is chosen, and every step back. It knows nothing
 //! about windows or files, so all of it can be tested.
+use crate::order::Order as _;
 use crate::term::wide;
 use std::ops::Range;
 use std::time::{Duration, Instant};
@@ -213,7 +214,7 @@ impl Doc {
     /// What is chosen; several pieces one below the other.
     pub fn chosen(&self) -> String {
         let mut v: Vec<Sel> = self.sel.iter().copied().filter(|s| !s.empty()).collect();
-        v.sort_by_key(|s| s.span());
+        v.order_key(|s| s.span());
         v.iter().map(|s| self.slice(s.span().0, s.span().1)).collect::<Vec<_>>().join("\n")
     }
     /// A place that is really there.
@@ -248,7 +249,7 @@ impl Doc {
         end
     }
     fn change(&mut self, mut v: Vec<(At, At, String)>, kind: Kind, keep: Option<Vec<Sel>>) {
-        v.sort_by_key(|x| (x.0, x.1));
+        v.order_key(|x| (x.0, x.1));
         // Two of them may reach for the same.
         for i in 1..v.len() {
             v[i].0 = v[i].0.max(v[i - 1].1);
@@ -324,7 +325,7 @@ impl Doc {
     /// Places that have run into each other become one.
     fn merge(&mut self) {
         let last = self.main();
-        self.sel.sort_by_key(|s| (s.span().0, s.span().1));
+        self.sel.order_key(|s| (s.span().0, s.span().1));
         let mut v: Vec<Sel> = vec![];
         for s in self.sel.drain(..) {
             match v.last_mut() {
@@ -355,7 +356,7 @@ impl Doc {
         let v: Vec<&str> = s.split('\n').collect();
         if self.sel.len() > 1 && v.len() == self.sel.len() {
             let mut at: Vec<(At, At)> = self.sel.iter().map(|x| x.span()).collect();
-            at.sort();
+            at.order();
             self.change(at.into_iter().zip(v).map(|(a, s)| (a.0, a.1, s.to_string())).collect(), Kind::Other, None);
         } else {
             self.change(self.sel.iter().map(|x| (x.span().0, x.span().1, s.clone())).collect(), Kind::Other, None);
@@ -460,7 +461,7 @@ impl Doc {
     pub fn picked(&self) -> Vec<Range<usize>> {
         let mut v: Vec<Range<usize>> = vec![];
         let mut all: Vec<(At, At)> = self.sel.iter().map(|s| s.span()).collect();
-        all.sort();
+        all.order();
         for (a, b) in all {
             // A choice that ends at the beginning of a line does not mean that line.
             let to = if b.1 == 0 && b.0 > a.0 { b.0 } else { b.0 + 1 };

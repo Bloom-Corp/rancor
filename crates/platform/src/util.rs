@@ -1,4 +1,5 @@
 //! Small helpers shared by the other modules.
+use rancor_core::order::Order as _;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 use windows::core::*;
@@ -241,7 +242,7 @@ pub fn monitors() -> Vec<Monitor> {
     unsafe {
         let _ = EnumDisplayMonitors(None, None, Some(add), LPARAM(&mut v as *mut _ as isize));
     }
-    v.sort_by_key(|m| (!m.primary, m.x, m.y));
+    v.order_key(|m| (!m.primary, m.x, m.y));
     v
 }
 pub fn cursor() -> (i32, i32) {

@@ -3,6 +3,7 @@
 use crate::util::{data_dir, hwnd, id};
 use crate::wins::seen;
 use crate::Post;
+use rancor_core::order::Order as _;
 use rancor_core::tiling::{at_edge, step, Seat, To, Way, Zone};
 use rancor_core::{rect, Rect};
 use std::cell::{Cell, RefCell};
@@ -189,7 +190,7 @@ pub fn on_its_screen(h: isize, z: Zone) {
 /// The screens from the left, the way arrangements count them.
 fn in_order() -> Vec<isize> {
     let mut all = crate::util::monitors();
-    all.sort_by_key(|m| (m.x, m.y));
+    all.order_key(|m| (m.x, m.y));
     all.into_iter().map(|m| m.id).collect()
 }
 /// Where a window is, to be found again there.

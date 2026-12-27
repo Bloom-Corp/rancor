@@ -1,5 +1,6 @@
 //! Another computer or an Android phone in the net at home: finding it, getting to know it, and an encrypted line for as
 //! long as both are there. Who does not belong to us is not let in, except while somebody here looks for new ones.
+use rancor_core::order::Order as _;
 mod files;
 mod hold;
 mod tls;
@@ -478,7 +479,7 @@ impl Middle {
             let _ = u.set_broadcast(true);
             to.push(Ipv4Addr::BROADCAST);
         }
-        to.sort();
+        to.order();
         to.dedup();
         for a in to {
             let _ = u.send_to(&b, (a, PORT));

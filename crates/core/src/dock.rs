@@ -2,6 +2,7 @@
 //! things in a folder come out of it.
 use crate::config::{Rank, Spread};
 use crate::listing::{extension, natural, Item};
+use crate::order::Order as _;
 
 /// Something in the dock. Apps and folders are given by their place in their lists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,7 +93,7 @@ pub fn put_away(small: &mut Vec<isize>, now: &[isize]) {
 /// What a folder shows in the dock, the first of it first.
 pub fn rank(items: &mut Vec<Item>, by: Rank) {
     items.retain(|i| !i.hidden && !i.name.eq_ignore_ascii_case("desktop.ini"));
-    items.sort_by(|a, b| {
+    items.order_by(|a, b| {
         let first = match by {
             Rank::Added => b.added.cmp(&a.added),
             Rank::Modified => b.modified.cmp(&a.modified),

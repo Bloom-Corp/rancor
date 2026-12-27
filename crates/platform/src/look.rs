@@ -4,6 +4,7 @@
 use crate::util::hwnd;
 use crate::wins;
 use rancor_core::hands::{self, Node, Role, FOCUS, MORE, OFF, ON, OPEN, SECRET, SHUT};
+use rancor_core::order::Order as _;
 use std::collections::HashMap;
 use std::sync::mpsc::channel;
 use std::time::Duration;
@@ -361,7 +362,7 @@ impl Eyes {
             let all = self.look(h)?;
             let mut v: Vec<(&Node, String)> =
                 all.iter().filter(|x| x.n > 0 && x.marks & SECRET == 0 && matches!(x.role, Role::Field | Role::Page)).filter_map(|x| Some((x, of(&self.at(x.n).ok()?)?))).collect();
-            v.sort_by_key(|(x, t)| (x.role != Role::Page, std::cmp::Reverse(t.len())));
+            v.order_key(|(x, t)| (x.role != Role::Page, std::cmp::Reverse(t.len())));
             if let Some((_, t)) = v.into_iter().find(|(_, t)| !t.trim().is_empty()) {
                 return Ok(t);
             }

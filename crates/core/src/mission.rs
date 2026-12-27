@@ -1,5 +1,6 @@
 //! Where the windows go when all of them are shown next to each other: each stays near the place it
 //! has on the desktop, and all of them are as large as fits.
+use crate::order::Order as _;
 use rancor_shapes::{rect, Rect};
 
 /// The room between two of them; the name of the one that is pointed at fits below it.
@@ -46,12 +47,12 @@ pub fn spread(at: &[Rect], area: Rect) -> Vec<Rect> {
         return at.to_vec();
     }
     let mut sizes: Vec<f32> = at.iter().map(|r| r.w * r.h).collect();
-    sizes.sort_by(f32::total_cmp);
+    sizes.order_by(f32::total_cmp);
     let usual = sizes[sizes.len() / 2];
     let more: Vec<f32> = at.iter().map(|r| favour(r, usual)).collect();
     let mut order: Vec<usize> = (0..at.len()).collect();
     // From the top; what is at the same height goes from the left.
-    order.sort_by(|a, b| at[*a].cy().total_cmp(&at[*b].cy()).then(at[*a].cx().total_cmp(&at[*b].cx())).then(a.cmp(b)));
+    order.order_by(|a, b| at[*a].cy().total_cmp(&at[*b].cy()).then(at[*a].cx().total_cmp(&at[*b].cx())).then(a.cmp(b)));
 
     let mut best: Option<(f32, Vec<Vec<usize>>)> = None;
     for n in 1..=at.len().min(6) {
@@ -59,7 +60,7 @@ pub fn spread(at: &[Rect], area: Rect) -> Vec<Rect> {
         let (mut from, mut list) = (0, vec![]);
         for end in rows(&wide, n) {
             let mut row = order[from..end].to_vec();
-            row.sort_by(|a, b| at[*a].cx().total_cmp(&at[*b].cx()).then(a.cmp(b)));
+            row.order_by(|a, b| at[*a].cx().total_cmp(&at[*b].cx()).then(a.cmp(b)));
             list.push(row);
             from = end;
         }

@@ -1,6 +1,7 @@
 //! Starting what somebody has typed, as the window behind Win+R does, with the same list of what was typed before.
 use crate::files::Hit;
 use crate::util::{expand, reg_set_text, reg_text};
+use rancor_core::order::Order as _;
 use rancor_core::run::{recent as in_order, remember as put, split, unfinished};
 use std::path::Path;
 use windows::core::*;
@@ -104,7 +105,7 @@ pub fn complete(line: &str, max: usize) -> Vec<Hit> {
             (name.to_lowercase().starts_with(&low) && (low.len() > 1 || !hidden())).then(|| Hit { folder: e.path().is_dir(), path: format!("{dir}{name}"), name })
         })
         .collect();
-    v.sort_by_key(|h| (!h.folder, h.name.to_lowercase()));
+    v.order_key(|h| (!h.folder, h.name.to_lowercase()));
     v.truncate(max);
     v
 }

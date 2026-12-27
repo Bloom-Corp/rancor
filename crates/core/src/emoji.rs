@@ -1,4 +1,5 @@
 //! Emoji and signs with their names, from the Unicode data (see docs/THIRD-PARTY.txt), and how to find them.
+use crate::order::Order as _;
 use crate::search::fold;
 use std::sync::OnceLock;
 
@@ -72,7 +73,7 @@ pub fn find(query: &str) -> Vec<u16> {
             v.push((-s, i as u16));
         }
     }
-    v.sort();
+    v.order();
     v.into_iter().map(|x| x.1).collect()
 }
 /// Those of a group; for `Recent` the ones given, and then some that everybody uses.

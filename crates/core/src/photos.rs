@@ -1,6 +1,7 @@
 //! A library of photos: what is known about each, how they are put together, and where each stands on the wall.
 use crate::date::Date;
 use crate::i18n::{capital, long_date, month};
+use crate::order::Order as _;
 use crate::search::fold;
 use crate::{places, rect, Rect};
 use std::ops::Range;
@@ -216,7 +217,7 @@ pub fn whereabouts(cities: impl Iterator<Item = Option<u32>>) -> String {
             None => n.push((c, 1)),
         }
     }
-    n.sort_by_key(|x| std::cmp::Reverse(x.1));
+    n.order_key(|x| std::cmp::Reverse(x.1));
     let v: Vec<&str> = n.iter().take(3).map(|x| places::city(x.0)).collect();
     v.join(", ")
 }

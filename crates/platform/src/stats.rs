@@ -1,4 +1,5 @@
 //! Processor, memory, disks, network traffic. Read only while something shows them.
+use rancor_core::order::Order as _;
 use std::time::Instant;
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -123,9 +124,9 @@ impl Sampler {
         self.per_process = seen;
         self.process_total = total;
         if by_memory {
-            out.sort_by_key(|p| std::cmp::Reverse(p.memory));
+            out.order_key(|p| std::cmp::Reverse(p.memory));
         } else {
-            out.sort_by(|a, b| b.cpu.total_cmp(&a.cpu).then(b.memory.cmp(&a.memory)));
+            out.order_by(|a, b| b.cpu.total_cmp(&a.cpu).then(b.memory.cmp(&a.memory)));
         }
         out.truncate(n);
         out

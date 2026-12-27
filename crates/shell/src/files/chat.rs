@@ -10,6 +10,7 @@ use rancor_compose::{Align, Painter, TextStyle};
 use rancor_core::chat::{self, Brain, Mind, Plan, Shown, Talk, CLAUDE, NEAR, OLLAMA};
 use rancor_core::color::{Color, Palette};
 use rancor_core::i18n::{self, tr};
+use rancor_core::order::Order as _;
 use rancor_core::photos::Span;
 use rancor_core::{date, markdown, rect, store, Rect};
 use rancor_platform::{clipboard, util, web};
@@ -184,7 +185,7 @@ impl Chat {
         let (id, title) = (self.now.id, self.now.title());
         self.list.retain(|t| t.0 != id);
         self.list.insert(0, (id, title));
-        self.list.sort_by_key(|t| std::cmp::Reverse(t.0));
+        self.list.order_key(|t| std::cmp::Reverse(t.0));
         for old in self.list.drain(MOST.min(self.list.len())..) {
             let _ = std::fs::remove_file(talk_file(old.0));
         }

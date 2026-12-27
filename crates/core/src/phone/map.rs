@@ -1,6 +1,7 @@
 //! Messages, the way a car gets them. The phone shows the latest of each folder and sends what is put into `outbox`;
 //! whether that goes out as an iMessage or as SMS is its decision.
 use super::obex::{params, Client};
+use crate::order::Order as _;
 use std::io::{Read, Result, Write};
 
 pub const TARGET: [u8; 16] = [0xbb, 0x58, 0x2b, 0x40, 0x42, 0x0c, 0x11, 0xdb, 0xb0, 0xde, 0x08, 0x00, 0x20, 0x0c, 0x9a, 0x66];
@@ -146,8 +147,8 @@ pub fn talks(all: &[Message]) -> Vec<Talk> {
         t.all.push(m.clone());
     }
     let mut out: Vec<Talk> = out.into_iter().map(|t| t.1).collect();
-    out.iter_mut().for_each(|t| t.all.sort_by_key(|m| m.at));
-    out.sort_by_key(|t| std::cmp::Reverse(t.all.last().map(|m| m.at)));
+    out.iter_mut().for_each(|t| t.all.order_key(|m| m.at));
+    out.order_key(|t| std::cmp::Reverse(t.all.last().map(|m| m.at)));
     out
 }
 

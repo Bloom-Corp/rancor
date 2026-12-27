@@ -4,6 +4,7 @@ use crate::state::*;
 use crate::ui::g;
 use crate::views::start::ROWS;
 use rancor_core::i18n::tr;
+use rancor_core::order::Order as _;
 use rancor_core::removal::Remove;
 use rancor_core::snap::Mode;
 use rancor_core::{calc, convert, quickadd, search};
@@ -495,7 +496,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     v
 }
 pub fn sort(v: &mut Vec<Hit>) {
-    v.sort_by(|a, b| b.score.cmp(&a.score).then(a.title.len().cmp(&b.title.len())));
+    v.order_by(|a, b| b.score.cmp(&a.score).then(a.title.len().cmp(&b.title.len())));
     // However much there is, the web stays within reach.
     if let Some(i) = v.iter().position(|h| h.score == WEB).filter(|i| *i >= ROWS) {
         let web = v.remove(i);

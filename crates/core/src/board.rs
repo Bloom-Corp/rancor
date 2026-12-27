@@ -1,6 +1,7 @@
 //! A board without an end: boxes, arrows, writing and pictures on it. It is kept in the open format of Excalidraw. What a
 //! file says that nobody here knows stays in it, and what is not changed here is written back as it was.
 use crate::marks::At;
+use crate::order::Order as _;
 use crate::snap::span;
 use crate::{rect, Rect};
 use serde::{Deserialize, Serialize};
@@ -812,7 +813,7 @@ fn hatched(v: &[At], angle: f32, gap: f32) -> Vec<(At, At)> {
                 ((a.1 > y) != (b.1 > y)).then(|| (b.0 - a.0) * (y - a.1) / (b.1 - a.1) + a.0)
             })
             .collect();
-        xs.sort_by(f32::total_cmp);
+        xs.order_by(f32::total_cmp);
         out.extend(xs.as_chunks::<2>().0.iter().map(|p| (turned((p[0], y), c, angle), turned((p[1], y), c, angle))));
         y += gap;
     }

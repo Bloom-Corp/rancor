@@ -58,6 +58,7 @@ pub mod menubar;
 pub mod mission;
 pub mod night;
 pub mod notes;
+pub mod order;
 pub mod paper;
 pub mod phone;
 pub mod photos;

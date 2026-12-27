@@ -1,4 +1,5 @@
 //! Quick notes: plain text, the last one touched on top.
+use crate::order::Order as _;
 use crate::search;
 use serde::{Deserialize, Serialize};
 
@@ -90,7 +91,7 @@ impl Notes {
                 }
             })
             .collect();
-        v.sort_by_key(|n| (!n.pinned, std::cmp::Reverse((n.at, n.id))));
+        v.order_key(|n| (!n.pinned, std::cmp::Reverse((n.at, n.id))));
         v.into_iter().map(|n| n.id).collect()
     }
 }

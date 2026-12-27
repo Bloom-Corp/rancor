@@ -16,6 +16,7 @@ use rancor_core::date::{self, Date, DAY};
 use rancor_core::grid::{self, Often, Rule};
 use rancor_core::i18n::{capital, long_date, month, month_short, tr, weekday, weekday_short};
 use rancor_core::ics::Event;
+use rancor_core::order::Order as _;
 use rancor_core::store::OwnEvent;
 use rancor_core::{quickadd, rect, store, Rect};
 use rancor_platform::agenda::{self, Why};
@@ -308,7 +309,7 @@ impl Calendar {
             }
         }
         // Long ones first, so that they lie on top of each other.
-        self.seen.sort_by(|a, b| (a.ev.start, !a.bar(), a.ev.start - a.ev.end, &a.ev.title).cmp(&(b.ev.start, !b.bar(), b.ev.start - b.ev.end, &b.ev.title)));
+        self.seen.order_by(|a, b| (a.ev.start, !a.bar(), a.ev.start - a.ev.end, &a.ev.title).cmp(&(b.ev.start, !b.bar(), b.ev.start - b.ev.end, &b.ev.title)));
         self.search_again();
     }
     fn go(&mut self, f: &mut Face, d: Date) {
@@ -354,7 +355,7 @@ impl Calendar {
         let mut v: Vec<usize> = later.into_iter().filter(&mut one).collect();
         let mut old: Vec<usize> = sooner.into_iter().rev().filter(&mut one).collect();
         v.append(&mut old);
-        v.sort_by_key(|&i| seen[i].ev.start);
+        v.order_key(|&i| seen[i].ev.start);
         self.hits = v;
     }
     /// The first day of what is shown, and how many.
@@ -418,7 +419,7 @@ impl Calendar {
             let start = from.add(r as i64 * 7);
             let (a, b) = (start.at(0), start.add(7).at(0));
             let mut v: Vec<usize> = (0..self.seen.len()).filter(|&i| self.seen[i].ev.start < b && (self.seen[i].ev.end > a || self.seen[i].ev.start >= a)).collect();
-            v.sort_by_key(|&i| !self.seen[i].bar());
+            v.order_key(|&i| !self.seen[i].bar());
             let d: Vec<_> = v
                 .iter()
                 .map(|&i| if self.seen[i].bar() { grid::days(self.seen[i].ev.start, self.seen[i].ev.end) } else { (Date::of(self.seen[i].ev.start), Date::of(self.seen[i].ev.start).add(1)) })

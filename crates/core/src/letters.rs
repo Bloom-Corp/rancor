@@ -1,5 +1,6 @@
 //! Letters on everything that can be clicked, and the little bar that comes when text is marked: what has to be worked out
 //! for them.
+use crate::order::Order as _;
 use crate::{rect, Rect};
 
 /// The keys under the fingers first. No two of them look alike.
@@ -48,7 +49,7 @@ pub fn thin(all: &[Rect], within: Rect) -> Vec<usize> {
         r.w >= 5.0 && r.h >= 5.0 && x >= 4.0 && y >= 4.0
     };
     let mut v: Vec<usize> = (0..all.len()).filter(|i| seen(&all[*i])).collect();
-    v.sort_by(|a, b| {
+    v.order_by(|a, b| {
         let (a, b) = (&all[*a], &all[*b]);
         ((a.cy() / 14.0).floor(), a.x).partial_cmp(&((b.cy() / 14.0).floor(), b.x)).unwrap_or(std::cmp::Ordering::Equal)
     });

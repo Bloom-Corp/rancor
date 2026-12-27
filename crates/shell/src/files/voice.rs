@@ -9,6 +9,7 @@ use rancor_compose::Painter;
 use rancor_core::color::{rgb, Color, Palette};
 use rancor_core::i18n::tr;
 use rancor_core::listing::{when, Item, Kind};
+use rancor_core::order::Order as _;
 use rancor_core::photos::Span;
 use rancor_core::{date, rect, store, Rect};
 use rancor_platform::folder::{self, Job, Known, Watch};
@@ -114,7 +115,7 @@ fn draw_shape(p: &Painter, r: Rect, v: &[f32], at: f32, c: &Palette) {
 impl Voice {
     fn look(&mut self, e: &Env, f: &mut Face) {
         let mut v: Vec<Item> = folder::list(&dir()).unwrap_or_default().into_iter().filter(|i| i.kind == Kind::Audio && !i.hidden).collect();
-        v.sort_by_key(|i| std::cmp::Reverse(i.modified));
+        v.order_key(|i| std::cmp::Reverse(i.modified));
         self.all = v;
         if !self.chosen.as_ref().is_some_and(|c| self.all.iter().any(|i| i.path == *c)) {
             let first = self.all.first().map(|i| i.path.clone());

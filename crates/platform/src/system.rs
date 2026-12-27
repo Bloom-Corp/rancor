@@ -1,6 +1,7 @@
 //! What Windows keeps in its own settings: screens, what starts by itself, mouse and keyboard, when to sleep, what this
 //! computer is. Reading takes some milliseconds and changing may take longer, so both belong on another thread.
 use crate::util::*;
+use rancor_core::order::Order as _;
 use std::path::{Path, PathBuf};
 use windows::core::*;
 use windows::Win32::Devices::Display::*;
@@ -399,8 +400,8 @@ fn displays() -> Vec<Display> {
                 rates.push(m.dmDisplayFrequency);
             }
         }
-        sizes.sort_by_key(|s| std::cmp::Reverse((s.0 * s.1, s.0)));
-        rates.sort_by_key(|r| std::cmp::Reverse(*r));
+        sizes.order_key(|s| std::cmp::Reverse((s.0 * s.1, s.0)));
+        rates.order_key(|r| std::cmp::Reverse(*r));
         let (scales, scale, best) = p.scale().map_or((vec![100], 100, 100), |s| scales(&s));
         out.push(Display {
             primary: first.iter().any(|f| f.primary && f.name == p.gdi),
@@ -418,7 +419,7 @@ fn displays() -> Vec<Display> {
             best,
         });
     }
-    out.sort_by_key(|d| !d.primary);
+    out.order_key(|d| !d.primary);
     out
 }
 
@@ -468,7 +469,7 @@ fn startup() -> Vec<Startup> {
             out.push(Startup { name: file_stem(&exe), on: approved(root, "StartupFolder", &key), exe, shared, key, folder: true, list: "StartupFolder".into() });
         }
     }
-    out.sort_by_key(|s| (s.shared, s.name.to_lowercase()));
+    out.order_key(|s| (s.shared, s.name.to_lowercase()));
     out
 }
 /// Which of them starts an app when the user signs in. `target` is its program.

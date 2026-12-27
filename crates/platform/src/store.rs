@@ -2,6 +2,7 @@
 //! in a process of its own and asks for permission itself where that is needed.
 use crate::store_api::*;
 use rancor_core::leftover::key;
+use rancor_core::order::Order as _;
 use rancor_core::shop;
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -184,7 +185,7 @@ impl Shop {
         let mut v: Vec<App> = self.ask(&c, any, 60)?.iter().filter_map(|p| self.app(p).ok()).collect();
         let k = q.to_lowercase();
         // What is called exactly that comes first, then what begins like it; among equals the well-known ones.
-        v.sort_by_key(|a| {
+        v.order_key(|a| {
             let n = a.name.to_lowercase();
             let known = shop::pick(&a.id).is_none();
             (
@@ -217,7 +218,7 @@ impl Shop {
         dress(&mut v);
         // Parts of Windows and of other programs that nobody has asked for have no place in the Start menu.
         v.retain(|a| !a.id.starts_with("MSIX\\") || !a.icon.is_empty());
-        v.sort_by_key(|a| a.name.to_lowercase());
+        v.order_key(|a| a.name.to_lowercase());
         v.dedup_by(|a, b| a.name == b.name && a.here == b.here);
         Ok(v)
     }

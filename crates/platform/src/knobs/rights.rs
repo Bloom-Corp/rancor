@@ -1,5 +1,6 @@
 //! Which programs may use the camera, the microphone, the place and so on, and when they last did.
 use crate::util::*;
+use rancor_core::order::Order as _;
 use windows::core::Result;
 use windows::Win32::System::Registry::*;
 
@@ -106,7 +107,7 @@ pub fn look() -> Vec<Right> {
                 let last = used(&format!(r"{desk}\{k}"))?;
                 Some(App { on: desktop != Some(false), last: Some(last), id: k.replace('#', "\\"), file: true })
             }));
-            apps.sort_by_key(|a| (a.file, std::cmp::Reverse(if a.last == Some(0) { i64::MAX } else { a.last.unwrap_or(-1) }), a.id.to_lowercase()));
+            apps.order_key(|a| (a.file, std::cmp::Reverse(if a.last == Some(0) { i64::MAX } else { a.last.unwrap_or(-1) }), a.id.to_lowercase()));
             Some(Right { what, on, barred: reg_text(HKEY_LOCAL_MACHINE, &p, "Value").is_some_and(|v| v == "Deny"), desktop, apps })
         })
         .collect()

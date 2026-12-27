@@ -1,6 +1,7 @@
 //! Installed apps, their icons, and what is pinned to the Windows taskbar.
 use crate::image::{self, Pixels};
 use crate::util::{reg_bytes, reg_keys, reg_text, reg_u32, take};
+use rancor_core::order::Order as _;
 use rancor_core::removal::{self, Entries, Entry, Remove};
 use std::path::{Path, PathBuf};
 use windows::core::*;
@@ -404,7 +405,7 @@ pub fn recent(max: usize) -> Vec<(String, String)> {
         .filter(|f| f.path().extension().is_some_and(|e| e == "lnk"))
         .filter_map(|f| Some((f.metadata().ok()?.modified().ok()?, f.path())))
         .collect();
-    v.sort_by_key(|x| std::cmp::Reverse(x.0));
+    v.order_key(|x| std::cmp::Reverse(x.0));
     let mut out: Vec<(String, String)> = vec![];
     for (_, p) in v.into_iter().take(max * 4) {
         if let Some(t) = link_target(&p.to_string_lossy()) {

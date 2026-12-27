@@ -1,6 +1,7 @@
 //! What a folder shows: kinds of files, their order, where each one is drawn and which are chosen.
 use crate::date::{self, Date, DAY};
 use crate::i18n::tr;
+use crate::order::Order as _;
 use crate::{rect, Rect};
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
@@ -187,7 +188,7 @@ pub fn natural(a: &str, b: &str) -> Ordering {
 
 /// Folders always come first, whatever the order.
 pub fn sort(items: &mut [Item], o: Order) {
-    items.sort_by(|a, b| {
+    items.order_by(|a, b| {
         let by = match o.by {
             By::Name => natural(a.shown(), b.shown()),
             By::Date => a.modified.cmp(&b.modified),

@@ -1,6 +1,7 @@
 //! Notifications that other apps show.
 use crate::sqlite::Db;
 use crate::Post;
+use rancor_core::order::Order as _;
 use rancor_core::toast::{face, Face};
 use std::collections::HashSet;
 use std::path::Path;
@@ -118,7 +119,7 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                 continue;
             }
             let mut now: Vec<Note> = list.into_iter().filter_map(|n| read(&n).ok()).filter(|n| !n.title.is_empty() || !n.body.is_empty()).collect();
-            now.sort_by_key(|n| std::cmp::Reverse(n.at));
+            now.order_key(|n| std::cmp::Reverse(n.at));
             // Only the new ones: a picture does not change afterwards.
             let mut fresh = vec![];
             for n in &mut now {

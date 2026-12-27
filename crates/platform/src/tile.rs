@@ -1,6 +1,7 @@
 //! App icons for the dock. Windows icons come in every shape; here each one gets the same rounded tile, either in its own
 //! colours or as clear glass with only the drawing on it.
 use crate::image::Pixels;
+use rancor_core::order::Order as _;
 
 /// How round the corners are, as a share of the size.
 pub const ROUND: f32 = 0.235;
@@ -77,7 +78,7 @@ fn share(v: &mut [f32], s: f32) -> f32 {
     if v.is_empty() {
         return 0.0;
     }
-    v.sort_unstable_by(f32::total_cmp);
+    v.order_by(f32::total_cmp);
     v[((v.len() - 1) as f32 * s) as usize]
 }
 

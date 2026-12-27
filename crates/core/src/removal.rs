@@ -1,5 +1,6 @@
 //! How an app is taken off the computer. Windows keeps a list of uninstallers and a list of apps, and
 //! nothing that ties them together. A wrong guess removes the wrong program, so in doubt there is none.
+use crate::order::Order as _;
 use crate::search::fold;
 
 /// One line of the list behind "Installed apps".
@@ -117,7 +118,7 @@ impl Entries {
             s
         };
         let mut best: Vec<(usize, &Entry)> = self.0.iter().map(|k| (score(k), &k.entry)).filter(|e| e.0 > 0).collect();
-        best.sort_by_key(|e| std::cmp::Reverse(e.0));
+        best.order_key(|e| std::cmp::Reverse(e.0));
         match best[..] {
             [] => None,
             [a, b, ..] if a.0 == b.0 && a.1.command != b.1.command => None,

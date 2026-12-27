@@ -1,6 +1,7 @@
 //! What was copied, newest first: texts, files, pictures, codes from messages.
 use crate::color::Color;
 use crate::i18n::tr;
+use crate::order::Order as _;
 use crate::search::fold;
 use serde::{Deserialize, Serialize};
 
@@ -226,7 +227,7 @@ impl Stash {
                 words.iter().all(|w| t.contains(w.as_str()))
             });
         }
-        v.sort_by_key(|i| !i.pinned);
+        v.order_key(|i| !i.pinned);
         v.iter().map(|i| i.id).collect()
     }
 }

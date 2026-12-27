@@ -12,6 +12,7 @@ use rancor_compose::{Align, Bitmap, Painter};
 use rancor_core::color::{rgb, Color, Palette};
 use rancor_core::i18n::{capital, month, plural, tr};
 use rancor_core::listing::{Item, Kind, Step};
+use rancor_core::order::Order as _;
 use rancor_core::photos::{self, Shot, Span, Wall};
 use rancor_core::{date, places, rect, store, Rect};
 use rancor_platform::clipboard::{self, Clip};
@@ -206,7 +207,7 @@ impl Gallery {
             let away: Vec<String> = roots.iter().filter(|r| !std::path::Path::new(r).is_dir()).map(|r| r.to_lowercase()).collect();
             let gone: Vec<String> = known.keys().filter(|p| !there.contains(p.as_str()) && !away.iter().any(|a| p.to_lowercase().starts_with(a.as_str()))).cloned().collect();
             let mut new = items.iter().filter(|i| known.get(&i.path) != Some(&(i.size, i.modified))).collect::<Vec<_>>();
-            new.sort_by_key(|i| std::cmp::Reverse(i.modified));
+            new.order_key(|i| std::cmp::Reverse(i.modified));
             let (mut some, mut last, mut n) = (vec![], Instant::now(), 0);
             let start = last;
             for i in new {
@@ -264,7 +265,7 @@ impl Gallery {
     fn fill(&mut self) {
         let mut v: Vec<u32> = (0..self.all.len() as u32).filter(|i| Self::lacks(&self.all[*i as usize])).collect();
         self.left = v.len();
-        v.sort_by_key(|i| std::cmp::Reverse(self.all[*i as usize].s.taken));
+        v.order_key(|i| std::cmp::Reverse(self.all[*i as usize].s.taken));
         let mut q = self.shared.q.lock().unwrap();
         q.rest = v.into_iter().map(|i| Want::Make(i, self.all[i as usize].s.path.clone(), self.all[i as usize].s.film, 0)).collect();
         self.shared.news.notify_all();
@@ -290,7 +291,7 @@ impl Gallery {
                     && (typed.trim().is_empty() || photos::fits(&o.s, typed, &o.city.map_or(String::new(), |c| format!("{} {}", places::city(c), land(lands, c)))))
             })
             .collect();
-        v.sort_by_key(|i| (std::cmp::Reverse(self.all[*i as usize].s.taken), *i));
+        v.order_key(|i| (std::cmp::Reverse(self.all[*i as usize].s.taken), *i));
         self.shown = v;
         self.lead = keep.and_then(|k| self.shown.iter().position(|i| *i == k));
         self.over = None;
@@ -685,9 +686,9 @@ impl Body for Gallery {
         if !n.is_empty() {
             v.push(Row::Head(tr("Folders").into()));
             let mut n: Vec<_> = n.into_iter().collect();
-            n.sort_by(|a, b| b.1.cmp(&a.1));
+            n.order_by(|a, b| b.1.cmp(&a.1));
             n.truncate(40);
-            n.sort_by_key(|x| x.0.to_lowercase());
+            n.order_key(|x| x.0.to_lowercase());
             v.extend(n.into_iter().map(|(d, n)| go(g::FOLDER, d.rsplit('\\').next().unwrap_or(&d), Tab::Folder(d.clone())).note(n.to_string())));
         }
         if self.left > 0 && !self.first {
@@ -753,7 +754,7 @@ impl Body for Gallery {
             for (land, cities) in lands {
                 title(t, &land, y);
                 let mut v: Vec<_> = cities.into_iter().collect();
-                v.sort_by_key(|c| (std::cmp::Reverse(c.1.len()), c.0));
+                v.order_key(|c| (std::cmp::Reverse(c.1.len()), c.0));
                 y += 40.0;
                 y += self.cards(t, y, 220.0, 150.0, v.into_iter().map(|(c, v)| (places::city(c).into(), v, Act::Tab(Tab::City(c)))).collect()) + 14.0;
             }

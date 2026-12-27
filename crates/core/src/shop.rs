@@ -1,6 +1,7 @@
 //! What the App centre shows first: programs that many people look for. Only facts and our own words
 //! about them; their pictures come from their own sites when they are asked for.
 
+use crate::order::Order as _;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
     Web,
@@ -147,7 +148,7 @@ pub fn pictures(html: &str, site: &str) -> Vec<String> {
             v.push((worth, url));
         }
     }
-    v.sort_by_key(|p| std::cmp::Reverse(p.0));
+    v.order_key(|p| std::cmp::Reverse(p.0));
     v.into_iter().map(|p| p.1).collect()
 }
 /// Whether a site belongs to one maker alone, so that its picture is the picture of the app.
@@ -168,7 +169,7 @@ mod tests {
         }
         assert!(Group::ALL.iter().all(|g| PICKS.iter().filter(|p| p.group == *g).count() >= 5));
         let mut seen: Vec<&str> = (0..PICKS.len() as i64 / 3).flat_map(of_the_day).map(|p| p.id).collect();
-        seen.sort();
+        seen.order();
         seen.dedup();
         assert!(seen.len() >= PICKS.len() - 3, "{}", seen.len());
     }

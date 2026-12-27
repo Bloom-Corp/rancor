@@ -6,6 +6,7 @@ use crate::state::*;
 use crate::views::topic;
 use rancor_core::edit::TextBox;
 use rancor_core::i18n::tr;
+use rancor_core::order::Order as _;
 use rancor_core::same::{Book, Part, Setup, Sheet, EXT};
 use rancor_core::store;
 use rancor_platform::{folder, util};
@@ -117,7 +118,7 @@ impl App {
         let mine_there = all.iter().any(|s| s.id == id);
         let others: Vec<Sheet> = all.into_iter().filter(|s| s.id != id).collect();
         let mut names: Vec<(String, i64)> = others.iter().map(|s| (s.name.clone(), s.at / 1000)).collect();
-        names.sort_by_key(|n| std::cmp::Reverse(n.1));
+        names.order_key(|n| std::cmp::Reverse(n.1));
         names.dedup_by(|a, b| a.0 == b.0);
         self.st.same = Shared { others: names, lost: false };
         self.dirty |= topic::VIEW;

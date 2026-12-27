@@ -13,6 +13,7 @@ use rancor_core::config::Island;
 use rancor_core::gate::{Asked, Deed, Files, Question, Told, Verdict, FILES, FOLDER, ROOM};
 use rancor_core::hands::{anything, Risk, Way};
 use rancor_core::i18n::tr;
+use rancor_core::order::Order as _;
 use rancor_core::rect;
 use rancor_platform as os;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -143,7 +144,7 @@ impl Crew {
     /// Those at work, the last one first.
     pub fn busy(&self) -> Vec<&Guest> {
         let mut v: Vec<&Guest> = self.guests.iter().filter(|g| !self.stopped && !g.doing.is_empty() && g.at.elapsed() < REST).collect();
-        v.sort_by_key(|g| std::cmp::Reverse(g.at));
+        v.order_key(|g| std::cmp::Reverse(g.at));
         v
     }
 }

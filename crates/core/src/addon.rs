@@ -1,5 +1,6 @@
 //! Add-ons: a script in one file, with a card at its top that says what it is and what it needs. What the card does not
 //! say it cannot do, and what it says the user has read before it runs.
+use crate::order::Order as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -192,7 +193,7 @@ impl Card {
             return Err(Bad::Web);
         }
         c.needs.web.iter_mut().for_each(|h| h.make_ascii_lowercase());
-        c.needs.web.sort();
+        c.needs.web.order();
         c.needs.web.dedup();
         Ok(c)
     }

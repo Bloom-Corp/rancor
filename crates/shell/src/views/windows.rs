@@ -7,6 +7,7 @@ use rancor_core::color::Color;
 use rancor_core::date;
 use rancor_core::i18n::{month_short, plural, tr};
 use rancor_core::night::WARM;
+use rancor_core::order::Order as _;
 use rancor_core::screens::{beside, lead, put, Beside, Spot};
 use rancor_core::{rect, search};
 use rancor_platform::beam::Way;
@@ -349,7 +350,7 @@ fn picks(l: &mut List, f: Field, all: &[(String, String)], now: &str, glyph: cha
         return;
     }
     let mut v: Vec<_> = all.iter().filter_map(|x| Some((search::score(&wanted, &x.1).or_else(|| search::score(&wanted, &x.0))?, x))).collect();
-    v.sort_by_key(|x| std::cmp::Reverse(x.0));
+    v.order_key(|x| std::cmp::Reverse(x.0));
     for (_, x) in v.iter().take(6) {
         l.choice(glyph, &x.1, x.0 == now, act(x.0.clone()));
     }

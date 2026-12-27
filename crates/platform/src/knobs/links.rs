@@ -1,5 +1,6 @@
 //! VPN, proxy, hotspot, known networks, and the addresses of this computer.
 use crate::util::*;
+use rancor_core::order::Order as _;
 use windows::core::*;
 use windows::Networking::Connectivity::NetworkInformation;
 use windows::Networking::NetworkOperators::{NetworkOperatorTetheringManager, TetheringOperationStatus, TetheringOperationalState};
@@ -165,7 +166,7 @@ fn addresses() -> (Vec<String>, String, Vec<String>) {
             }
             x = u.Next;
         }
-        ip.sort_by_key(|s| s.contains(':'));
+        ip.order_key(|s| s.contains(':'));
         ip.truncate(2);
         (ip, router, dns)
     }

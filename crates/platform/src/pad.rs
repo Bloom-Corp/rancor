@@ -3,6 +3,7 @@
 use crate::util::{data_dir, reg_delete, reg_set_u32, reg_u32};
 use crate::Post;
 use rancor_core::gesture::{Finger, Hand, Sign};
+use rancor_core::order::Order as _;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -126,7 +127,7 @@ impl Pad {
             let (x, y) = (v.iter().find(|c| is(c, 0x30))?, v.iter().find(|c| is(c, 0x31))?);
             let unit = (millimetres(x, 105.0), millimetres(y, 65.0));
             let mut slots: Vec<u16> = v.iter().filter(|c| is(c, 0x30)).map(|c| c.LinkCollection).collect();
-            slots.sort();
+            slots.order();
             slots.dedup();
             Some(Pad { slots, unit, seen: vec![], want: 0, busy: false, hand: Hand::default(), about })
         }

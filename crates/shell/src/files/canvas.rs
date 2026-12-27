@@ -5,6 +5,7 @@ use rancor_compose::{Align, Bitmap, Gfx, Laid, Layer, Painter, TextStyle, Trace}
 use rancor_core::board::{on_dark, turned, Fill, Font, Kind, State, Thing, NONE};
 use rancor_core::color::{rgb, Color};
 use rancor_core::marks::At;
+use rancor_core::order::Order as _;
 use rancor_core::{rect, Rect};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -292,7 +293,7 @@ impl Canvas {
         // First what has changed, as that has to be there at once, then the middle.
         let mid = ((l + r) as f32 / 2.0, (t + b) as f32 / 2.0);
         let away = |k: &(i32, i32)| (k.0 as f32 - mid.0).hypot(k.1 as f32 - mid.1);
-        want.sort_by(|a, b| (!s.tiles.contains_key(a), away(a)).partial_cmp(&(!s.tiles.contains_key(b), away(b))).unwrap());
+        want.order_by(|a, b| (!s.tiles.contains_key(a), away(a)).partial_cmp(&(!s.tiles.contains_key(b), away(b))).unwrap());
         let since = Instant::now();
         let mut more = false;
         let boxes: Vec<Rect> = if want.is_empty() { vec![] } else { self.shown.iter().map(|t| t.bounds()).collect() };

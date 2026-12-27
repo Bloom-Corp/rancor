@@ -1,5 +1,6 @@
 //! Which programs wait for others to connect: the servers somebody forgot to stop.
 use crate::util;
+use rancor_core::order::Order as _;
 use windows::Win32::NetworkManagement::IpHelper::*;
 use windows::Win32::Networking::WinSock::{AF_INET, AF_INET6};
 
@@ -59,7 +60,7 @@ pub fn open() -> Vec<Port> {
             None => v.push(Port { port, pid, exe: exe.clone(), here }),
         }
     }
-    v.sort_by(|a, b| (!tool(&a.exe), a.port).cmp(&(!tool(&b.exe), b.port)));
+    v.order_by(|a, b| (!tool(&a.exe), a.port).cmp(&(!tool(&b.exe), b.port)));
     v
 }
 /// Is this what somebody runs their own server with? Those come first.

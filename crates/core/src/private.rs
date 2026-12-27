@@ -1,5 +1,6 @@
 //! What nobody else should read in a picture: numbers of cards and accounts, telephones, addresses of mail, keys. Finds
 //! what looks like one; it cannot find everything, and says so wherever it is used.
+use crate::order::Order as _;
 use crate::words::Word;
 use crate::{rect, Rect};
 
@@ -120,7 +121,7 @@ pub fn spans(t: &[char]) -> Vec<(Kind, usize, usize)> {
         }
         i = b.max(i + 1);
     }
-    out.sort_by_key(|s| s.1);
+    out.order_key(|s| s.1);
     out
 }
 fn figures(t: &[char], a: usize, b: usize, add: &mut impl FnMut(Kind, usize, usize)) {

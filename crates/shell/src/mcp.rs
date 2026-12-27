@@ -9,6 +9,7 @@ use rancor_core::gate::{Asked, Files, Told, FOLDER, ROOM};
 use rancor_core::hands::{self, Node, Risk, Role, Way, SECRET};
 use rancor_core::i18n::tr;
 use rancor_core::mcp::{self, Heard};
+use rancor_core::order::Order as _;
 use rancor_platform as os;
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -637,7 +638,7 @@ impl Agent {
         let say = list(&steps.iter().collect::<Vec<_>>());
         // What the question is about comes first in it.
         let mut order: Vec<usize> = (0..steps.len()).collect();
-        order.sort_by_key(|i| std::cmp::Reverse(risks[*i]));
+        order.order_key(|i| std::cmp::Reverse(risks[*i]));
         let asks = if risk.is_some() { list(&order.iter().map(|i| &steps[*i]).collect::<Vec<_>>()) } else { say.clone() };
         self.grant = Grant { risk, names: was.iter().filter(|x| x.n > 0).map(|x| (x.n, x.name.clone())).collect(), exe: exe.clone() };
         let name = match &p {

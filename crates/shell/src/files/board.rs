@@ -15,6 +15,7 @@ use rancor_core::edit::{Move, TextBox};
 use rancor_core::i18n::tr;
 use rancor_core::marks::At;
 use rancor_core::mcp::{base64, unbase64};
+use rancor_core::order::Order as _;
 use rancor_core::snap::{span, squared};
 use rancor_core::{listing, rect, store, Rect};
 use rancor_platform::clipboard::{self, Clip};
@@ -349,7 +350,7 @@ fn boards() -> Vec<(PathBuf, SystemTime)> {
         .filter(|f| f.path().extension().is_some_and(|e| e.eq_ignore_ascii_case(EXT)))
         .filter_map(|f| Some((f.path(), f.metadata().ok()?.modified().ok()?)))
         .collect();
-    v.sort_by_key(|f| std::cmp::Reverse(f.1));
+    v.order_key(|f| std::cmp::Reverse(f.1));
     v
 }
 fn stem(p: &Path) -> String {

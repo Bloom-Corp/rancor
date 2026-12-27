@@ -1,4 +1,5 @@
 //! What a second screen shows: the same, more, or nothing.
+use rancor_core::order::Order as _;
 use windows::Win32::Devices::Display::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,7 +31,7 @@ fn ask(what: QUERY_DISPLAY_CONFIG_FLAGS, topology: Option<&mut DISPLAYCONFIG_TOP
 pub fn screens() -> usize {
     let mut v: Vec<(u32, i32, u32)> =
         ask(QDC_ALL_PATHS, None).iter().filter(|p| p.targetInfo.targetAvailable.as_bool()).map(|p| (p.targetInfo.adapterId.LowPart, p.targetInfo.adapterId.HighPart, p.targetInfo.id)).collect();
-    v.sort();
+    v.order();
     v.dedup();
     v.len()
 }

@@ -1,4 +1,5 @@
 //! A library of music and films: what is known about each, how songs make albums, and what plays next.
+use crate::order::Order as _;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -192,7 +193,7 @@ pub fn albums(all: &[Tune], of: impl Iterator<Item = u32>) -> Vec<Album> {
     }
     let mut v: Vec<Album> = map.into_values().collect();
     for a in &mut v {
-        a.tunes.sort_by(|x, y| {
+        a.tunes.order_by(|x, y| {
             let k = |i: &u32| {
                 let t = &all[*i as usize];
                 (t.disc, t.track, t.path.clone())
@@ -201,7 +202,7 @@ pub fn albums(all: &[Tune], of: impl Iterator<Item = u32>) -> Vec<Album> {
         });
     }
     // Those of several artists come at the end.
-    v.sort_by_cached_key(|a| (a.artist.is_empty(), plain(&a.artist), a.year, plain(&a.title)));
+    v.order_key(|a| (a.artist.is_empty(), plain(&a.artist), a.year, plain(&a.title)));
     v
 }
 
@@ -340,7 +341,7 @@ pub fn subtitles(s: &str) -> Said {
             out.push((a, b, text.join("\n")));
         }
     }
-    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out.order_by(|a, b| a.0.total_cmp(&b.0));
     out
 }
 fn untagged(l: &str) -> String {
@@ -413,7 +414,7 @@ mod tests {
         assert_eq!((q.now(), q.at), (Some("c"), 0));
         let mut s = q.list.clone();
         assert_ne!(s, l("cabdef"));
-        s.sort();
+        s.order();
         assert_eq!(s, l("abcdef"));
         q.next(l("x"));
         assert_eq!(q.list[1], "x");

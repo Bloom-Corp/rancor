@@ -17,6 +17,7 @@ use rancor_core::config::{Agents, Config, Corners, Edge, Glass, Hide, Island, La
 use rancor_core::edit::TextBox;
 use rancor_core::gesture::Sign;
 use rancor_core::i18n::tr;
+use rancor_core::order::Order as _;
 use rancor_core::release::{Memory, News, Version};
 use rancor_core::stash::StashKind;
 use rancor_core::store::{self, KeptTimer};
@@ -2294,7 +2295,7 @@ impl App {
         tasks.retain(|t| !t.windows.is_empty() || st.is_here(&t.id));
         if st.mac() {
             // What is only open for now stands behind a line of its own.
-            tasks.sort_by_key(|t| !t.pinned);
+            tasks.order_key(|t| !t.pinned);
             if st.cfg.bar.recents {
                 let there = |id: &str| tasks.iter().any(|t| t.id == id) || st.cfg.bar.hidden_apps.iter().any(|h| h == id) || !st.apps.iter().any(|a| a.id == id);
                 let more = rancor_core::dock::lately(&st.lately, tasks.iter().filter(|t| !t.pinned).count(), there);
@@ -3087,7 +3088,7 @@ impl App {
                 self.st.notes_denied = false;
                 self.st.notes.retain(crate::phone::is);
                 self.st.notes.extend(v);
-                self.st.notes.sort_by_key(|n| std::cmp::Reverse(n.at));
+                self.st.notes.order_key(|n| std::cmp::Reverse(n.at));
                 // Pictures of people go when their messages do.
                 let notes = &self.st.notes;
                 self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(FACE).is_none_or(|p| notes.iter().any(|n| n.face.as_ref().is_some_and(|f| f.path == p))));
