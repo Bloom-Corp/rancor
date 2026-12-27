@@ -1060,7 +1060,7 @@ impl App {
                         self.todos_changed();
                     }
                     (_, m) => {
-                        self.st.own.push(OwnEvent { title: e.title, start: day.at(m.unwrap_or(0)) });
+                        self.st.own.push(OwnEvent { title: e.title, start: day.at(m.unwrap_or(0)), all_day: m.is_none(), ..Default::default() });
                         self.events_changed();
                         if f == Field::Todo {
                             self.st.day = day;
@@ -1199,6 +1199,6 @@ impl App {
         let today = self.st.today();
         self.st.todos.retain(|t| !(t.done && t.day < today));
         let old = self.st.now - 90 * 86400;
-        self.st.own.retain(|e| e.start > old);
+        self.st.own.retain(|e| e.start.max(e.end.unwrap_or(0)) > old || !e.rule.is_empty());
     }
 }

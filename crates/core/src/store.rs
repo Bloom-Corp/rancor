@@ -84,10 +84,47 @@ pub struct Todo {
     pub day: Date,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// An event that is only on this computer.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct OwnEvent {
     pub title: String,
     pub start: i64,
+    /// Nothing if it only has a beginning.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end: Option<i64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub all_day: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub place: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    /// How it repeats, as calendars write it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub rule: String,
+    /// Those of a series that do not take place.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub skip: Vec<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remind: Option<i64>,
+}
+impl OwnEvent {
+    /// Every time it takes place between two moments, as its beginning and its end.
+    pub fn times(&self, from: i64, to: i64) -> Vec<(i64, i64)> {
+        let long = (self.end.unwrap_or(self.start) - self.start).max(0);
+        let mut v = vec![];
+        let mut push = |s: i64| {
+            if !self.skip.contains(&s) && s < to && (s + long > from || s >= from) {
+                v.push((s, s + long));
+            }
+        };
+        if self.rule.is_empty() {
+            push(self.start);
+        } else {
+            crate::ics::repeat(&self.rule, self.start, from - long, to, &|t, _| t, &mut push);
+        }
+        v
+    }
 }
 
 /// What there is to see on the lock screen, which runs on its own.

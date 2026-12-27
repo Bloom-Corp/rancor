@@ -50,6 +50,10 @@ pub trait Body: Sized + 'static {
     /// What stands in the bar. Its area is what is left beside the title.
     fn bar(&self, e: &Env, t: &mut Sheet<Self::Act>) {}
     fn page(&self, e: &Env, t: &mut Sheet<Self::Act>) {}
+    /// How much higher the bar is, for what has to stay in sight above the page. `bar` paints that too, below `TOP`.
+    fn head(&self, e: &Env, w: f32) -> f32 {
+        0.0
+    }
     /// Painted before what is on the page, for those with too much on it to put it into a list. It only has to paint
     /// what the painter sees.
     fn behind(&self, p: &mut Painter, pal: &Palette) {}
@@ -156,6 +160,8 @@ pub struct Face<A> {
     which: Which,
     side: bool,
     bare: bool,
+    /// How high the bar is.
+    top: f32,
     side_y: f32,
     page: List<A>,
     /// A page that does not scroll is painted in one piece.
@@ -210,6 +216,7 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
             which,
             side,
             bare,
+            top: TOP,
             side_y: 0.0,
             page: List::default(),
             whole: e.gfx.layer()?,
@@ -250,13 +257,18 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
     /// The same without the bar at the top.
     pub fn room(&self) -> Rect {
         let a = self.area();
-        rect(a.x, TOP, a.w, (a.h - TOP).max(1.0))
+        rect(a.x, self.top, a.w, (a.h - self.top).max(1.0))
     }
     pub fn text(&self, id: u16) -> &str {
         self.texts.get(&id).map_or("", |t| t.text.as_str())
     }
     pub fn set(&mut self, id: u16, s: &str) {
         self.texts.insert(id, TextBox::new(s));
+        self.fresh = true;
+    }
+    /// A field for a password.
+    pub fn secret(&mut self, id: u16) {
+        self.texts.insert(id, TextBox { secret: true, ..Default::default() });
         self.fresh = true;
     }
     /// Type there from now on, with everything in it chosen.
@@ -353,7 +365,7 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
         self.base = behind(&e.gfx, plate(c), e.clear)?;
         let mut scroll = Scroll::new(&e.gfx, c.dark)?;
         let y = self.scroll.goal();
-        scroll.place(self.area(), (TOP, 16.0), self.page.high, self.s.scale)?;
+        scroll.place(self.area(), (self.top, 16.0), self.page.high, self.s.scale)?;
         scroll.to(y, None)?;
         self.scroll = scroll;
         let t = if c.dark { rgb(0x1f1f22).alpha(0.62) } else { rgb(0xfafafc).alpha(0.70) };
@@ -436,7 +448,7 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
         if part != Part::Page || self.bare {
             return Some(r);
         }
-        let (a, b) = (r.y.max(TOP), r.bottom().min(self.s.hgt));
+        let (a, b) = (r.y.max(self.top), r.bottom().min(self.s.hgt));
         (b > a).then(|| rect(r.x, a, r.w, b - a))
     }
     fn look_under(&mut self, e: &Env) -> Result<()> {
@@ -465,7 +477,7 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
         let sh = &e.gfx.shared;
         let x = sh.measure(&t.before(t.caret), size, 400, None).0 - kit::shift(sh, t, r.w, size);
         let c = rect(r.x + x, r.cy() - size * 0.7, 1.5, size * 1.4);
-        let shown = t.selection().0 == t.selection().1 && (c.y > TOP - 6.0 || self.panel.is_some() || r.y < TOP);
+        let shown = t.selection().0 == t.selection().1 && (c.y > self.top - 6.0 || self.panel.is_some() || r.y < TOP);
         self.caret.visual.SetIsVisible(shown)?;
         self.caret.place(c.scale(self.s.scale))?;
         let k = self.s.scale;
@@ -618,21 +630,21 @@ impl<B: Body> Room<B> {
         let mut t = Sheet::new(e, rect(left, 0.0, a.right() - 12.0 - left, TOP), &f.texts, f.focus, f.active);
         self.b.bar(e, &mut t);
         // The title gets what the buttons leave of the row.
-        let end = t.list.places.iter().map(|p| p.r.x).fold(a.right() - 12.0, f32::min) - 14.0;
+        let end = t.list.places.iter().filter(|p| p.r.y < TOP - 8.0).map(|p| p.r.x).fold(a.right() - 12.0, f32::min) - 14.0;
         t.text(&title, rect(left, 0.0, (end - left).max(0.0), TOP), 15.5, 650, if f.active { c.text } else { c.dim });
         if f.scroll.goal() > 1.0 || f.bare && !title.is_empty() {
-            t.line(a.x, TOP - 1.0, a.w);
+            t.line(a.x, f.top - 1.0, a.w);
         }
         let list = t.done();
         f.layers[1].visual.SetOffset(Vector3 { X: (a.x * f.s.scale).round(), Y: 0.0, Z: 0.0 })?;
-        f.layers[1].paint(a.w, TOP, f.s.scale, |p| p.inner(rect(-a.x, 0.0, f.s.w, f.s.hgt), |p| list.paint(p, &c, &HashMap::new())))?;
+        f.layers[1].paint(a.w, f.top, f.s.scale, |p| p.inner(rect(-a.x, 0.0, f.s.w, f.s.hgt), |p| list.paint(p, &c, &HashMap::new())))?;
         f.lists[1] = list;
         Ok(())
     }
     fn paint_page(&mut self, e: &mut Env) -> Result<()> {
         let f = &mut self.f;
         let a = f.area();
-        let area = if f.bare { f.room() } else { rect(0.0, 0.0, a.w, (a.h - TOP - 16.0).max(1.0)) };
+        let area = if f.bare { f.room() } else { rect(0.0, 0.0, a.w, (a.h - f.top - 16.0).max(1.0)) };
         let mut t = Sheet::new(e, area, &f.texts, f.focus, f.active);
         self.b.page(e, &mut t);
         f.page = t.done();
@@ -641,7 +653,7 @@ impl<B: Body> Room<B> {
         }
         f.spoilt = true;
         f.scroll.spoil();
-        f.scroll.place(a, (TOP, 16.0), f.page.high, f.s.scale)
+        f.scroll.place(a, (f.top, 16.0), f.page.high, f.s.scale)
     }
     /// The bands of the page that can be seen and are not there yet.
     fn paint_bands(&mut self, e: &mut Env) -> Result<()> {
@@ -754,7 +766,7 @@ impl<B: Body> Room<B> {
                 let (id, r, size) = (*id, *r, *size);
                 if let Some(t) = f.texts.get_mut(&id) {
                     let shift = kit::shift(&e.gfx.shared, t, r.w, size);
-                    let at = e.gfx.shared.char_at(&t.text, size, 400, x - r.x + shift);
+                    let at = e.gfx.shared.char_at(&t.shown(), size, 400, x - r.x + shift);
                     t.place(at, true);
                     f.fresh = true;
                 }
@@ -839,7 +851,7 @@ impl<B: Body> Room<B> {
                     t.select_all();
                 } else {
                     let shift = if fresh { 0.0 } else { kit::shift(&e.gfx.shared, t, r.w, size) };
-                    let at = e.gfx.shared.char_at(&t.text, size, 400, x - r.x + shift);
+                    let at = e.gfx.shared.char_at(&t.shown(), size, 400, x - r.x + shift);
                     t.place(at, held(VK_SHIFT) && !fresh);
                 }
                 f.press = Some(Press::Text(id, r, size));
@@ -951,7 +963,7 @@ impl<B: Body> Room<B> {
         if f.focus.is_some() || f.bare || f.panel.is_some() {
             return Ok(());
         }
-        let page = f.s.hgt - TOP - 60.0;
+        let page = f.s.hgt - f.top - 60.0;
         let on = e.motion.follow();
         let by = match k {
             VK_UP => -60.0,
@@ -1041,7 +1053,7 @@ impl<B: Body> Room<B> {
         let k = f.s.scale;
         let (w, h) = ((f.s.w * k) as u32, (f.s.hgt * k) as u32);
         let a = f.area();
-        let faces = if f.bare { f.page.faces(e, 0.0, f.s.hgt) } else { f.page.faces(e, f.scroll.goal() - TOP, f.scroll.goal() + f.s.hgt) };
+        let faces = if f.bare { f.page.faces(e, 0.0, f.s.hgt) } else { f.page.faces(e, f.scroll.goal() - f.top, f.scroll.goal() + f.s.hgt) };
         let none = HashMap::new();
         let inside = f.panel.as_ref().map(|p| p.list.faces(e, 0.0, f.s.hgt)).unwrap_or_default();
         let gfx = e.gfx.clone();
@@ -1054,7 +1066,7 @@ impl<B: Body> Room<B> {
                 self.b.portrait(e, f, p);
                 f.page.paint(p, &c, &faces);
             } else {
-                p.inner(rect(a.x, TOP - f.scroll.goal(), a.w, f.page.high.max(1.0)), |p| {
+                p.inner(rect(a.x, f.top - f.scroll.goal(), a.w, f.page.high.max(1.0)), |p| {
                     self.b.behind(p, &c);
                     f.page.paint(p, &c, &faces)
                 });
@@ -1063,7 +1075,7 @@ impl<B: Body> Room<B> {
                 self.b.portrait(e, f, p);
             }
             if !f.bare && f.scroll.goal() > 1.0 {
-                p.fill(rect(a.x, 0.0, a.w, TOP), 0.0, if c.dark { rgb(0x222226).alpha(0.95) } else { rgb(0xfafafc).alpha(0.95) });
+                p.fill(rect(a.x, 0.0, a.w, f.top), 0.0, if c.dark { rgb(0x222226).alpha(0.95) } else { rgb(0xfafafc).alpha(0.95) });
             }
             f.lists[1].paint(p, &c, &none);
             if f.has_side() {
@@ -1258,6 +1270,7 @@ impl<B: Body> Window for Room<B> {
             for v in [&self.f.here, &self.f.hover, &self.f.ring] {
                 v.visual.SetSize(all)?;
             }
+            self.f.top = TOP + self.b.head(e, self.f.area().w);
             self.paint_page(e)?;
             self.b.placed(&mut self.f);
             self.paint_side(e)?;
@@ -1266,7 +1279,7 @@ impl<B: Body> Window for Room<B> {
             self.paint_word(e)?;
             let f = &mut self.f;
             let a = f.area();
-            f.frost.place(f.px(rect(a.x, 0.0, a.w, TOP)))?;
+            f.frost.place(f.px(rect(a.x, 0.0, a.w, f.top)))?;
             f.paint_lights(e)?;
             f.hold();
             f.s.title(&match self.b.title() {

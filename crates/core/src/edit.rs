@@ -6,6 +6,8 @@ pub struct TextBox {
     pub caret: usize,
     /// The other end of the selection.
     pub anchor: usize,
+    /// Only dots are to be seen, and it cannot be copied.
+    pub secret: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -21,7 +23,7 @@ pub enum Move {
 impl TextBox {
     pub fn new(text: &str) -> Self {
         let n = text.chars().count();
-        Self { text: text.into(), caret: n, anchor: n }
+        Self { text: text.into(), caret: n, anchor: n, secret: false }
     }
     pub fn len(&self) -> usize {
         self.text.chars().count()
@@ -30,22 +32,30 @@ impl TextBox {
         self.text.is_empty()
     }
     pub fn set(&mut self, text: &str) {
-        *self = Self::new(text);
+        *self = Self { secret: self.secret, ..Self::new(text) };
     }
     pub fn selection(&self) -> (usize, usize) {
         (self.caret.min(self.anchor), self.caret.max(self.anchor))
     }
     pub fn selected(&self) -> String {
-        let (a, b) = self.selection();
+        let (a, b) = if self.secret { (0, 0) } else { self.selection() };
         self.text.chars().skip(a).take(b - a).collect()
     }
     /// The text before a position, for measuring.
     pub fn before(&self, at: usize) -> String {
-        self.text.chars().take(at).collect()
+        self.shown().chars().take(at).collect()
+    }
+    /// What is to be seen of it.
+    pub fn shown(&self) -> std::borrow::Cow<'_, str> {
+        if self.secret {
+            "•".repeat(self.len()).into()
+        } else {
+            self.text.as_str().into()
+        }
     }
     fn replace(&mut self, a: usize, b: usize, with: &str) {
         let tail: String = self.text.chars().skip(b).collect();
-        self.text = self.before(a) + with + &tail;
+        self.text = self.text.chars().take(a).collect::<String>() + with + &tail;
         self.caret = a + with.chars().count();
         self.anchor = self.caret;
     }

@@ -5,7 +5,7 @@ use rancor_core::color::Color;
 use rancor_core::date::{self, Date};
 use rancor_core::feeds::{self, Town, Weather};
 use rancor_core::i18n::tr;
-use rancor_core::ics::{self, Event};
+use rancor_core::ics::Event;
 use rancor_core::listing::Item;
 use rancor_core::lyrics::Lyrics;
 use rancor_core::removal::Remove;
@@ -13,7 +13,7 @@ use rancor_core::stash::{is_shot, Picture, StashKind};
 use rancor_core::usage::{self, Plan};
 use rancor_platform as os;
 use rancor_platform::image::Pixels;
-use rancor_platform::util::{data_dir, hwnd, thread, to_local};
+use rancor_platform::util::{data_dir, hwnd, thread};
 use rancor_platform::Post;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -115,7 +115,8 @@ pub enum Msg {
     Rates(Option<rancor_core::convert::Rates>),
     Weather(Option<Weather>),
     Towns(Vec<Town>),
-    Events(Vec<Event>),
+    /// And when the calendars were written last.
+    Events(Vec<Event>, Option<std::time::SystemTime>),
     Github(Vec<(Date, u8, u32)>),
     Limits(Vec<Plan>, Found),
     Release(crate::update::Answer),
@@ -698,30 +699,23 @@ pub fn towns(link: &Link, name: &str) {
     thread("towns", move || link.send(Msg::Towns(os::web::get(&url).map(|j| feeds::towns(&j)).unwrap_or_default())));
 }
 /// Calendars from last year to next year; a calendar that cannot be fetched keeps its last copy.
-pub fn calendars(link: &Link, urls: Vec<String>) {
+/// The events of all calendars that are not hidden. `ask`: ask the servers for what is new first.
+pub fn calendars(link: &Link, urls: Vec<String>, ask: bool) {
     let link = link.clone();
     thread("calendars", move || {
+        use os::agenda;
         let today = Date::of(os::util::local_now());
-        let dir = data_dir().join("calendars");
-        let _ = std::fs::create_dir_all(&dir);
-        let mut all = vec![];
-        for u in &urls {
-            let copy = dir.join(format!("{:016x}.ics", hash(u)));
-            let text = match os::web::get(u) {
-                Ok(t) if t.contains("BEGIN:VCALENDAR") => {
-                    let _ = rancor_core::store::write_atomic(&copy, t.as_bytes());
-                    t
-                }
-                _ => std::fs::read_to_string(&copy).unwrap_or_default(),
-            };
-            all.extend(ics::events(&text, today.add(-60), today.add(370), &to_local));
+        if ask {
+            agenda::mirror(&urls);
+            agenda::sync();
         }
+        let stamp = agenda::stamp();
+        let books = agenda::books();
+        let things: Vec<_> = books.iter().map(|b| agenda::things(&b.id)).collect();
+        let mut all: Vec<_> = agenda::events(&books, &things, today.add(-60), today.add(370)).into_iter().map(|e| e.2).collect();
         all.sort_by_key(|e| e.start);
-        link.send(Msg::Events(all));
+        link.send(Msg::Events(all, stamp));
     });
-}
-fn hash(s: &str) -> u64 {
-    s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
 }
 pub fn github(link: &Link, user: &str) {
     if user.is_empty() || !user.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {

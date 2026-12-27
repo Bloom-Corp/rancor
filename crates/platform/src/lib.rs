@@ -2,6 +2,7 @@
 //!
 //! Slow or blocking calls run on worker threads and report back through a `Post` closure.
 //! Nothing here knows about the interface.
+pub mod agenda;
 pub mod agents;
 pub mod alarm;
 pub mod apps;

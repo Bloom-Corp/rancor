@@ -550,7 +550,7 @@ pub fn edit(p: &mut Painter, c: &Palette, t: &rancor_core::edit::TextBox, a: Rec
     if let Some((l, r)) = marked {
         p.fill(rect(a.x + l - shift, a.cy() - size * 0.72, r - l, size * 1.44), 3.0, c.accent.alpha(0.38));
     }
-    p.text(&t.text, rect(a.x - shift, a.y, a.w + shift + 2000.0, a.h), style(size, 400, c.text, Align::Left));
+    p.text(&t.shown(), rect(a.x - shift, a.y, a.w + shift + 2000.0, a.h), style(size, 400, c.text, Align::Left));
     p.unclip();
     rect(a.x + caret - shift, a.cy() - size * 0.7, 1.5, size * 1.4)
 }

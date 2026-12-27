@@ -31,6 +31,43 @@ pub fn local(zone: &str, utc: i64) -> Option<i64> {
     }
 }
 
+/// Outlook writes `Central European Standard Time`, everybody else `Europe/Warsaw`.
+pub fn proper(name: &str) -> Option<String> {
+    let (id, mut out, mut e) = (wide(name), [0u16; 128], UErrorCode(0));
+    let n = unsafe { ucal_getTimeZoneIDForWindowsID(id.as_ptr(), id.len() as i32, PCSTR::null(), out.as_mut_ptr(), out.len() as i32, &mut e) };
+    (e.0 <= 0 && n > 0).then(|| String::from_utf16_lossy(&out[..n as usize]))
+}
+/// The zone of this computer.
+pub fn own() -> rancor_core::cal::Zone {
+    use windows::Win32::Foundation::SYSTEMTIME;
+    use windows::Win32::System::Time::*;
+    let mut z = DYNAMIC_TIME_ZONE_INFORMATION::default();
+    unsafe { GetDynamicTimeZoneInformation(&mut z) };
+    let change = |s: &SYSTEMTIME| (s.wMonth > 0).then_some((s.wMonth as u8, s.wDay as u8, s.wDayOfWeek as u8, s.wHour as i64 * 60 + s.wMinute as i64));
+    let name = crate::util::text(&z.TimeZoneKeyName);
+    let east = |more: i32| -(z.Bias + more) as i64 * 60;
+    rancor_core::cal::Zone {
+        name: proper(&name).unwrap_or("UTC".into()),
+        winter: east(z.StandardBias),
+        summer: east(z.DaylightBias),
+        to_summer: change(&z.DaylightDate),
+        to_winter: change(&z.StandardDate),
+    }
+}
+/// What time it is here when it is `t` there. `Z` is the time of the world.
+pub fn here(t: i64, zone: &str) -> i64 {
+    if zone == "Z" {
+        return crate::util::to_local(t);
+    }
+    // First as if there were no difference, then with the one that holds at that moment.
+    let find = |zone: &str| {
+        let off = |utc: i64| local(zone, utc).map(|l| l - utc);
+        let first = off(t)?;
+        off(t - first).map(|o| t - o)
+    };
+    find(zone).or_else(|| find(&proper(zone)?)).map_or(t, crate::util::to_local)
+}
+
 /// `America/New_York` → `New York`.
 pub fn city(zone: &str) -> String {
     zone.rsplit('/').next().unwrap_or(zone).replace('_', " ")

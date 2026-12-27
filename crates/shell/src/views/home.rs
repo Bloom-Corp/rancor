@@ -530,7 +530,7 @@ mod tests {
         });
         st.day = st.today();
         let at = st.day.at(600);
-        st.events = (0..6).map(|i| Event { title: format!("{i}"), place: String::new(), start: at + i * 60, end: at + i * 60 + 60, all_day: false }).collect();
+        st.events = (0..6).map(|i| Event { title: format!("{i}"), place: String::new(), start: at + i * 60, end: at + i * 60 + 60, all_day: false, ..Default::default() }).collect();
         for h in [720.0, 1080.0] {
             let ctx = Ctx { apps: 10, monitor: 1, w: 1280.0, h };
             for month in [false, true] {

@@ -744,7 +744,7 @@ fn developer(st: &mut State) {
         Dev { ports: vec![port(3000, "node", true), port(5173, "node", false), port(5432, "postgres", true)], repos: vec![repo("harbour", "main", 2, 0, 5), repo("lighthouse", "new-lamp", 0, 3, 0)] };
     (st.stats.cpu, st.stats.mem_used, st.stats.mem_total) = (0.18, 9 << 30, 16 << 30);
     st.mode = Some(os::power::Mode::Performance);
-    let ev = |title: &str, place: &str, from: i64, long: i64| Event { title: title.into(), place: place.into(), start: st.now + from, end: st.now + from + long, all_day: false };
+    let ev = |title: &str, place: &str, from: i64, long: i64| Event { title: title.into(), place: place.into(), start: st.now + from, end: st.now + from + long, all_day: false, ..Default::default() };
     st.events = vec![ev("Weekly planning", "Room 4", 1380, 1800), ev("Lunch with Mia", "", 7200, 3600)];
     st.cfg.alerts.only = vec!["Mail".into(), "Notes".into()];
     st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]);
@@ -1237,9 +1237,10 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     }
     st.stash.items[1].pinned = true;
     st.todos = [("Send the invoice", false), ("Water the plants", false), ("Book train tickets", true)].iter().map(|t| Todo { text: t.0.into(), done: t.1, day }).collect();
-    let ev = |t: &str, place: &str, d: i64, m: i64, len: i64| Event { title: t.into(), place: place.into(), start: day.add(d).at(m), end: day.add(d).at(m + len), all_day: false };
+    let ev =
+        |t: &str, place: &str, d: i64, m: i64, len: i64| Event { title: t.into(), place: place.into(), start: day.add(d).at(m), end: day.add(d).at(m + len), all_day: false, ..Default::default() };
     st.events = vec![ev("Design review", "Small room", 0, 990, 45), ev("Dinner with Ola", "", 0, 1140, 90), ev("Dentist", "", 2, 600, 30), ev("Release day", "", 4, 540, 60)];
-    st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30) }];
+    st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30), ..Default::default() }];
     st.weather = Some(Weather {
         temp: 17.0,
         feels: 15.4,

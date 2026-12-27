@@ -281,6 +281,8 @@ pub struct App {
     pub dirty: u32,
     timers: Vec<(Tick, Instant)>,
     pub unsaved: Unsaved,
+    /// When our own events and the calendars were written as we know them, and up to when we have told of what begins.
+    agenda: (Option<std::time::SystemTime>, Option<std::time::SystemTime>, i64),
     lister: wins::Lister,
     /// Places for windows that are still to come, for how long, and those that are not meant.
     seats: Vec<(tiling::Seat, Instant)>,
@@ -472,6 +474,7 @@ impl App {
             dirty: topic::ALL,
             timers: vec![],
             unsaved: Unsaved::default(),
+            agenda: (None, None, util::local_now()),
             lister: wins::Lister::default(),
             seats: vec![],
             seated: vec![],
@@ -905,6 +908,8 @@ impl App {
                 self.dirty |= topic::CLOCK | topic::AGENDA;
                 self.power();
                 self.screen_time();
+                self.look_at_calendars();
+                self.remind();
                 self.glance();
                 self.sun();
                 self.auto_profile();
@@ -1069,8 +1074,8 @@ impl App {
             }
             Tick::Calendars => {
                 let urls = self.st.cfg.feeds.calendars.clone();
-                if !urls.is_empty() {
-                    jobs::calendars(&self.link, urls);
+                if !urls.is_empty() || os::agenda::stamp().is_some() {
+                    jobs::calendars(&self.link, urls, true);
                     self.after(Tick::Calendars, 30 * 60_000);
                 }
             }
@@ -1769,8 +1774,8 @@ impl App {
                 st.towns = v;
                 self.dirty |= topic::VIEW;
             }
-            Msg::Events(v) => {
-                st.events = v;
+            Msg::Events(v, stamp) => {
+                (st.events, self.agenda.1) = (v, stamp);
                 self.dirty |= topic::AGENDA;
                 self.glance();
             }
@@ -3032,6 +3037,39 @@ impl App {
         crate::uia::announce(self, &format!("{title} {body}"));
         self.dirty |= topic::NOTES;
     }
+    /// The calendar is a program of its own and writes into the same files.
+    pub fn look_at_calendars(&mut self) {
+        let own = file("events.json").metadata().ok().and_then(|m| m.modified().ok());
+        if own != self.agenda.0 && !self.unsaved.own {
+            self.agenda.0 = own;
+            self.st.own = store::load(&file("events.json"));
+            self.dirty |= topic::AGENDA;
+        }
+        let stamp = os::agenda::stamp();
+        if stamp != self.agenda.1 {
+            self.agenda.1 = stamp;
+            jobs::calendars(&self.link, vec![], false);
+        }
+    }
+    /// Tell of what begins soon, as long before as the event wants it.
+    fn remind(&mut self) {
+        let (now, last) = (self.st.now, std::mem::replace(&mut self.agenda.2, self.st.now));
+        // After a long sleep nobody wants to hear of what is over.
+        let last = last.max(now - 600);
+        let due = |start: i64, m: i64| (last + 1..=now).contains(&(start - m * 60));
+        let mut v: Vec<(String, i64, bool, String)> =
+            self.st.events.iter().filter(|e| e.remind.is_some_and(|m| due(e.start, m))).map(|e| (e.title.clone(), e.start, e.all_day, e.place.clone())).collect();
+        for o in self.st.own.iter().filter(|o| o.remind.is_some()) {
+            let m = o.remind.unwrap_or(0);
+            v.extend(o.times(last, now + m * 60 + 60).into_iter().filter(|t| due(t.0, m)).map(|t| (o.title.clone(), t.0, o.all_day, o.place.clone())));
+        }
+        for (title, start, all_day, place) in v {
+            let day = rancor_core::date::Date::of(start);
+            let when = if all_day { rancor_core::i18n::capital(&rancor_core::i18n::long_date(day)) } else { rancor_core::date::clock(rancor_core::date::minutes(start), self.st.h24()) };
+            let when = if !all_day && day != self.st.today() { format!("{}, {when}", rancor_core::i18n::capital(&rancor_core::i18n::long_date(day))) } else { when };
+            self.say(&title, &if place.is_empty() { when } else { format!("{when}, {place}") });
+        }
+    }
     fn tray(&mut self, e: tray::Event) {
         match e {
             tray::Event::Icons(v) => {
@@ -3390,6 +3428,7 @@ impl App {
         }
         if u.own {
             ok &= store::save(&file("events.json"), &st.own).is_ok();
+            self.agenda.0 = file("events.json").metadata().ok().and_then(|m| m.modified().ok());
         }
         if u.stash {
             ok &= store::save(&file("stash.json"), &st.stash).is_ok();

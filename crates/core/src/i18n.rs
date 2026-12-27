@@ -73,6 +73,15 @@ pub fn month(m: u8) -> &'static str {
         MONTHS[i]
     }
 }
+/// After the number of a day: `December`, `grudnia`.
+pub fn month_of(m: u8) -> &'static str {
+    let i = (m.max(1) as usize - 1) % 12;
+    if polish() {
+        MONTHS_PL[i]
+    } else {
+        MONTHS[i]
+    }
+}
 /// `Dec`, `gru`.
 pub fn month_short(m: u8) -> &'static str {
     const PL: [&str; 12] = ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"];

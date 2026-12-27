@@ -1,7 +1,7 @@
 //! Reads calendars in iCalendar form and lists what happens between two days.
 use crate::date::{Date, DAY};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Event {
     pub title: String,
     pub place: String,
@@ -9,12 +9,25 @@ pub struct Event {
     pub start: i64,
     pub end: i64,
     pub all_day: bool,
+    pub uid: String,
+    pub note: String,
+    /// When the first of those that repeat begins; for all others the same as `start`.
+    pub first: i64,
+    /// How it repeats, as the format writes it.
+    pub rule: String,
+    /// Minutes before it, if somebody wants to be told.
+    pub remind: Option<i64>,
+    /// It was changed on its own: when it would take place as one of its series.
+    pub instead: Option<i64>,
 }
 
 #[derive(Default, Clone)]
 struct Raw {
     title: String,
     place: String,
+    note: String,
+    remind: Option<i64>,
+    long: Option<i64>,
     start: Option<(i64, bool)>,
     end: Option<i64>,
     rule: String,
@@ -24,12 +37,49 @@ struct Raw {
     cancelled: bool,
 }
 
+/// A line in front of its value and after it. A name in quotes may hold a colon.
+pub fn parted(l: &str) -> Option<(&str, &str)> {
+    let mut quoted = false;
+    let at = l.bytes().position(|b| {
+        quoted ^= b == b'"';
+        b == b':' && !quoted
+    })?;
+    Some((&l[..at], &l[at + 1..]))
+}
+fn unescape_lines(s: &str) -> String {
+    s.split("\\n").flat_map(|p| p.split("\\N")).map(unescape).collect::<Vec<_>>().join("\n").trim().into()
+}
 fn unescape(s: &str) -> String {
     s.replace("\\n", " ").replace("\\N", " ").replace("\\,", ",").replace("\\;", ";").replace("\\\\", "\\").trim().to_string()
 }
 
+/// Turns the time of a zone into that of this place. The zone is `Z` for the time of the world, else a name like `Europe/Warsaw`.
+pub type Zones<'a> = &'a dyn Fn(i64, &str) -> i64;
+/// `-PT15M`, `P1D`, `PT1H30M` in seconds.
+fn span(v: &str) -> Option<i64> {
+    let (minus, v) = v.strip_prefix('-').map_or((false, v.trim_start_matches('+')), |v| (true, v));
+    let (mut sum, mut n, mut any) = (0i64, 0i64, false);
+    for c in v.strip_prefix('P')?.chars() {
+        let unit = match c {
+            '0'..='9' => {
+                n = n.checked_mul(10)?.checked_add(c as i64 - 48)?;
+                continue;
+            }
+            'T' => continue,
+            'W' => 7 * DAY,
+            'D' => DAY,
+            'H' => 3600,
+            'M' => 60,
+            'S' => 1,
+            _ => return None,
+        };
+        sum = sum.checked_add(n.checked_mul(unit)?)?;
+        (n, any) = (0, true);
+    }
+    any.then_some(if minus { -sum } else { sum })
+}
 /// `20261224T150000Z`, `20261224T150000`, `20261224`. Returns local seconds and "is a whole day".
-fn stamp(v: &str, to_local: &dyn Fn(i64) -> i64) -> Option<(i64, bool)> {
+pub(crate) fn stamp(v: &str, zone: &str, to_local: Zones) -> Option<(i64, bool)> {
     let n = |a: usize, b: usize| v.get(a..b)?.parse::<i64>().ok();
     let d = Date::new(n(0, 4)? as i32, n(4, 6)? as u8, n(6, 8)? as u8);
     if !(1..=12).contains(&d.m) || d.d == 0 || d.d > d.month_len() {
@@ -39,34 +89,42 @@ fn stamp(v: &str, to_local: &dyn Fn(i64) -> i64) -> Option<(i64, bool)> {
         return Some((d.days() * DAY, true));
     }
     let t = d.days() * DAY + n(9, 11)? * 3600 + n(11, 13)? * 60 + n(13, 15)?;
-    Some((if v.ends_with('Z') { to_local(t) } else { t }, false))
+    let zone = if v.ends_with('Z') { "Z" } else { zone };
+    Some((if zone.is_empty() { t } else { to_local(t, zone) }, false))
 }
 
-/// Everything touching `from..to` (days, `to` excluded). `to_local` turns UTC seconds into local ones.
-pub fn events(text: &str, from: Date, to: Date, to_local: &dyn Fn(i64) -> i64) -> Vec<Event> {
+/// Everything touching `from..to` (days, `to` excluded).
+pub fn events(text: &str, from: Date, to: Date, to_local: Zones) -> Vec<Event> {
     let unfolded = text.replace("\r\n", "\n").replace("\n ", "").replace("\n\t", "");
     let mut raws: Vec<Raw> = Vec::new();
     let mut cur: Option<Raw> = None;
     let mut nested = 0;
+    let mut bell = false;
     for line in unfolded.lines() {
-        let Some((head, val)) = line.split_once(':') else { continue };
+        let Some((head, val)) = parted(line) else { continue };
+        let zone = head.split(';').find_map(|p| p.strip_prefix("TZID=")).unwrap_or("").trim_matches('"');
         let name = head.split(';').next().unwrap_or("").to_ascii_uppercase();
         match (name.as_str(), val) {
             ("BEGIN", "VEVENT") => cur = Some(Raw::default()),
             ("END", "VEVENT") => raws.extend(cur.take()),
-            ("BEGIN", _) if cur.is_some() => nested += 1,
-            ("END", _) if cur.is_some() => nested -= 1,
+            ("BEGIN", v) if cur.is_some() => (nested, bell) = (nested + 1, v == "VALARM"),
+            ("END", _) if cur.is_some() => (nested, bell) = (nested - 1, false),
             _ => {}
+        }
+        if let Some(r) = cur.as_mut().filter(|r| bell && name == "TRIGGER" && r.remind.is_none()) {
+            r.remind = span(val).map(|s| -s / 60).filter(|m| *m >= 0);
         }
         let Some(r) = cur.as_mut().filter(|_| nested == 0) else { continue };
         match name.as_str() {
             "SUMMARY" => r.title = unescape(val),
             "LOCATION" => r.place = unescape(val),
-            "DTSTART" => r.start = stamp(val, to_local),
-            "DTEND" => r.end = stamp(val, to_local).map(|s| s.0),
+            "DESCRIPTION" => r.note = unescape_lines(val),
+            "DURATION" => r.long = span(val),
+            "DTSTART" => r.start = stamp(val, zone, to_local),
+            "DTEND" => r.end = stamp(val, zone, to_local).map(|s| s.0),
             "RRULE" => r.rule = val.to_string(),
-            "EXDATE" => r.skip.extend(val.split(',').filter_map(|v| stamp(v, to_local)).map(|s| s.0)),
-            "RECURRENCE-ID" => r.recurrence_id = stamp(val, to_local).map(|s| s.0),
+            "EXDATE" => r.skip.extend(val.split(',').filter_map(|v| stamp(v, zone, to_local)).map(|s| s.0)),
+            "RECURRENCE-ID" => r.recurrence_id = stamp(val, zone, to_local).map(|s| s.0),
             "UID" => r.uid = val.to_string(),
             "STATUS" => r.cancelled = val.eq_ignore_ascii_case("CANCELLED"),
             _ => {}
@@ -80,11 +138,23 @@ pub fn events(text: &str, from: Date, to: Date, to_local: &dyn Fn(i64) -> i64) -
         if r.cancelled {
             continue;
         }
-        let len = (r.end.unwrap_or(start + if all_day { DAY } else { 0 }) - start).max(0);
+        let len = (r.end.unwrap_or(start + r.long.unwrap_or(if all_day { DAY } else { 0 })) - start).max(0);
         let mut push = |s: i64| {
             let gone = r.skip.contains(&s) || r.recurrence_id.is_none() && moved.iter().any(|m| m.0 == r.uid && m.1 == s);
             if !gone && s < hi && (s + len > lo || s >= lo) {
-                out.push(Event { title: r.title.clone(), place: r.place.clone(), start: s, end: s + len, all_day });
+                out.push(Event {
+                    title: r.title.clone(),
+                    place: r.place.clone(),
+                    start: s,
+                    end: s + len,
+                    all_day,
+                    uid: r.uid.clone(),
+                    note: r.note.clone(),
+                    first: if r.recurrence_id.is_some() { s } else { start },
+                    rule: crate::cal::until_here(&r.rule, to_local),
+                    remind: r.remind,
+                    instead: r.recurrence_id,
+                });
             }
         };
         if r.rule.is_empty() || r.recurrence_id.is_some() {
@@ -97,11 +167,12 @@ pub fn events(text: &str, from: Date, to: Date, to_local: &dyn Fn(i64) -> i64) -
     out
 }
 
-fn repeat(rule: &str, start: i64, lo: i64, hi: i64, to_local: &dyn Fn(i64) -> i64, push: &mut dyn FnMut(i64)) {
+/// Every time something that repeats begins, between two moments.
+pub fn repeat(rule: &str, start: i64, lo: i64, hi: i64, to_local: Zones, push: &mut dyn FnMut(i64)) {
     let get = |k: &str| rule.split(';').find_map(|p| p.split_once('=').filter(|x| x.0 == k).map(|x| x.1));
     let step = get("INTERVAL").and_then(|v| v.parse::<i64>().ok()).unwrap_or(1).max(1);
     let mut left = get("COUNT").and_then(|v| v.parse::<i64>().ok()).unwrap_or(i64::MAX);
-    let until = get("UNTIL").and_then(|v| stamp(v, to_local)).map(|(t, day)| if day { t + DAY - 1 } else { t }).unwrap_or(i64::MAX);
+    let until = get("UNTIL").and_then(|v| stamp(v, "", to_local)).map(|(t, day)| if day { t + DAY - 1 } else { t }).unwrap_or(i64::MAX);
     let (d0, tod) = (Date::of(start), start.rem_euclid(DAY));
     let names = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
     let by: Vec<(i64, usize)> = get("BYDAY")
@@ -188,7 +259,10 @@ mod tests {
     use super::*;
     fn list(body: &str, from: Date, days: i64) -> Vec<(String, String)> {
         let t = format!("BEGIN:VCALENDAR\r\n{}\r\nEND:VCALENDAR", body.replace('\n', "\r\n"));
-        events(&t, from, from.add(days), &|u| u + 3600).into_iter().map(|e| (e.title, format!("{} {}", Date::of(e.start).key(), crate::date::clock(crate::date::minutes(e.start), true)))).collect()
+        events(&t, from, from.add(days), &|u, z| if z == "Z" { u + 3600 } else { u })
+            .into_iter()
+            .map(|e| (e.title, format!("{} {}", Date::of(e.start).key(), crate::date::clock(crate::date::minutes(e.start), true))))
+            .collect()
     }
     #[test]
     fn single_folded_and_utc() {
@@ -201,6 +275,14 @@ mod tests {
             "BEGIN:VEVENT\nUID:a\nSUMMARY:Standup\nDTSTART;TZID=Europe/Warsaw:20261130T093000\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR\nEXDATE;TZID=Europe/Warsaw:20261225T093000\nEND:VEVENT\nBEGIN:VEVENT\nUID:a\nRECURRENCE-ID:20261223T093000\nSUMMARY:Standup late\nDTSTART:20261223T110000\nEND:VEVENT",
             Date::new(2026, 12, 21), 7);
         assert_eq!(r.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["2026-12-21 9:30", "2026-12-23 11:00"]);
+    }
+    #[test]
+    fn zones_bells_and_lengths() {
+        let t = "BEGIN:VEVENT\nUID:u\nSUMMARY:Call\nDESCRIPTION:one\\ntwo\nDTSTART;TZID=\"America/New_York\":20261224T090000\nDURATION:PT1H30M\nBEGIN:VALARM\nTRIGGER:-PT10M\nEND:VALARM\nEND:VEVENT";
+        let v = events(t, Date::new(2026, 12, 24), Date::new(2026, 12, 25), &|t, z| if z == "America/New_York" { t + 6 * 3600 } else { t });
+        assert_eq!((v[0].start, v[0].end - v[0].start, v[0].remind), (Date::new(2026, 12, 24).at(900), 5400, Some(10)));
+        assert_eq!((v[0].note.as_str(), v[0].uid.as_str(), v[0].first), ("one\ntwo", "u", v[0].start));
+        assert_eq!((span("P1D"), span("-P1W"), span("PT"), span("1D"), span("P99999999999999999999D")), (Some(DAY), Some(-7 * DAY), None, None, None));
     }
     #[test]
     fn rules() {
@@ -239,7 +321,7 @@ mod tests {
     }
     #[test]
     fn garbage_is_harmless() {
-        assert!(events("BEGIN:VEVENT\nDTSTART:2026\nDTSTART:ąąąąąąąąąąąą\nRRULE:FREQ=WEEKLY;BYDAY=X\nRRULE:FREQ=WEEKLY;BYDAY=€\nEND:VEVENT", Date::new(2026, 1, 1), Date::new(2026, 2, 1), &|x| x)
+        assert!(events("BEGIN:VEVENT\nDTSTART:2026\nDTSTART:ąąąąąąąąąąąą\nRRULE:FREQ=WEEKLY;BYDAY=X\nRRULE:FREQ=WEEKLY;BYDAY=€\nEND:VEVENT", Date::new(2026, 1, 1), Date::new(2026, 2, 1), &|x, _| x)
             .is_empty());
     }
 }

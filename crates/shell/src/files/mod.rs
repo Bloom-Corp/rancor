@@ -4,6 +4,7 @@
 mod art;
 mod board;
 mod browser;
+mod calendar;
 mod canvas;
 mod desk;
 mod drag;
@@ -170,6 +171,7 @@ fn room(e: &mut Env, which: Which, what: &str) -> Result<Box<dyn Window>> {
         Which::Clock => Box::new(Room::<clock::Clock>::new(e, what)?),
         Which::Terminal => Box::new(Room::<console::Console<false>>::new(e, what)?),
         Which::Drop => Box::new(Room::<console::Console<true>>::new(e, what)?),
+        Which::Calendar => Box::new(Room::<calendar::Calendar>::new(e, what)?),
         Which::Photos => Box::new(Room::<gallery::Gallery>::new(e, what)?),
         Which::Text => Box::new(Room::<text::Text>::new(e, what)?),
         _ => Box::new(Room::<sums::Sums>::new(e, what)?),
