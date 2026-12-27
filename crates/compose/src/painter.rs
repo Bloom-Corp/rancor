@@ -63,7 +63,7 @@ pub struct Block<'a> {
 }
 /// Where everything in it is. Places in the text are counted in characters.
 pub struct Laid<'a> {
-    text: &'a str,
+    text: std::borrow::Cow<'a, str>,
     on: IDWriteTextLayout,
     runs: &'a [Run],
     at: Vec<DWRITE_TEXT_RANGE>,
@@ -76,6 +76,42 @@ impl Laid<'_> {
         let mut m = DWRITE_TEXT_METRICS::default();
         let _ = unsafe { self.on.GetMetrics(&mut m) };
         m.height
+    }
+    pub fn size(&self) -> (f32, f32) {
+        let mut m = DWRITE_TEXT_METRICS::default();
+        let _ = unsafe { self.on.GetMetrics(&mut m) };
+        (m.widthIncludingTrailingWhitespace, m.height)
+    }
+    /// The text with an end of line wherever a line ends here.
+    pub fn broken(&self) -> String {
+        let mut m = vec![DWRITE_LINE_METRICS::default(); 16];
+        let mut n = 0;
+        unsafe {
+            if self.on.GetLineMetrics(Some(&mut m), &mut n).is_err() {
+                m.resize(n as usize, Default::default());
+                let _ = self.on.GetLineMetrics(Some(&mut m), &mut n);
+            }
+        }
+        let (mut out, mut all) = (String::new(), self.text.chars());
+        for (i, m) in m.iter().take(n as usize).enumerate() {
+            let (mut left, mut line) = (m.length as usize, String::new());
+            while left > 0 {
+                let Some(c) = all.next() else { break };
+                left = left.saturating_sub(c.len_utf16());
+                line.push(c);
+            }
+            if i > 0 {
+                out.push('\n');
+            }
+            out.push_str(if m.newlineLength > 0 {
+                line.trim_end_matches(['\n', '\r'])
+            } else if i + 1 < n as usize {
+                line.trim_end()
+            } else {
+                &line
+            });
+        }
+        out
     }
     /// The place before this character, as high as its line.
     pub fn caret(&self, at: usize) -> Rect {
@@ -279,7 +315,33 @@ impl Shared {
             let more = DWRITE_LINE_SPACING { method: DWRITE_LINE_SPACING_METHOD_PROPORTIONAL, height: b.lead, baseline: (b.lead + 1.0) / 2.0, ..Default::default() };
             let _ = on.cast::<IDWriteTextLayout3>().and_then(|l| unsafe { l.SetLineSpacing(&more) });
         }
-        Some(Laid { text: b.text, on, runs: b.runs, at })
+        Some(Laid { text: b.text.into(), on, runs: b.runs, at })
+    }
+    /// Text of one typeface with lines that are `lead` apart, wherever their letters reach to. It keeps the text itself.
+    pub fn page(&self, text: &str, family: &str, size: f32, lead: f32, w: Option<f32>, align: Align) -> Option<Laid<'static>> {
+        unsafe {
+            let size = size.clamp(1.0, 2000.0);
+            // Letters written by hand are very thin by nature.
+            let weight = if family == "Ink Free" { DWRITE_FONT_WEIGHT_BOLD } else { DWRITE_FONT_WEIGHT_NORMAL };
+            let f = self.dwrite.CreateTextFormat(&HSTRING::from(family), None, weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, w!("")).ok()?;
+            f.SetTextAlignment(match align {
+                Align::Left => DWRITE_TEXT_ALIGNMENT_LEADING,
+                Align::Center => DWRITE_TEXT_ALIGNMENT_CENTER,
+                Align::Right => DWRITE_TEXT_ALIGNMENT_TRAILING,
+            })
+            .ok()?;
+            f.SetWordWrapping(if w.is_some() { DWRITE_WORD_WRAPPING_EMERGENCY_BREAK } else { DWRITE_WORD_WRAPPING_NO_WRAP }).ok()?;
+            f.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, lead, lead / 2.0 + size * 0.33).ok()?;
+            let utf: Vec<u16> = text.encode_utf16().collect();
+            let on = self.dwrite.CreateTextLayout(&utf, &f, w.unwrap_or(1.0), 1.0).ok()?;
+            if w.is_none() {
+                // The lines stand to each other as they should only within the width of the longest.
+                let mut m = DWRITE_TEXT_METRICS::default();
+                on.GetMetrics(&mut m).ok()?;
+                on.SetMaxWidth(m.widthIncludingTrailingWhitespace.max(1.0)).ok()?;
+            }
+            Some(Laid { text: text.to_string().into(), on, runs: &[], at: vec![] })
+        }
     }
     /// Which character is at `x`.
     pub fn char_at(&self, text: &str, size: f32, weight: u16, x: f32) -> usize {
@@ -340,6 +402,36 @@ fn r(v: Rect) -> D2D_RECT_F {
 }
 fn v2(x: f32, y: f32) -> Vector2 {
     Vector2 { X: x, Y: y }
+}
+
+/// Lines that are kept, to be painted again and again.
+pub struct Trace(ID2D1PathGeometry1);
+impl Trace {
+    /// `soft`: smooth through the points instead of straight from one to the next.
+    pub fn new(gfx: &Gfx, lines: &[Vec<(f32, f32)>], closed: bool, soft: bool) -> Option<Trace> {
+        unsafe {
+            let g = gfx.factory.CreatePathGeometry().ok()?;
+            let s = g.Open().ok()?;
+            s.SetFillMode(D2D1_FILL_MODE_WINDING);
+            for l in lines.iter().filter(|l| !l.is_empty()) {
+                s.BeginFigure(v2(l[0].0, l[0].1), if closed { D2D1_FIGURE_BEGIN_FILLED } else { D2D1_FIGURE_BEGIN_HOLLOW });
+                if soft && l.len() > 2 {
+                    for w in l[1..].windows(2) {
+                        let to = v2((w[0].0 + w[1].0) / 2.0, (w[0].1 + w[1].1) / 2.0);
+                        s.AddQuadraticBezier(&D2D1_QUADRATIC_BEZIER_SEGMENT { point1: v2(w[0].0, w[0].1), point2: to });
+                    }
+                    s.AddLine(v2(l[l.len() - 1].0, l[l.len() - 1].1));
+                } else {
+                    // A single point is a dot.
+                    let rest: Vec<Vector2> = if l.len() == 1 { vec![v2(l[0].0 + 0.01, l[0].1)] } else { l[1..].iter().map(|p| v2(p.0, p.1)).collect() };
+                    s.AddLines(&rest);
+                }
+                s.EndFigure(if closed { D2D1_FIGURE_END_CLOSED } else { D2D1_FIGURE_END_OPEN });
+            }
+            s.Close().ok()?;
+            Some(Trace(g))
+        }
+    }
 }
 
 impl<'a> Painter<'a> {
@@ -460,6 +552,28 @@ impl<'a> Painter<'a> {
             s.Close().ok()?;
             Some(g)
         }
+    }
+    /// Lines that were made before, all in one go: where they cross, they are not darker.
+    pub fn trace(&self, t: &Trace, width: f32, col: Color) {
+        if let Some(b) = self.brush(col) {
+            unsafe { self.dc.DrawGeometry(&t.0, &b, width, &self.gfx.shared.round) }
+        }
+    }
+    /// What such lines enclose.
+    pub fn inside(&self, t: &Trace, col: Color) {
+        if let Some(b) = self.brush(col) {
+            unsafe { self.dc.FillGeometry(&t.0, &b, None) }
+        }
+    }
+    /// A part of an image, given as shares of it, in just this place.
+    pub fn image_part(&self, b: &Bitmap, a: Rect, part: Rect, opacity: f32) {
+        if !self.sees(a) {
+            return;
+        }
+        let Some(img) = self.upload(b) else { return };
+        let (w, h) = (b.w as f32, b.h as f32);
+        let from = r(rect(part.x * w, part.y * h, part.w * w, part.h * h));
+        unsafe { self.dc.DrawBitmap(&img, Some(&r(a)), opacity, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, Some(&from), None) }
     }
     /// A shape with straight sides and round corners, `radius` before and after each of them. Filled from the top down, and
     /// with an outline if `edge` has a width.

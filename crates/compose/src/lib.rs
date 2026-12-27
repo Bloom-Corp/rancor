@@ -11,6 +11,6 @@ pub mod thumbs;
 
 pub use gfx::{Gfx, Layer};
 pub use glass::{edge, Backdrop, Coat, Glass, GlassStyle, Shape};
-pub use painter::{Align, Bitmap, Block, Laid, Painter, Run, TextStyle, EMOJI};
+pub use painter::{Align, Bitmap, Block, Laid, Painter, Run, TextStyle, Trace, EMOJI};
 pub use stage::{Actor, Stage};
 pub use thumbs::{Shot, Thumbs};

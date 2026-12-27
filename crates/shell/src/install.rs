@@ -132,6 +132,7 @@ pub fn install() -> Done {
     for (k, v) in [("EstimatedSize", size), ("NoModify", 1), ("NoRepair", 1)] {
         util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, k, v)?;
     }
+    let _ = defaults::boards(&to, tr("Board"));
     if from != to {
         if defaults::registered() {
             let _ = defaults::register(&to, tr("A shell for Windows 11"));
@@ -151,6 +152,7 @@ pub fn refresh() {
     if exe() != to || util::reg_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion").is_none() {
         return;
     }
+    let _ = defaults::boards(&to, tr("Board"));
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
     let _ = util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion", env!("CARGO_PKG_VERSION"));
     let _ = util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, "EstimatedSize", size);
@@ -175,6 +177,7 @@ pub fn uninstall() -> Done {
         }
     }
     defaults::forget();
+    defaults::boards_back();
     rancor_platform::saver::picture::back();
     if tidy::changed() && ask(tr("Should Windows show its ads and suggestions again, as before the clean-up?"), MB_YESNO | MB_ICONQUESTION) == IDYES {
         tidy::set(&tidy::Junk::ALL, tidy::To::Back);

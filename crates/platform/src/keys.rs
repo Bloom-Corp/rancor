@@ -71,6 +71,8 @@ pub enum Key {
     Ring,
     /// Win+Shift+D: a pen for the screen.
     Draw,
+    /// Win+Shift+B: the board.
+    Board,
     /// Win+Esc, while agents are here: they stop.
     Halt,
     /// Win+F1…F4, counted from 0.
@@ -86,7 +88,7 @@ pub enum Key {
     Cleaned,
 }
 /// Those with Win, each on its own switch: the key, whether Shift is held, what it is.
-pub const EXTRA: [(u16, bool, Key); 16] = [
+pub const EXTRA: [(u16, bool, Key); 17] = [
     (0x52, false, Key::Run),
     (0x45, false, Key::Files),
     (0x49, false, Key::Settings),
@@ -103,6 +105,7 @@ pub const EXTRA: [(u16, bool, Key); 16] = [
     (0x72, false, Key::Profile(2)),
     (0x73, false, Key::Profile(3)),
     (0x1b, false, Key::Halt),
+    (0x42, true, Key::Board),
 ];
 /// A bit for each of those that are on, in the same order.
 pub static MORE: AtomicU32 = AtomicU32::new(0);

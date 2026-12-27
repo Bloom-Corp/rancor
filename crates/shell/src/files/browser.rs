@@ -922,7 +922,7 @@ impl Browser {
                 e.wishes.push(Wish::Window(i.path));
             } else {
                 util::thread("open", move || {
-                    util::open(&i.path);
+                    super::open_file(&i.path);
                 });
             }
         }
@@ -1554,6 +1554,7 @@ impl Browser {
                 let p = self.s.point(x, y);
                 self.released(e, b, p)?;
             }
+            Ev::Side(_) => {}
             Ev::Lost => {
                 self.press = None;
                 self.band.hide(Duration::from_millis(120))?;

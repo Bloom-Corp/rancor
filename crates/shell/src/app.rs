@@ -1202,7 +1202,7 @@ impl App {
                 self.screen_time();
                 self.save();
             }
-            Ev::Handed(t) => self.from_files(&t),
+            Ev::Handed(t) => self.crafted(&t),
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Call(Call::Desk) => self.open(What::Settings(Page::Desktop), None, None),

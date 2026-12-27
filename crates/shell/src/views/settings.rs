@@ -917,6 +917,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle("Win+P", tr("What a second screen shows. Only while one is connected"), k.beam, |c| c.keys.beam ^= true);
             l.toggle(tr("Win+Space"), tr("The next language of the keyboard. Only with more than one"), k.lang, |c| c.keys.lang ^= true);
             l.toggle("Win+Shift+D", tr("Draw on the screen: arrows, boxes and notes over everything"), k.draw, |c| c.keys.draw ^= true);
+            l.toggle("Win+Shift+B", tr("The board: an endless page for boxes, arrows, cards and pictures"), k.board, |c| c.keys.board ^= true);
             l.toggle(tr("The Windows key does nothing"), tr("For games. Ring and profiles still answer"), k.no_win, |c| c.keys.no_win ^= true);
             l.section(tr("All shortcuts"));
             for (k, t) in [

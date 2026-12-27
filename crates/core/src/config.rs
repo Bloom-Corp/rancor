@@ -553,12 +553,13 @@ pub struct Keys {
     pub beam: bool,
     pub lang: bool,
     pub draw: bool,
+    pub board: bool,
     /// The Windows key itself does nothing, as games like it.
     pub no_win: bool,
 }
 impl Default for Keys {
     fn default() -> Self {
-        Self { run: true, files: true, settings: true, tools: true, widgets: true, note: true, beam: true, lang: true, draw: true, no_win: false }
+        Self { run: true, files: true, settings: true, tools: true, widgets: true, note: true, beam: true, lang: true, draw: true, board: true, no_win: false }
     }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

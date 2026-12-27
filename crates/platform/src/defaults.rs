@@ -83,6 +83,34 @@ pub fn register(exe: &Path, about: &str) -> Result<()> {
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
     Ok(())
 }
+const BOARD: &str = "Rancor.Board";
+/// Boards open here, as long as nothing else on this computer opens them.
+pub fn boards(exe: &Path, label: &str) -> Result<()> {
+    let u = HKEY_CURRENT_USER;
+    let ending = format!(r"{CLASSES}\.excalidraw");
+    if reg_text(u, &ending, "").is_some_and(|o| !o.is_empty() && o != BOARD) || reg_text(HKEY_LOCAL_MACHINE, &ending, "").is_some_and(|o| !o.is_empty()) {
+        return Ok(());
+    }
+    let c = format!(r"{CLASSES}\{BOARD}");
+    let line = format!("\"{}\" --board \"%1\"", exe.display());
+    if reg_text(u, &format!(r"{c}\shell\open\command"), "").as_ref() == Some(&line) && reg_text(u, &ending, "").as_deref() == Some(BOARD) {
+        return Ok(());
+    }
+    reg_set_text(u, &c, "", label)?;
+    reg_set_text(u, &format!(r"{c}\DefaultIcon"), "", &format!("\"{}\",1", exe.display()))?;
+    reg_set_text(u, &format!(r"{c}\shell\open\command"), "", &line)?;
+    reg_set_text(u, &ending, "", BOARD)?;
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
+    Ok(())
+}
+pub fn boards_back() {
+    let u = HKEY_CURRENT_USER;
+    let ending = format!(r"{CLASSES}\.excalidraw");
+    if reg_text(u, &ending, "").as_deref() == Some(BOARD) {
+        reg_delete(u, &ending, "");
+    }
+    reg_delete_tree(u, &format!(r"{CLASSES}\{BOARD}"));
+}
 pub fn registered() -> bool {
     reg_text(HKEY_CURRENT_USER, APPS, NAME).is_some()
 }

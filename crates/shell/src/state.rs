@@ -492,6 +492,8 @@ pub enum Act {
     Basket,
     /// Draw on the screen itself.
     Sketch,
+    /// An endless page for boxes, arrows and cards.
+    Board,
     /// Everything but the window in front gets darker, or no longer.
     Dim,
     /// The keys rest while the keyboard is cleaned.

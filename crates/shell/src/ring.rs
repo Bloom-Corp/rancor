@@ -94,6 +94,7 @@ pub fn face(t: Tool) -> (char, &'static str) {
     match t {
         Tool::Shot => (g::CAMERA, tr("Screenshot")),
         Tool::Draw => (g::EDIT, tr("Draw")),
+        Tool::Board => (g::BOARD, tr("Board")),
         Tool::Notes => (g::STASH, tr("Note")),
         Tool::Clips => (g::PASTE, tr("Clipboard")),
         Tool::Quiet => (g::MOON, tr("Quiet")),
@@ -753,6 +754,7 @@ impl App {
         match t {
             Tool::Shot => act(glyph, name, Act::Snap(rancor_core::snap::Mode::Area)),
             Tool::Draw => act(glyph, name, Act::Sketch),
+            Tool::Board => act(glyph, name, Act::Board),
             Tool::Notes => act(glyph, name, Act::Open(What::Notes(0))),
             Tool::Clips => act(glyph, name, Act::Open(What::Clips)),
             Tool::Quiet => on(act(glyph, name, Act::Quiet), st.cfg.alerts.do_not_disturb),
@@ -1320,7 +1322,7 @@ impl App {
         }
     }
     /// What Files or the desktop asks for.
-    pub fn from_files(&mut self, t: &str) {
+    pub fn crafted(&mut self, t: &str) {
         if let Ok((c, files)) = serde_json::from_str::<(Craft, Vec<String>)>(t) {
             self.craft(c, files, "");
         }

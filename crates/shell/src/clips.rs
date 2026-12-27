@@ -380,6 +380,11 @@ impl App {
     pub fn told_by_shot(&self, aumid: &str) -> bool {
         aumid.starts_with(SNIPPING) && self.shot_at.is_some_and(|t| t.elapsed() < Duration::from_secs(5))
     }
+    /// The board that was open last.
+    pub fn board(&mut self) {
+        self.close(false);
+        rancor_platform::util::thread("board", || _ = crate::files::board(""));
+    }
     pub fn draw_on(&mut self, path: String) {
         self.expect();
         self.close(false);

@@ -570,7 +570,7 @@ fn made(b: &Book, go_on: &dyn Fn(f32) -> bool) -> Sure<Vec<u8>> {
 }
 fn compose(b: &Book, go_on: &dyn Fn(f32) -> bool) -> Sure<Vec<u8>> {
     let mut docs = b.files.iter().map(|(p, k)| load(p, k)).collect::<Sure<Vec<_>>>()?;
-    let ids: Vec<Vec<ObjectId>>;
+
     // Every file gets numbers of its own.
     let mut next = 1;
     for d in &mut docs {
@@ -579,7 +579,7 @@ fn compose(b: &Book, go_on: &dyn Fn(f32) -> bool) -> Sure<Vec<u8>> {
         d.renumber_objects_with(next);
         next = d.max_id + 1;
     }
-    ids = docs.iter().map(|d| d.page_iter().collect()).collect();
+    let ids: Vec<Vec<ObjectId>> = docs.iter().map(|d| d.page_iter().collect()).collect();
     let sheets = if b.sheets.is_empty() { ids.iter().enumerate().flat_map(|(file, v)| (0..v.len()).map(move |page| Sheet { file, page, turn: 0 })).collect() } else { b.sheets.clone() };
     if sheets.iter().any(|s| ids.get(s.file).is_none_or(|v| s.page >= v.len())) {
         return Err(Why::Damaged);

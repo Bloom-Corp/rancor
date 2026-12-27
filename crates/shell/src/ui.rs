@@ -129,6 +129,7 @@ pub mod g {
     pub const TURN: char = '\u{E7AD}';
     pub const SIGN: char = '\u{E76D}';
     pub const QR: char = '\u{ED14}';
+    pub const BOARD: char = '\u{F0E2}';
     pub const GRID: char = '\u{F0E2}';
     pub const FORWARD: char = '\u{EB9D}';
     /// Somebody, without what is behind them.

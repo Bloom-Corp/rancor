@@ -2,6 +2,7 @@
 pub mod agents;
 pub mod ask;
 pub mod backup;
+pub mod board;
 pub mod calc;
 pub mod codes;
 pub mod collage;

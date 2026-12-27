@@ -686,6 +686,7 @@ impl App {
             Act::Ring => self.toggle_ring(),
             Act::Basket => self.toggle_basket(),
             Act::Sketch => self.toggle_sketch(),
+            Act::Board => self.board(),
             Act::Dim => self.toggle_dim(),
             Act::Clean => self.begin_clean(),
             Act::QuietFor(secs) => {

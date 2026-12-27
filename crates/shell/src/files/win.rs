@@ -43,6 +43,8 @@ pub enum Ev {
     Release(Button, i32, i32),
     Lost,
     Wheel(i32, i32, i32),
+    /// The same to the sides: a wheel that tilts, or two fingers.
+    Side(i32),
     Key(u16),
     Char(char),
     Active(bool),
@@ -79,11 +81,30 @@ thread_local! {
     static CURSOR: Cell<bool> = const { Cell::new(false) };
     static WIDE: Cell<bool> = const { Cell::new(false) };
     static CROSS: Cell<bool> = const { Cell::new(false) };
+    static SHAPE: Cell<Cursor> = const { Cell::new(Cursor::Arrow) };
     static HIGH: Cell<u16> = const { Cell::new(0) };
     static COUNT: Cell<u32> = const { Cell::new(0) };
 }
 pub fn hold(h: isize, v: Hold) {
     HOLDS.with_borrow_mut(|m| m.insert(h, v));
+}
+/// What the pointer looks like over a board.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cursor {
+    Arrow,
+    Cross,
+    Text,
+    Hand,
+    Move,
+    Wide,
+    High,
+    Falling,
+    Rising,
+}
+pub fn cursor(c: Cursor) {
+    if SHAPE.replace(c) != c {
+        arrow();
+    }
 }
 /// The pointer is over a line that can be pulled to the sides.
 pub fn wide_cursor(on: bool) {
@@ -114,7 +135,17 @@ fn arrow() {
             } else if CROSS.get() {
                 IDC_CROSS
             } else {
-                IDC_ARROW
+                match SHAPE.get() {
+                    Cursor::Arrow => IDC_ARROW,
+                    Cursor::Cross => IDC_CROSS,
+                    Cursor::Text => IDC_IBEAM,
+                    Cursor::Hand => IDC_HAND,
+                    Cursor::Move => IDC_SIZEALL,
+                    Cursor::Wide => IDC_SIZEWE,
+                    Cursor::High => IDC_SIZENS,
+                    Cursor::Falling => IDC_SIZENWSE,
+                    Cursor::Rising => IDC_SIZENESW,
+                }
             },
         ) {
             SetCursor(Some(c));
@@ -270,6 +301,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 let (x, y) = client();
                 send(Ev::Wheel((w.0 >> 16) as i16 as i32, x, y));
             }
+            WM_MOUSEHWHEEL => send(Ev::Side((w.0 >> 16) as i16 as i32)),
             WM_SETCURSOR if (l.0 & 0xffff) as u32 == HTCLIENT => {
                 arrow();
                 return LRESULT(1);
@@ -319,6 +351,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                         DRAW => super::What::Draw,
                         ASK => super::What::Ask,
                         DESKTOP => super::What::Desktop,
+                        BOARD => super::What::Board,
                         _ => super::What::Files,
                     };
                     send(Ev::Ask(what, String::from_utf16_lossy(t)));
@@ -369,6 +402,7 @@ const LEAVE: usize = 3;
 const DRAW: usize = 4;
 const ASK: usize = 5;
 const DESKTOP: usize = 6;
+const BOARD: usize = 7;
 fn home() -> HSTRING {
     rancor_platform::util::data_dir().as_os_str().into()
 }
@@ -391,6 +425,7 @@ pub fn ask(what: super::What, path: &str) -> bool {
         super::What::Draw => DRAW,
         super::What::Ask => ASK,
         super::What::Desktop => DESKTOP,
+        super::What::Board => BOARD,
     };
     tell(what, path)
 }

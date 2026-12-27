@@ -53,6 +53,8 @@ const LINE: f32 = 18.5;
 enum Found {
     Picture(Pixels, (u32, u32)),
     Svg(Vec<u8>),
+    /// What the file of a board says, and the pictures in it.
+    Board(String, Vec<(String, Pixels)>),
     Text(Vec<String>, Vec<Vec<(Range<usize>, Tint)>>, bool),
     Rich(Vec<Block>),
     Pdf,
@@ -398,6 +400,19 @@ impl Look {
                 kit::above(&holder, &layer.visual)?;
                 Body::Picture { holder, _layer: layer, flat: false, size: (w * z, h * z), real: (w as u32, h as u32), zoom: 1.0, pan: (0.0, 0.0) }
             }
+            Found::Board(t, pictures) => {
+                let (w, h, bgra) = super::board::picture(e, &t, pictures)?;
+                let b = Bitmap::new(w, h, bgra);
+                let (w, h) = (b.w as f32, b.h as f32);
+                let layer = e.gfx.layer()?;
+                layer.paint(w, h, 1.0, |p| p.image(&b, p.area(), 0.0, 1.0))?;
+                layer.stretch()?;
+                b.rest();
+                let holder = c.CreateContainerVisual()?;
+                kit::above(&self.page, &holder)?;
+                kit::above(&holder, &layer.visual)?;
+                Body::Picture { holder, _layer: layer, flat: false, size: (w, h), real: (b.w, b.h), zoom: 1.0, pan: (0.0, 0.0) }
+            }
             Found::Text(lines, tints, numbers) => Body::Text { lines, tints, rows: vec![], numbers },
             Found::Rich(blocks) => Body::Rich { blocks, laid: vec![] },
             Found::Pdf => {
@@ -558,7 +573,7 @@ impl Look {
                     e.wishes.push(Wish::Unlook);
                 } else {
                     util::thread("open", move || {
-                        util::open(&p);
+                        super::open_file(&p);
                     });
                 }
             }
@@ -1815,7 +1830,7 @@ impl Look {
                     near.SetScale(Vector3 { X: by, Y: by, Z: 1.0 })?;
                     near.SetOffset(Vector3 { X: -part.x * whole.0 * by, Y: -part.y * whole.1 * by, Z: 0.0 })?;
                     if let Some(e) = &mut self.reel {
-                        e.place = if e.cropping { rect(a.x / k, a.y / k, a.w / k, a.h / k) } else { rect(a.x / k, a.y / k, a.w / k, a.h / k) };
+                        e.place = rect(a.x / k, a.y / k, a.w / k, a.h / k);
                     }
                     let (fw, fh) = if turn % 2 == 1 { (whole.1.round(), whole.0.round()) } else { (whole.0.round(), whole.1.round()) };
                     film.SetCenterPoint(Vector3 { X: fw / 2.0, Y: fh / 2.0, Z: 0.0 })?;
@@ -2112,6 +2127,10 @@ fn find(i: &Item) -> Found {
             }
         }
         Kind::Folder | Kind::App | Kind::Link | Kind::Archive | Kind::Disk => facts(),
+        _ if super::is_board(&i.path) => match std::fs::read_to_string(&i.path).ok().and_then(|t| super::board::pictures(&t).map(|p| (t, p))) {
+            Some((t, p)) => Found::Board(t, p),
+            _ => facts(),
+        },
         _ => match read(&i.path) {
             Some(t) if i.kind == Kind::Markdown => Found::Rich(markdown::parse(&t)),
             Some(t) => {

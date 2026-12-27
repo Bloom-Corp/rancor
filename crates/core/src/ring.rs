@@ -9,6 +9,8 @@ pub enum Tool {
     Shot,
     /// On the screen itself.
     Draw,
+    /// An endless page for boxes and arrows.
+    Board,
     Notes,
     Clips,
     Quiet,
@@ -33,10 +35,11 @@ pub enum Tool {
     Lock,
 }
 impl Tool {
-    pub const ALL: [Tool; 21] = [
+    pub const ALL: [Tool; 22] = [
         Tool::Shot,
         Tool::Draw,
         Tool::Notes,
+        Tool::Board,
         Tool::Clips,
         Tool::Quiet,
         Tool::Awake,

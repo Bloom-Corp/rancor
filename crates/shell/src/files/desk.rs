@@ -488,7 +488,7 @@ impl Desk {
             let to = if i.kind == Kind::Link { apps::link_target(&i.path).filter(|t| Path::new(t).is_dir()) } else { i.folder().then(|| i.path.clone()) };
             match to {
                 Some(d) => e.wishes.push(Wish::Window(d)),
-                None => util::thread("open", move || _ = util::open(&i.path)),
+                None => util::thread("open", move || super::open_file(&i.path)),
             }
         }
     }
@@ -818,6 +818,7 @@ impl Desk {
                 let p = self.s.point(x, y);
                 self.released(e, b, p)?;
             }
+            Ev::Side(_) => {}
             Ev::Lost => {
                 self.press = None;
                 self.band.hide(Duration::from_millis(120))?;

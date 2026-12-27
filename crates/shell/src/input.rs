@@ -1703,6 +1703,7 @@ impl App {
             Key::Ring => self.toggle_ring(),
             Key::Halt => self.halt(),
             Key::Draw => self.toggle_sketch(),
+            Key::Board => self.board(),
             Key::Profile(n) => {
                 if let Some(p) = self.st.cfg.profiles.all.get(n) {
                     self.toggle_profile(p.name.clone());

@@ -193,7 +193,7 @@ pub fn bytes(s: &str) -> Option<u64> {
         _ => return None,
     };
     let b = v * by;
-    (b >= 20_000.0 && b < 1e12).then_some(b as u64)
+    (20_000.0..1e12).contains(&b).then_some(b as u64)
 }
 
 /// How long it takes to come closer, and to go back.
@@ -321,7 +321,7 @@ mod tests {
             let p = plan(&o, &PHONE, 60.0).unwrap();
             let all = (p.video + p.audio) as f64 / 8.0 * 60.0;
             assert!(all < o.below as f64, "{mb}: {p:?}");
-            assert!(p.size.0 % 2 == 0 && p.size.1 % 2 == 0 && p.size.0 <= 1920);
+            assert!(p.size.0.is_multiple_of(2) && p.size.1.is_multiple_of(2) && p.size.0 <= 1920);
         }
         let of = |mb: u64| plan(&Order { below: mb * 1_000_000, ..Default::default() }, &PHONE, 60.0).unwrap();
         assert!(of(8).size.1 < of(25).size.1 && of(200).size == (1920, 1080) && of(200).fps == 60.0);

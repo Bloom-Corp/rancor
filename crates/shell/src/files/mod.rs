@@ -2,7 +2,9 @@
 //! bar how everything looks and moves, and live in a process of their own, so that neither can take
 //! the other down.
 mod art;
+mod board;
 mod browser;
+mod canvas;
 mod desk;
 mod drag;
 pub mod ink;
@@ -14,6 +16,7 @@ mod scroll;
 mod win;
 
 pub use art::app as icon;
+use board::Paper;
 use browser::Browser;
 use desk::Desk;
 use look::{Look, Soon};
@@ -45,6 +48,8 @@ pub enum What {
     Preview,
     /// The preview, with everything to draw on a picture.
     Draw,
+    /// A board to draw on, or the one that was open last.
+    Board,
     /// A program asks for a file. What it wants comes as JSON.
     Ask,
     /// The desktop. How it is to be comes as JSON, or nothing when it is to go.
@@ -129,6 +134,22 @@ pub fn draw_on(path: &str) -> bool {
     begin(What::Draw, "--draw", path)
 }
 
+/// Show a board; without a path the last one.
+pub fn board(path: &str) -> bool {
+    begin(What::Board, "--board", path)
+}
+/// Is it a file with a board in it?
+pub fn is_board(path: &str) -> bool {
+    rancor_core::listing::extension(path) == board::EXT
+}
+
+/// Open a file with whatever opens such files; a board is ours, whatever Windows thinks. Blocks for a while.
+pub fn open_file(path: &str) {
+    if !(is_board(path) && board(path)) {
+        util::open(path);
+    }
+}
+
 /// Show a file in the preview.
 pub fn look_at(path: &str) -> bool {
     begin(What::Preview, "--preview", path)
@@ -192,6 +213,8 @@ pub enum Wish {
     Close(isize),
     /// The desktop goes.
     Bare,
+    /// The board is closed.
+    Unboard,
     /// Something that runs a message loop of its own, so it waits until nobody else is busy.
     Later(Box<dyn FnOnce()>),
 }
@@ -351,6 +374,7 @@ pub struct App {
     pub browsers: Vec<Browser>,
     pub look: Option<Look>,
     pub desk: Option<Desk>,
+    pub paper: Option<Paper>,
     said: Receiver<Said>,
     painted: Instant,
 }
@@ -404,6 +428,9 @@ impl App {
                 if let Some(d) = &mut self.desk {
                     d.restyle(&self.env);
                 }
+                if let Some(p) = &mut self.paper {
+                    p.restyle(&self.env);
+                }
                 continue;
             }
             if let Ev::Ask(what, path) = e {
@@ -417,6 +444,8 @@ impl App {
                 l.event(&mut self.env, e)
             } else if let Some(d) = self.desk.as_mut().filter(|d| d.h() == h) {
                 d.event(&mut self.env, e)
+            } else if let Some(p) = self.paper.as_mut().filter(|p| p.h() == h) {
+                p.event(&mut self.env, e)
             } else {
                 Ok(())
             };
@@ -443,6 +472,9 @@ impl App {
         }
         if let Some(d) = &mut self.desk {
             let _ = d.paint(&mut self.env);
+        }
+        if let Some(p) = &mut self.paper {
+            let _ = p.paint(&mut self.env);
         }
         later
     }
@@ -490,6 +522,13 @@ impl App {
                             win::destroy(h);
                         }
                     }
+                    Wish::Unboard => {
+                        if let Some(p) = self.paper.take() {
+                            let h = p.h();
+                            drop(p);
+                            win::destroy(h);
+                        }
+                    }
                     Wish::Window(p) => self.window(&p),
                     Wish::Close(h) => {
                         self.browsers.retain(|b| b.h() != h);
@@ -505,7 +544,7 @@ impl App {
                 }
             }
         }
-        if self.browsers.is_empty() && self.look.is_none() && self.desk.is_none() {
+        if self.browsers.is_empty() && self.look.is_none() && self.desk.is_none() && self.paper.is_none() {
             unsafe { PostQuitMessage(0) };
         }
     }
@@ -515,6 +554,21 @@ impl App {
         }
         if what == What::Desktop {
             return self.set_desk(path);
+        }
+        if what == What::Board {
+            match &mut self.paper {
+                Some(p) => {
+                    if !path.is_empty() {
+                        p.load(&self.env, path);
+                    }
+                    p.front();
+                }
+                None => match Paper::new(&mut self.env, path) {
+                    Ok(p) => self.paper = Some(p),
+                    Err(e) => eprintln!("{e}"),
+                },
+            }
+            return;
         }
         if what != What::Files {
             let (path, soon) = meant(what, path);
@@ -670,7 +724,7 @@ pub fn start(what: What, path: &str) -> Result<()> {
     };
     look_up(&mut env);
     env.mend();
-    let mut app = App { env, browsers: vec![], look: None, desk: None, said, painted: Instant::now() };
+    let mut app = App { env, browsers: vec![], look: None, desk: None, paper: None, said, painted: Instant::now() };
     if what == What::Ask {
         app.answer(&std::env::var(ASKED).unwrap_or_default());
         if app.browsers.is_empty() {
@@ -681,6 +735,8 @@ pub fn start(what: What, path: &str) -> Result<()> {
         if app.desk.is_none() {
             return Ok(());
         }
+    } else if what == What::Board {
+        app.paper = Some(Paper::new(&mut app.env, path)?);
     } else if what != What::Files {
         let i = rancor_platform::folder::one(path).ok_or(windows::Win32::Foundation::E_INVALIDARG)?;
         let mut l = Look::new(&mut app.env, i, None)?;

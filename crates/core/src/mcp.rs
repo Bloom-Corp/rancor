@@ -214,6 +214,28 @@ pub fn base64(b: &[u8]) -> String {
     s
 }
 
+/// And back. What does not belong there is left out.
+pub fn unbase64(s: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(s.len() / 4 * 3);
+    let (mut n, mut bits) = (0u32, 0);
+    for b in s.bytes() {
+        let v = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            _ => continue,
+        };
+        (n, bits) = (n << 6 | v as u32, bits + 6);
+        if bits >= 8 {
+            bits -= 8;
+            out.push((n >> bits) as u8);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -263,6 +285,7 @@ mod tests {
     fn pictures_travel_as_letters() {
         for (b, s) in [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foobar", "Zm9vYmFy")] {
             assert_eq!(base64(b.as_bytes()), s);
+            assert_eq!(unbase64(s), b.as_bytes());
         }
         let v = result(&json!(1), "", Some(("Zg==".into(), "image/png")), false);
         assert_eq!((v["result"]["content"][0]["type"].as_str(), v["result"]["isError"].as_bool()), (Some("image"), Some(false)));
