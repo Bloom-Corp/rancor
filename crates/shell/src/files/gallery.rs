@@ -233,7 +233,7 @@ impl Gallery {
                         b.picks.remove(&i);
                     }
                 }
-                let news = !some.is_empty() || !gone.is_empty();
+                let news = n > 0 || !gone.is_empty();
                 b.found(some);
                 b.fill();
                 if news {
@@ -337,6 +337,9 @@ impl Gallery {
             return;
         }
         let w = self.wall.borrow();
+        if w.len() != self.shown.len() {
+            return;
+        }
         let (from, to) = f.scroll.alive();
         let more = f.s.hgt;
         let px = (w.cell * f.s.scale * 1.34).ceil() as u32;
@@ -533,7 +536,7 @@ impl Gallery {
         }
         let (x, y) = f.scroll.inside(p.0, p.1)?;
         let w = self.wall.borrow();
-        let i = w.at(x, y)?;
+        let i = w.at(x, y).filter(|i| *i < self.shown.len())?;
         Some((i, f.seen(w.of(i))))
     }
 }
@@ -782,6 +785,9 @@ impl Body for Gallery {
             return;
         }
         let w = self.wall.borrow();
+        if w.len() != self.shown.len() {
+            return;
+        }
         let seen = p.view();
         let now = util::local_now();
         let by = self.span();
@@ -804,11 +810,10 @@ impl Body for Gallery {
         if let Some(i) = self.jump.take().filter(|i| *i < self.shown.len()) {
             let w = self.wall.borrow();
             let r = w.of(i);
-            let g = &w.groups[w.groups.partition_point(|g| g.to <= i)];
             let _ = f.scroll.to(
                 if i == 0 {
                     0.0
-                } else if i == g.from {
+                } else if let Some(g) = w.group(i).filter(|g| g.from == i) {
                     g.y
                 } else {
                     r.y - f.s.hgt * 0.3
@@ -1178,7 +1183,10 @@ impl Body for Gallery {
         self.shared.q.lock().unwrap().over = true;
         self.shared.news.notify_all();
         let s: String = self.all.iter().filter(|o| !o.gone).map(|o| o.s.line() + "\n").collect();
-        let _ = store::write_atomic(&dir().join("library.txt"), s.as_bytes());
+        // Shut before the first look was over: what is in the file is still better than nothing.
+        if !(s.is_empty() && self.looking) {
+            let _ = store::write_atomic(&dir().join("library.txt"), s.as_bytes());
+        }
         true
     }
 }
@@ -1200,7 +1208,8 @@ impl Gallery {
             Step::First => 0,
             Step::Last => n - 1,
             Step::Page(p) => (0..3).fold(i, |i, _| w.step(i, 0, p.signum())),
-        };
+        }
+        .min(n - 1);
         self.lead = Some(to);
         old.into_iter().chain([to]).for_each(|i| self.spoil(f, i));
         if self.walled() {

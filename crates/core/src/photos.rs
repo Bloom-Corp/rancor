@@ -147,11 +147,19 @@ impl Wall {
         v.high = at;
         v
     }
-    fn group(&self, i: usize) -> &Group {
-        &self.groups[self.groups.partition_point(|g| g.to <= i)]
+    /// How many photos it was laid out for.
+    pub fn len(&self) -> usize {
+        self.groups.last().map_or(0, |g| g.to)
     }
+    pub fn is_empty(&self) -> bool {
+        self.groups.is_empty()
+    }
+    pub fn group(&self, i: usize) -> Option<&Group> {
+        self.groups.get(self.groups.partition_point(|g| g.to <= i))
+    }
+    /// Nothing at all for a photo that came after the wall was laid out.
     pub fn of(&self, i: usize) -> Rect {
-        let g = self.group(i);
+        let Some(g) = self.group(i) else { return Rect::default() };
         let n = i - g.from;
         rect(self.x + (n % self.cols) as f32 * (self.cell + self.gap), g.y + self.head + (n / self.cols) as f32 * (self.cell + self.gap), self.cell, self.cell)
     }
@@ -179,12 +187,11 @@ impl Wall {
     }
     /// The photo one step away. Up and down keep the column as well as they can.
     pub fn step(&self, i: usize, dx: i32, dy: i32) -> usize {
-        let n = self.groups.last().map_or(0, |g| g.to);
         if dy == 0 {
-            return (i as i64 + dx as i64).clamp(0, n as i64 - 1) as usize;
+            return (i as i64 + dx as i64).clamp(0, self.len().max(1) as i64 - 1) as usize;
         }
         let k = self.groups.partition_point(|g| g.to <= i);
-        let g = &self.groups[k];
+        let Some(g) = self.groups.get(k) else { return i };
         let col = (i - g.from) % self.cols;
         if dy > 0 {
             if i - col + self.cols < g.to {
@@ -266,5 +273,15 @@ mod tests {
         }
         assert_eq!(seen, (0..8).collect::<Vec<_>>());
         assert_eq!(w.between(&w.groups[0], 140.0, 200.0), 3..5);
+    }
+    #[test]
+    fn a_wall_not_laid_out_yet_is_harmless() {
+        for w in [Wall::default(), Wall::new([1, 1].into_iter(), 0.0, 300.0, 100.0, 8.0, 30.0, 0.0)] {
+            assert_eq!(w.of(7), Rect::default());
+            assert_eq!((w.step(7, 0, 1), w.step(7, 0, -1)), (7, 7));
+            w.step(7, 1, 0);
+            assert_eq!(w.at(5.0, 5.0), None);
+            assert_eq!(w.heads(900.0, 950.0).len(), w.groups.len());
+        }
     }
 }
