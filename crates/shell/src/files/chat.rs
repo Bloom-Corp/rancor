@@ -127,12 +127,14 @@ pub struct Chat {
     setup: Option<Setup>,
     hands: bool,
     /// Answers that were laid out, by their place, for this width.
-    laid: RefCell<(f32, HashMap<usize, (usize, Rc<Done>)>)>,
+    laid: RefCell<(f32, Answers)>,
     /// The end of the page, where it stays as long as nobody scrolls away.
     end: Cell<f32>,
     stick: bool,
     dots: usize,
 }
+/// Laid out answers by their place, with the length of the text they were made from.
+type Answers = HashMap<usize, (usize, Rc<Done>)>;
 /// Laid out for a page of this width, with nothing around it.
 fn set(sh: &rancor_compose::painter::Shared, text: &str, w: f32) -> Done {
     let laid = lay(sh, &markdown::parse(text), w + 72.0);
