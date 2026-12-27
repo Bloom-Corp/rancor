@@ -2,6 +2,13 @@
 
 Each version section below doubles as its release notes when Rancor offers an update. Versions through 0.4.0 are the history of [Smooth](https://github.com/fursonek/smooth), the project Rancor grew out of.
 
+## 0.15.1
+
+### Better
+
+- Rancor draws the bar before hiding the Windows taskbar and reserving space at the screen edges, so it appears sooner. On one mid-range laptop (measured with a screen recorder when starting by hand, not at a real sign-in), the bar began to appear after about 0.3 seconds instead of 0.9, and finished after about 0.8 seconds instead of 1.5; timings will vary by computer.
+- During startup, Rancor now reserves space for the bar and dock once instead of several times in a row; previously it reacted to its own message asking other apps to re-send their tray icons. Real Windows Explorer restarts are still handled as before.
+
 ## 0.15.0
 
 ### New

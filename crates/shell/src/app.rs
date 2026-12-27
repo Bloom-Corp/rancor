@@ -591,6 +591,10 @@ impl App {
         a.build()?;
         if first {
             a.restyle();
+        } else {
+            // While Explorer hides its taskbar nobody else can move a window. The bar is on the screen before that.
+            a.settle();
+            a.linger(Duration::from_millis(2));
         }
         a.take_over();
         // Everything else arrives while the bar is already there.
@@ -2061,7 +2065,8 @@ impl App {
             // Every maximised window moves for that, and nobody gets a word in meanwhile. What has changed is to be seen first.
             self.after(Tick::Reserve, 450);
         } else {
-            self.reserve();
+            // Explorer is busy with that for a while, and Windows lets nobody else move a window meanwhile. The bar is drawn first.
+            self.after(Tick::Reserve, 100);
         }
         Ok(())
     }

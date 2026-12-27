@@ -248,7 +248,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 WM_SETTINGCHANGE => send(Ev::Screen),
                 // Nobody closes the desktop with Alt+F4.
                 WM_SYSCOMMAND if w.0 as u32 & 0xfff0 == SC_CLOSE => return LRESULT(0),
-                _ if m != 0 && m == AGAIN.get() => send(Ev::Shell),
+                _ if m != 0 && m == AGAIN.get() && w.0 != rancor_platform::tray::OURS => send(Ev::Shell),
                 _ => {}
             }
         }
