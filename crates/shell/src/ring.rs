@@ -1402,7 +1402,18 @@ impl App {
         let f = Flash::Work(w.glyph, w.doing, (w.part * 100.0) as u8);
         self.flash(f, 600_000);
     }
-    pub fn worked(&mut self, d: Done) {
+    /// Something begins that takes a while and is no work with files. `None` if something else is not done yet.
+    pub fn began(&mut self, glyph: char, doing: &'static str) -> Option<Arc<AtomicBool>> {
+        if self.working.is_some() {
+            return None;
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        self.working = Some(Working { glyph, doing, part: 0.0, stop: stop.clone(), of: None });
+        self.after(Tick::Working, 260);
+        Some(stop)
+    }
+    /// It is done, and whatever waits comes next. Says what it was for.
+    pub fn over(&mut self) -> Option<(Craft, Vec<String>)> {
         let of = self.working.take().and_then(|w| w.of);
         self.cancel(Tick::Working);
         if matches!(self.st.flash, Some((Flash::Work(..), _))) {
@@ -1412,6 +1423,10 @@ impl App {
         if let Some(w) = self.waiting.pop_front() {
             self.do_next(w);
         }
+        of
+    }
+    pub fn worked(&mut self, d: Done) {
+        let of = self.over();
         if d.stopped {
             return self.flash(Flash::Copied(tr("Stopped").into()), 1600);
         }

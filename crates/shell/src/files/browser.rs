@@ -589,6 +589,8 @@ impl Browser {
         Ok(())
     }
     fn watch_here(&mut self, e: &Env) {
+        let dir = if let (Place::Dir(d), None) = (&self.place, &self.ask) { d.as_str() } else { "" };
+        rancor_platform::again::show_place(self.h(), dir);
         self._watch = match &self.place {
             Place::Dir(d) => {
                 let (h, t, link) = (self.h(), self.turn, e.link.clone());

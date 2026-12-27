@@ -71,7 +71,10 @@ Needs Windows 11 on x64.
   everything to one file.
 - **More of Windows, if you want it:** a desktop with stacks, widgets and moving wallpapers, a lock screen, themes that change with the sun, an activity
   monitor, red, yellow and green window buttons, Alt as the command key, and a clean-up of ads that can be undone.
-- **Glass to your taste**, from liquid to frosted to one plain colour, and from clear to tinted. However clear, text on it keeps a contrast of at least
+- **Rancor from the first moment,** if you want it: one switch for all of it, your wallpaper instead of a taskbar that comes and goes after signing in, and everything open again where it was.
+  Hold Shift while signing in and it stays out; after two failed starts it does so by itself.
+- **To a new computer:** pack your folders, settings and the list of your apps, and get them back there. Or let Rancor add itself to Microsoft's own setup stick.
+- **Glass to your taste**, from liquid to frosted to ribbed to one plain colour, and from clear to tinted. However clear, text on it keeps a contrast of at least
   4.5 : 1; a test makes sure.
 
 | | |
@@ -111,6 +114,8 @@ Its first start fetches about 2 GB, and you sign in to your agents there once.
 - The bar at marked text and the letters on buttons ask a program what is in it, as screen readers do. A few programs and most games do not answer. In a browser the first time takes a moment longer.
 - Google and Outlook calendars can only be read. Films play if Windows has what their format needs.
 - *Safe to share* finds most faces and numbers, not all of them.
+- What was open comes back as far as each app remembers it. Rancor starts the app and puts its window in place; the page or the document is up to the app.
+- The setup stick is new and has not been tried on a real new computer yet. Keep a second stick as Microsoft made it.
 - The sound of a call on the iPhone cannot come to the computer, and AirDrop only speaks to Apple devices.
 - Only one program should replace the taskbar at a time.
 
@@ -118,6 +123,7 @@ Its first start fetches about 2 GB, and you sign in to your agents there once.
 
 ```
 rancor.exe              start, or open the settings of the running copy
+rancor.exe --start      the same after signing in: with Shift held down it stays out
 rancor.exe --try        beside the Windows taskbar, no keys taken
 rancor.exe --install    copy it to your programs, with a shortcut
 rancor.exe --quit       end it, the taskbar comes back

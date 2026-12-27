@@ -432,6 +432,10 @@ pub fn end(pid: u32) -> bool {
         r
     }
 }
+/// Is there a desktop yet?
+pub fn has_desktop() -> bool {
+    unsafe { !GetShellWindow().is_invalid() }
+}
 pub fn elevated(pid: u32) -> bool {
     use windows::Win32::Security::*;
     unsafe {

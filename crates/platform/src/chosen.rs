@@ -14,9 +14,25 @@ pub fn explorer(h: isize) -> bool {
 }
 /// Every file and folder that is chosen there. May take a moment, and wants `util::thread_alone`.
 pub fn files(h: isize) -> Vec<String> {
-    unsafe { look(h) }.unwrap_or_default()
+    let read = || unsafe {
+        let Some((_, view)) = tab(h)? else { return Ok(vec![]) };
+        let Ok(chosen) = view.cast::<IFolderView2>()?.GetSelection(false) else { return Ok(vec![]) };
+        let n = chosen.GetCount()?.min(2000);
+        windows::core::Result::Ok((0..n).filter_map(|i| chosen.GetItemAt(i).ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok().map(take)).collect())
+    };
+    read().unwrap_or_default()
 }
-unsafe fn look(h: isize) -> windows::core::Result<Vec<String>> {
+/// The folder it shows; nothing for places that are none, such as the bin. Wants the same.
+pub fn folder(h: isize) -> Option<String> {
+    unsafe {
+        let url = tab(h).ok()??.0.LocationURL().ok()?;
+        let (mut b, mut n) = ([0u16; 2048], 2048u32);
+        PathCreateFromUrlW(&windows::core::HSTRING::from(url.to_string()), windows::core::PWSTR(b.as_mut_ptr()), &mut n, 0).ok()?;
+        Some(crate::util::text(&b)).filter(|p| p.contains(":\\") || p.starts_with("\\\\"))
+    }
+}
+/// The tab of this window that is to be seen.
+unsafe fn tab(h: isize) -> windows::core::Result<Option<(IWebBrowser2, IShellView)>> {
     unsafe {
         let all: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_LOCAL_SERVER)?;
         for i in 0..all.Count()? {
@@ -32,10 +48,8 @@ unsafe fn look(h: isize) -> windows::core::Result<Vec<String>> {
             if !view.GetWindow().is_ok_and(|v| windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(v).as_bool()) {
                 continue;
             }
-            let Ok(chosen) = view.cast::<IFolderView2>()?.GetSelection(false) else { return Ok(vec![]) };
-            let n = chosen.GetCount()?.min(2000);
-            return Ok((0..n).filter_map(|i| chosen.GetItemAt(i).ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok().map(take)).collect());
+            return Ok(Some((w, view)));
         }
-        Ok(vec![])
+        Ok(None)
     }
 }

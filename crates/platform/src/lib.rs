@@ -2,6 +2,7 @@
 //!
 //! Slow or blocking calls run on worker threads and report back through a `Post` closure.
 //! Nothing here knows about the interface.
+pub mod again;
 pub mod agenda;
 pub mod agents;
 pub mod alarm;
@@ -36,6 +37,7 @@ pub mod lights;
 pub mod look;
 pub mod media;
 pub mod menus;
+pub mod moving;
 pub mod net;
 pub mod notify;
 pub mod offers;
@@ -90,6 +92,10 @@ pub use windows::core::{Error, Result};
 /// Everything of Windows that was changed for as long as we run is as before. Safe to call at any time.
 pub fn restore() {
     taskbar::restore();
+    restore_rest();
+}
+/// All but the taskbar, which is about to be covered anyway.
+pub fn restore_rest() {
     arrange::restore();
     frames::restore();
     pad::restore();

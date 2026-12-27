@@ -39,10 +39,20 @@ pub fn autostart() -> bool {
 pub fn set_autostart(on: bool) -> Done {
     util::reg_delete(HKEY_CURRENT_USER, APPROVED, APP);
     if on {
-        util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()))
+        util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &line(&exe()))
     } else {
         util::reg_delete(HKEY_CURRENT_USER, RUN, APP);
         Ok(())
+    }
+}
+
+fn line(exe: &Path) -> String {
+    format!("\"{}\" --start", exe.display())
+}
+/// Those from before did not say that it is Windows who starts it.
+pub fn renew_autostart() {
+    if autostart() && exe() == home().join("rancor.exe") && util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some_and(|l| l != line(&exe())) {
+        let _ = util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &line(&exe()));
     }
 }
 
@@ -140,6 +150,20 @@ pub fn set_up() -> Done {
 
 /// Copy this program to the user's programs, with a shortcut and an entry in Installed apps.
 pub fn install() -> Done {
+    install_and(|to| Command::new(to).spawn().map(|_| ()).map_err(wrong))
+}
+/// The same on a new computer, at the first sign-in. That runs with all rights, which Rancor must not have: the
+/// desktop starts it, as if somebody had opened it, or Windows does as soon as there is a desktop.
+pub fn move_in() -> Done {
+    util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &line(&home().join("rancor.exe")))?;
+    install_and(|to| {
+        if rancor_platform::wins::has_desktop() {
+            let _ = Command::new("explorer.exe").arg(to).spawn();
+        }
+        Ok(())
+    })
+}
+fn install_and(start: impl Fn(&Path) -> Done) -> Done {
     // Shortcuts are written by a COM object.
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()? };
     let (from, to) = (exe(), home().join("rancor.exe"));
@@ -179,9 +203,9 @@ pub fn install() -> Done {
         }
         // From now on Windows starts the installed copy, not the downloaded one.
         if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some() {
-            util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{path}\""))?;
+            util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &line(&to))?;
         }
-        Command::new(&to).spawn().map_err(wrong)?;
+        start(&to)?;
     }
     Ok(())
 }
@@ -231,6 +255,7 @@ pub fn uninstall() -> Done {
         tidy::set(&tidy::Junk::ALL, tidy::To::Back);
     }
     set_autostart(false)?;
+    rancor_platform::again::at_once(false);
     let _ = std::fs::remove_file(shortcut());
     if has_files() {
         let _ = std::fs::remove_file(files_shortcut());

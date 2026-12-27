@@ -3,6 +3,7 @@ mod activity;
 mod acts;
 mod app;
 mod basket;
+mod begin;
 mod big;
 mod clean;
 mod clips;
@@ -25,6 +26,7 @@ mod letters;
 mod mcp;
 mod mission;
 mod more;
+mod moving;
 mod notes;
 mod overlay;
 mod phone;
@@ -59,6 +61,7 @@ use windows::Win32::UI::HiDpi::*;
 const HELP: &str = "rancor [option]
   (nothing)     start, or open the settings of the running copy
   --try         start beside the Windows taskbar: nothing is hidden, no keys are taken
+  --start       the same as nothing, but after signing in: with Shift held down it stays out
   --quit        end the running copy
   --restore     bring the Windows taskbar back
   --files [folder]   the files of this computer
@@ -97,12 +100,17 @@ fn main() {
             return;
         }
         "/p" | "-p" => return,
-        s if s.starts_with("/c") => return run(false),
+        s if s.starts_with("/c") => return run(false, false),
         _ => {}
     }
     match first {
         "" if install::is_setup() => end(install::set_up()),
-        "" | "--try" => run(first == "--try"),
+        "" | "--try" => run(first == "--try", false),
+        "--start" => {
+            if begin::may() {
+                run(false, true)
+            }
+        }
         "--render" => {
             if let Err(e) = render::run(&args[1..]) {
                 eprintln!("{e}");
@@ -138,6 +146,8 @@ fn main() {
             }
         }
         "--install" => end(install::install()),
+        // The stick for a new computer calls this at the first sign-in.
+        "--moved-in" => end(install::move_in()),
         "--uninstall" => end(install::uninstall()),
         "--claude-statusline" => install::claude_line(),
         "--version" => println!("{} {}", rancor_core::APP, env!("CARGO_PKG_VERSION")),
@@ -149,9 +159,14 @@ fn main() {
     }
 }
 
-fn run(trial: bool) {
+/// `signed_in`: Windows has just started it, after the sign-in.
+fn run(trial: bool, signed_in: bool) {
     let since = Instant::now();
     while !guard::alone() {
+        // On a new computer it may have been started already.
+        if signed_in {
+            return;
+        }
         // The other copy may be about to end. Then this one takes its place.
         match win::call(win::Call::Show) {
             Some(pid) if !guard::ended(pid, Duration::from_millis(1500)) => return,
@@ -161,11 +176,24 @@ fn run(trial: bool) {
     }
     let var = |k: &str| std::env::var(k).ok();
     let screens = var("RANCOR_SCREEN").map_or(0, |s| s.split(',').filter_map(|n| n.trim().parse::<u32>().ok()).filter(|n| *n < 32).fold(0, |bits, n| bits | 1 << n));
-    let how = app::Run { trial, keys: var("RANCOR_KEYS").is_some(), hands_off: var("RANCOR_TEST").is_some(), pointer: var("RANCOR_TEST").is_some_and(|v| v == "pointer"), screens };
+    let how = app::Run {
+        trial,
+        signed_in: signed_in || trial && var("RANCOR_DAWN").is_some(),
+        keys: var("RANCOR_KEYS").is_some(),
+        hands_off: var("RANCOR_TEST").is_some(),
+        pointer: var("RANCOR_TEST").is_some_and(|v| v == "pointer"),
+        screens,
+    };
     if !trial {
         // A copy that did not end properly may have left the taskbar hidden.
-        rancor_platform::restore();
+        if signed_in {
+            rancor_platform::restore_rest();
+        } else {
+            rancor_platform::restore();
+        }
+        taskbar::stay(false);
         guard::start();
+        rancor_platform::again::hear_first();
     }
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |p| {

@@ -70,10 +70,15 @@ choice!(
 );
 choice!(
     /// What the glass is made of: everything behind it, blurred as it moves; a blurred picture of the
-    /// wallpaper, which costs next to nothing; or one colour. `Auto` goes by what the computer can do.
-    Glass { Auto, Live, Wallpaper, Solid }
+    /// wallpaper, which costs next to nothing; the same behind upright ribs, as in an old door; or one colour.
+    /// `Auto` goes by what the computer can do.
+    Glass { Auto, Live, Wallpaper, Ribbed, Solid }
 );
 impl Glass {
+    /// Made of a picture that is painted once.
+    pub fn painted(self) -> bool {
+        matches!(self, Glass::Wallpaper | Glass::Ribbed)
+    }
     /// `modest`: the graphics are not made for blurring all the time, or the battery is to last.
     pub fn settled(self, modest: bool) -> Glass {
         match self {
@@ -248,6 +253,66 @@ pub struct General {
     pub updates: Updates,
     /// Look for what a program left behind once it is uninstalled.
     pub leftovers: bool,
+    /// After signing in a picture covers the screens until everything is there.
+    pub dawn: bool,
+    /// What was open before Windows ended is opened again.
+    pub again: bool,
+    /// What "Rancor everywhere" has switched on, to switch only that off again.
+    pub everywhere: Vec<String>,
+}
+
+/// Starting with Windows is not in the file, but it belongs to them.
+pub const BY_ITSELF: &str = "autostart";
+impl Config {
+    /// Everything that makes the computer Rancor from the first moment on.
+    fn places(&mut self) -> [(&'static str, &mut bool); 16] {
+        let g = &mut self.general;
+        [
+            ("replace_taskbar", &mut g.replace_taskbar),
+            ("win_key", &mut g.win_key),
+            ("alt_tab", &mut g.alt_tab),
+            ("overview", &mut g.overview),
+            ("shots", &mut g.shots),
+            ("media_keys", &mut g.media_keys),
+            ("clips_key", &mut g.clips_key),
+            ("files", &mut g.files),
+            ("folders", &mut g.folders),
+            ("pickers", &mut g.pickers),
+            ("terminal", &mut g.terminal),
+            ("apps", &mut g.apps),
+            ("dawn", &mut g.dawn),
+            ("again", &mut g.again),
+            ("desktop", &mut self.desktop.on),
+            ("lock", &mut self.lock.on),
+        ]
+    }
+    pub fn is_everywhere(&self) -> bool {
+        !self.general.everywhere.is_empty()
+    }
+    /// All of it on, or as it was before. `by_itself`: does it start with Windows already? Says whether it is to do so now.
+    pub fn everywhere(&mut self, on: bool, by_itself: bool) -> bool {
+        if on == self.is_everywhere() {
+            return by_itself;
+        }
+        if on {
+            let mut new: Vec<String> = self.places().into_iter().filter(|p| !*p.1).map(|p| p.0.to_string()).collect();
+            self.places().into_iter().for_each(|p| *p.1 = true);
+            if !by_itself {
+                new.push(BY_ITSELF.into());
+            }
+            // Even if all of it was on before, it has to be known that this is.
+            new.push("all".into());
+            self.general.everywhere = new;
+            return true;
+        }
+        let was = std::mem::take(&mut self.general.everywhere);
+        for (name, v) in self.places() {
+            if was.iter().any(|w| w == name) {
+                *v = false;
+            }
+        }
+        by_itself && !was.iter().any(|w| w == BY_ITSELF)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
@@ -837,6 +902,9 @@ impl Default for General {
             welcomed: false,
             updates: Updates::Tell,
             leftovers: true,
+            dawn: false,
+            again: false,
+            everywhere: vec![],
         }
     }
 }
@@ -1057,6 +1125,29 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn everywhere_and_back() {
+        let mut c = Config::default();
+        c.general.pickers = true;
+        c.general.shots = false;
+        let was = c.clone();
+        assert!(c.everywhere(true, false));
+        assert!(c.is_everywhere() && c.places().iter().all(|p| *p.1));
+        // It lasts, and a second press changes nothing.
+        let kept: Config = toml::from_str(&c.text()).unwrap();
+        assert_eq!(kept.general.everywhere, c.general.everywhere);
+        assert!(!c.clone().everywhere(true, false));
+        // What the user has switched on alone stays on, and so does starting with Windows.
+        assert!(!c.everywhere(false, true));
+        assert_eq!(c, was);
+        assert!(c.everywhere(true, true) && c.everywhere(false, true));
+        assert_eq!(c, was);
+        // All of it was on already: it can still be switched off, and stays as it was.
+        c.places().into_iter().for_each(|p| *p.1 = true);
+        let full = c.clone();
+        assert!(c.everywhere(true, true) && c.is_everywhere() && c.everywhere(false, true));
+        assert_eq!(c, full);
+    }
     #[test]
     fn the_night_goes_past_midnight() {
         let mut a = Alerts { night: true, ..Default::default() };

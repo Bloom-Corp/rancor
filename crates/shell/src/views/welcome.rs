@@ -15,7 +15,7 @@ pub fn size(ctx: Ctx, step: u8) -> (f32, f32) {
         0 => (600.0, 208.0),
         1 => (720.0, 486.0),
         2 => (720.0, 462.0),
-        3 => (640.0, 432.0),
+        3 => (640.0, 504.0),
         _ => (640.0, 502.0),
     };
     (w.min(ctx.w - 24.0), h.min(ctx.h - 90.0))
@@ -74,8 +74,10 @@ pub fn draw(ui: &mut Ui, step: u8) {
         2 => {
             head(ui, &mut a, tr("Pour your glass."), tr("Clear or tinted, it keeps its text readable."));
             let now = st.glass;
-            let cells = a.cut_top(146.0).columns(3, 14.0);
-            for (r, kind, name) in [(cells[0], Glass::Live, "Liquid Glass"), (cells[1], Glass::Wallpaper, tr("Frosted")), (cells[2], Glass::Solid, tr("Solid"))] {
+            let cells = a.cut_top(146.0).columns(4, 12.0);
+            for (r, kind, name) in
+                [(cells[0], Glass::Live, "Liquid Glass"), (cells[1], Glass::Wallpaper, tr("Frosted")), (cells[2], Glass::Ribbed, tr("Ribbed")), (cells[3], Glass::Solid, tr("Solid"))]
+            {
                 pane(ui, r, kind, name, now == kind);
             }
             a.cut_top(16.0);
@@ -93,7 +95,9 @@ pub fn draw(ui: &mut Ui, step: u8) {
             head(ui, &mut a, tr("Let it take over."), tr("Everything here can be undone with one click."));
             let g = &st.cfg.general;
             type Row<'a> = (&'a str, &'a str, bool, Act);
-            let rows: [Row; 3] = [
+            let all = st.cfg.is_everywhere();
+            let rows: [Row; 4] = [
+                (tr("Rancor everywhere"), tr("All of these, the desktop, folders, dialogs and the lock screen"), all, Act::Everywhere(!all)),
                 (tr("Replace the taskbar"), tr("Quit at any time and your taskbar comes back"), g.replace_taskbar, Act::Set(Rc::new(|c| c.general.replace_taskbar ^= true))),
                 (tr("Windows key and Alt+Tab"), tr("Open Start and the window switcher from here"), g.win_key && g.alt_tab, {
                     let on = !(g.win_key && g.alt_tab);
@@ -219,10 +223,17 @@ fn pane(ui: &mut Ui, r: Rect, kind: Glass, name: &str, on: bool) {
         15.0,
         match kind {
             Glass::Live | Glass::Auto => base.alpha(0.28),
-            Glass::Wallpaper => warm.mix(base, 0.42),
+            Glass::Wallpaper | Glass::Ribbed => warm.mix(base, 0.42),
             Glass::Solid => base,
         },
     );
+    if kind == Glass::Ribbed {
+        for i in 1..8 {
+            let x = q.x + i as f32 * q.w / 8.0;
+            ui.p.fill_gradient(rect(x - 9.0, q.y + 1.0, 9.0, q.h - 2.0), 0.0, &[(0.0, Color::BLACK.alpha(0.0)), (1.0, Color::BLACK.alpha(0.3))], true);
+            ui.p.fill(rect(x, q.y + 1.0, 1.0, q.h - 2.0), 0.0, Color::WHITE.alpha(0.42));
+        }
+    }
     if kind != Glass::Solid {
         let w = |a: f32| Color::WHITE.alpha(a);
         ui.p.stroke_gradient(q, 15.0, 1.6, &[(0.0, w(0.95)), (0.45, w(0.15)), (1.0, w(0.7))], true);

@@ -100,6 +100,10 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         // What glass shows of the picture on a whole screen.
         let soft = val("wall").filter(|_| name.starts_with("desk")).and_then(|f| os::image::load(f, 4096).ok()).map(|mut p| {
+            if has("ribbed") {
+                p.blur(p.w as usize / 110);
+                return p.ribbed(p.w, p.w as f32 * 20.0 / 1536.0);
+            }
             p.blur(p.w as usize / 60);
             p
         });
@@ -336,6 +340,20 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 ..Default::default()
             });
             What::Settings(Page::Files)
+        }
+        "settings-move" => {
+            use rancor_core::answer::{Had, Move};
+            use rancor_platform::moving::Stick;
+            let what = Move {
+                rancor: 1,
+                made: 1_766_600_000,
+                from: "HARBOUR".into(),
+                folders: vec!["Desktop".into(), "Documents".into(), "Pictures".into()],
+                apps: (0..18).map(|n| Had { id: format!("A.{n}"), name: "Notes".into() }).collect(),
+            };
+            st.moving.found = Some(crate::moving::Found { at: "E:/".into(), what, settings: true });
+            st.moving.sticks = vec![Stick { letter: 'F', label: "ESD-USB".into(), ours: false, taken: false }, Stick { letter: 'G', label: "Lab".into(), ours: true, taken: false }];
+            What::Settings(Page::Move)
         }
         "settings-agents" => {
             crate::hands::sample(st, "ask");

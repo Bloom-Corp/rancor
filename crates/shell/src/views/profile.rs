@@ -393,7 +393,7 @@ pub(super) fn page(l: &mut List) {
         (d.name.clone(), p.dress == d.name, change(n, move |p| p.dress.clone_from(&name)))
     }));
     l.menu(tr("Theme"), if cfg.themes.kept.is_empty() { tr("Keep one under Appearance first") } else { "" }, &v);
-    let glass = [(tr("As it is"), None), ("Liquid Glass", Some(Glass::Live)), (tr("Frosted"), Some(Glass::Wallpaper)), (tr("Solid"), Some(Glass::Solid))];
+    let glass = [(tr("As it is"), None), ("Liquid Glass", Some(Glass::Live)), (tr("Frosted"), Some(Glass::Wallpaper)), (tr("Ribbed"), Some(Glass::Ribbed)), (tr("Solid"), Some(Glass::Solid))];
     l.menu(tr("Material"), "", &glass.map(|(t, g)| (t.to_string(), p.glass == g, change(n, move |p| p.glass = g))));
     let sizes = [(tr("As it is"), None), (tr("Small"), Some(Size::Small)), (tr("Normal"), Some(Size::Normal)), (tr("Large"), Some(Size::Large)), (tr("Larger"), Some(Size::Larger))];
     l.menu(tr("Size"), "", &sizes.map(|(t, s)| (t.to_string(), p.size == s, change(n, move |p| p.size = s))));

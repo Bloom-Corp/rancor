@@ -51,8 +51,8 @@ Before the tint, the light behind the glass goes through a tone curve (`Palette:
 down (on light glass the other way round), so that clear glass shows more of what is behind and text can still be read. The curve is
 worked out from the tint, for the worst case.
 
-Three backdrops: *live* (blurred windows behind, from the host backdrop brush), *wallpaper* (a blurred picture painted once, the
-cheapest that still looks like glass) and *solid* (also used when Windows is told to show no transparency).
+Four backdrops: *live* (blurred windows behind, from the host backdrop brush), *wallpaper* (a blurred picture painted once, the
+cheapest that still looks like glass), *ribbed* (the same picture, less blurred, behind upright ribs: each is a lens that squeezes five times its own width into itself, `Pixels::ribbed`) and *solid* (also used when Windows is told to show no transparency).
 
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
 blur between backdrop and tint that takes care of those (`Glass::over`).
@@ -164,6 +164,32 @@ goes, and a screenshot that nobody took flies back into the pill.
 The bar reserves its strip as an ordinary app bar, so maximised windows end above it. A bar that hides by itself reserves nothing.
 A second copy of the program (`--strip`, gone at once) says where the strip is: Windows hands the rectangle over in shared memory, but only
 between two processes, and the first `Shell_TrayWnd` it finds is our own.
+
+## From signing in to the desktop
+
+Rancor starts through the `Run` key with `--start` (`shell/begin.rs`). It never replaces the shell of Windows: Explorer keeps running behind it, because apps from
+the Store need it.
+
+- **Whether to start.** With Shift held down it stays out that time and asks. `starts.txt` counts a start before anything else happens, and the count is taken away
+  after twenty seconds, or when Windows ends properly. At two, the third start stays out, gives Windows its taskbar back and says so. A thread of its own ends
+  a start that hangs, so the picture below cannot stay on the screen.
+- **The picture.** If it is switched on, one window per screen with the wallpaper behind ribbed glass is the first thing that is made. It waits for the pictures in the dock, for at least 0.7 and at most five
+  seconds, and then becomes the desktop.
+- **No taskbar in between.** When Windows ends with that switch on, the taskbar is left hiding itself (`taskbar-stays.txt`), as it would otherwise be there again
+  before we are. Windows normally keeps the programs of the `Run` key waiting for some seconds; two values in the registry take that away, and what they were is kept in `delay.txt`.
+- **Open again.** `session.json` holds which windows are open and where, written when windows come and go, and once more when Windows ends, before the other programs hear of it.
+  After the next sign-in each app is started once, with what it registered for a restart, and its windows are put where they were. Folders come back by their path. Games, setups and what runs as administrator do not.
+- **Everywhere.** One switch turns on sixteen others. Which of them were off is written in `general.everywhere`, so switching it off puts back exactly those.
+
+## To another computer
+
+`shell/moving.rs`, `platform/moving.rs` and `core/answer.rs`. *Pack it* makes an ordinary folder, `Rancor move`: the settings, the folders of the user, and `move.json` with the apps winget knows. The list is written
+last, so a box that is only half full is never taken for a whole one. Reading it, only the six folders and proper app names count, whatever else is in there. Copying never replaces a file, checks the room first, and leaves
+files alone that are only in the cloud.
+
+For a new computer the user makes a stick with Microsoft's tool. Rancor adds two things to it: itself, and an `autounattend.xml` that says yes to the licence, sets the language and the time zone,
+and starts Rancor at the first sign-in. It chooses no disk, sets no password, and goes round none of the checks of Windows. An answer file of somebody else is left alone, and
+taking Rancor off leaves the stick as Microsoft made it. Rancor hands out no image of Windows.
 
 ## Hiding
 
@@ -516,6 +542,8 @@ In `%LOCALAPPDATA%\Rancor` (or the folder in `RANCOR_HOME`):
 | `stash` | the pictures that were copied |
 | `files.json`, `tags.json`, `dock.json` | places and pins of Files; which file has which colours; apps used lately |
 | `taskbar.txt` | there only while the taskbar is hidden |
+| `taskbar-stays.txt`, `starts.txt`, `delay.txt` | what the start after signing in needs to know |
+| `session.json` | what was open and where, if it is to be opened again |
 | `timer.json` | there only during an update: the timer that was running |
 | `update.json` | which version ran last, which one you have been told about, and those you skipped |
 | `claude.json` | the last plan limits Claude Code reported |

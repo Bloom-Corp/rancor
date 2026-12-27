@@ -40,7 +40,8 @@ pub struct Intro {
     pub win: isize,
     /// The screen it covers, and what glass on that screen has behind it.
     pub on: Monitor,
-    pub wall: Option<Rc<Bitmap>>,
+    /// Frosted and ribbed: the glass is chosen while it is seen.
+    pub wall: Option<[Rc<Bitmap>; 2]>,
     size: (f32, f32),
     compositor: Compositor,
     /// What is seen in the marks of the claws, and the light along their edges.
@@ -89,14 +90,13 @@ pub fn small() -> Option<Rc<Bitmap>> {
 }
 
 /// The world as the glass of the bar wants it: small, blurred, and cropped the way it is shown.
-fn blurred(m: &Monitor) -> Option<Rc<Bitmap>> {
+fn blurred(m: &Monitor) -> Option<[Rc<Bitmap>; 2]> {
     let p = image::decode(WORLD, 480).ok()?;
     let (w, h, pw, ph) = (m.w as f32, m.h as f32, p.w as f32, p.h as f32);
     let k = (pw / w).min(ph / h);
     let (cw, ch) = (w * k, h * k);
-    let mut p = p.cut(rect((pw - cw) / 2.0, (ph - ch) / 2.0, cw, ch)).shrink((m.w / 8).max(1) as u32, (m.h / 8).max(1) as u32);
-    p.blur(9);
-    Some(bitmap(p))
+    let p = p.cut(rect((pw - cw) / 2.0, (ph - ch) / 2.0, cw, ch)).shrink((m.w / 8).max(1) as u32, (m.h / 8).max(1) as u32);
+    Some([false, true].map(|ribs| bitmap(crate::jobs::soften(p.clone(), m, ribs))))
 }
 
 /// One number through several places: when, where to.

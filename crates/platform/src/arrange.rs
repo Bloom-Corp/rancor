@@ -198,9 +198,16 @@ pub fn seat(h: isize, app: &str) -> Option<Seat> {
         let w = hwnd(h);
         let m = MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST);
         let (n, _, work, _) = screen(m)?;
-        let r = seen(h).filter(|_| !IsIconic(w).as_bool())?;
+        let (r, max) = if IsIconic(w).as_bool() {
+            // It is nowhere now, but it knows where it was.
+            let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+            GetWindowPlacement(w, &mut p).ok()?;
+            (from(p.rcNormalPosition), p.flags.contains(WPF_RESTORETOMAXIMIZED))
+        } else {
+            (seen(h)?, IsZoomed(w).as_bool())
+        };
         let at = [(r.x - work.x) / work.w, (r.y - work.y) / work.h, r.w / work.w, r.h / work.h];
-        Some(Seat { app: app.into(), at, max: IsZoomed(w).as_bool(), screen: in_order().iter().position(|m| *m == n)? })
+        Some(Seat { app: app.into(), at, max, screen: in_order().iter().position(|m| *m == n)? })
     }
 }
 /// Bring a window to its seat, in front of what is not part of it. May wait for the program.

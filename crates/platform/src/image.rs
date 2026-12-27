@@ -128,7 +128,44 @@ impl Pixels {
     }
 }
 
+/// How far each rib reaches to both sides, in widths of itself.
+const BEND: f32 = 5.0;
 impl Pixels {
+    /// Seen through glass with upright ribs, `w` wide and each rib `pitch`. Every rib is a lens that squeezes what is
+    /// behind it and around it into its own width; a bright edge and a dark one say where it begins and ends.
+    pub fn ribbed(&self, w: u32, pitch: f32) -> Pixels {
+        let (w, pitch) = (w.max(1), pitch.max(3.0));
+        if self.w == 0 || self.h == 0 {
+            return self.clone();
+        }
+        // A whole number of them, so that the last one is not cut.
+        let pitch = w as f32 / (w as f32 / pitch).round().max(1.0);
+        let k = self.w as f32 / w as f32;
+        let fine = (pitch / 24.0).clamp(0.75, 2.5);
+        let cols: Vec<(usize, usize, f32, f32, f32)> = (0..w)
+            .map(|x| {
+                let x = x as f32 + 0.5;
+                let n = (x / pitch).floor();
+                let u = x / pitch - n;
+                let at = (((n + 0.5 + (u - 0.5) * BEND) * pitch * k) - 0.5).clamp(0.0, self.w as f32 - 1.0);
+                let (d, e) = (u * pitch / fine, (1.0 - u) * pitch / fine);
+                let light = 0.26 * (-d / 1.2).exp() + 0.06 * (1.0 - u).powi(2);
+                let dark = 1.0 - 0.30 * (-e / 1.8).exp() - 0.07 * u * u;
+                (at as usize, (at as usize + 1).min(self.w as usize - 1), at.fract(), dark, light)
+            })
+            .collect();
+        let mut bgra = Vec::with_capacity(w as usize * self.h as usize * 4);
+        for row in self.bgra.chunks_exact(self.w as usize * 4) {
+            for &(a, b, t, dark, light) in &cols {
+                for c in 0..3 {
+                    let v = (row[a * 4 + c] as f32 * (1.0 - t) + row[b * 4 + c] as f32 * t) * dark;
+                    bgra.push((v + (255.0 - v) * light) as u8);
+                }
+                bgra.push(255);
+            }
+        }
+        Pixels { w, h: self.h, bgra }
+    }
     /// Turned to the right, or to the left.
     pub fn quarter(&self, right: bool) -> Pixels {
         turned(self.clone(), if right { 6 } else { 8 })
@@ -518,6 +555,20 @@ pub fn trim(p: Pixels) -> Pixels {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ribs_repeat_what_is_behind() {
+        // From dark on the left to bright on the right.
+        let p = super::Pixels { w: 100, h: 2, bgra: (0..200u32).flat_map(|i| [(i % 100 * 2) as u8, 60, 60, 255]).collect() };
+        let r = p.ribbed(400, 40.0);
+        assert_eq!((r.w, r.h, r.bgra.len()), (400, 2, 400 * 2 * 4));
+        let at = |x: usize| r.bgra[x * 4] as i32;
+        // Each rib goes from what lies to its left to what lies to its right, and the next one starts over.
+        assert!(at(190) > at(170) + 20 && at(210) < at(190), "{} {} {}", at(170), at(190), at(210));
+        assert!(r.bgra.iter().skip(3).step_by(4).all(|a| *a == 255));
+        // Plain stays nearly plain, apart from the edges.
+        assert!(r.bgra[(4 * 180) + 1].abs_diff(60) < 24);
+        assert_eq!(super::Pixels { w: 0, h: 0, bgra: vec![] }.ribbed(9, 3.0).w, 0);
+    }
     #[test]
     fn a_frame_around_a_small_icon_is_noticed() {
         let make = |f: fn(u32, u32) -> bool| Pixels { w: 100, h: 100, bgra: (0..10000).flat_map(|i| [0, 0, 0, if f(i % 100, i / 100) { 255 } else { 0 }]).collect() };

@@ -44,7 +44,7 @@ pub fn all() -> &'static [Emoji] {
             let (a, b, c, d) = (next(), next(), next(), next());
             Some(Emoji { sign, group, name: [a, c], more: [b, d] })
         };
-        include_str!("emoji.txt").lines().filter_map(line).collect()
+        crate::unpack_text(include_bytes!(concat!(env!("OUT_DIR"), "/emoji.txt"))).lines().filter_map(line).collect()
     })
 }
 

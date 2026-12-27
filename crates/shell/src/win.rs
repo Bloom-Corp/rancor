@@ -51,6 +51,8 @@ pub enum Ev {
     Explorer,
     /// The session ends; keep what must be kept.
     Ending,
+    /// It does not end after all.
+    Stays,
     /// Another instance was started with this request.
     Call(Call),
     /// Files or text dragged over a window; `None` when it leaves.
@@ -274,6 +276,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 return LRESULT(1);
             }
             WM_ENDSESSION if w.0 != 0 => rancor_platform::restore(),
+            WM_ENDSESSION => push(Ev::Stays),
             WM_GETOBJECT => {
                 if let Some(r) = crate::uia::answer(h, w, l) {
                     return r;

@@ -657,13 +657,9 @@ impl App {
                 self.set(|c| c.weather.town = Some(t));
             }
             Act::Set(f) => self.set(|c| f(c)),
-            Act::Autostart(on) => {
-                if let Err(e) = crate::install::set_autostart(on) {
-                    self.say(tr("That did not work"), &e.message());
-                }
-                self.st.autostart = crate::install::autostart();
-                self.dirty |= topic::VIEW;
-            }
+            Act::Everywhere(on) => self.everywhere(on),
+            Act::Autostart(on) => self.by_itself(on),
+            Act::Moving(m) => self.moving(m),
             Act::ClaudeSetup => {
                 match crate::install::claude_setup() {
                     Ok(()) => self.say("Claude Code", tr("Connected. The limits appear after its next answer.")),

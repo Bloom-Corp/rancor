@@ -156,6 +156,8 @@ pub enum Page {
     Account,
     Region,
     Tidy,
+    /// To another computer, and from one.
+    Move,
     Computer,
     /// Every page Windows has.
     Every,
@@ -180,7 +182,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 41] = [
+    pub const ALL: [Page; 42] = [
         Page::Wifi,
         Page::Bluetooth,
         Page::Links,
@@ -201,6 +203,7 @@ impl Page {
         Page::Account,
         Page::Region,
         Page::Tidy,
+        Page::Move,
         Page::Computer,
         Page::Every,
         Page::General,
@@ -516,6 +519,7 @@ pub enum Act {
     Lang(isize),
     /// Everything that was set up into one file, or out of one.
     Backup(bool),
+    Moving(crate::moving::Mv),
     /// Show the lock screen, without locking.
     TryLock,
     /// Put away all windows of an app, or those of all others.
@@ -531,6 +535,8 @@ pub enum Act {
     Town(Town),
     Set(Change),
     Autostart(bool),
+    /// Everything Rancor can take over, or back to how it was.
+    Everywhere(bool),
     ClaudeSetup,
     /// Ask for a new version now.
     LookForUpdate,
@@ -975,6 +981,7 @@ pub struct State {
     pub drafts: BTreeMap<Field, TextBox>,
     /// Quick notes, and the one just deleted.
     pub jots: rancor_core::notes::Notes,
+    pub moving: crate::moving::Moving,
     pub jot_gone: Option<rancor_core::notes::Note>,
     pub field: Option<Field>,
     pub results: Vec<Hit>,
@@ -1139,6 +1146,7 @@ impl State {
             month: false,
             drafts: Default::default(),
             jots: Default::default(),
+            moving: Default::default(),
             jot_gone: None,
             field: None,
             results: vec![],

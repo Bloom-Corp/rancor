@@ -131,6 +131,9 @@ pub enum Msg {
     Wallpapers(Vec<String>),
     /// So much of the work with files is done, 0–1; and all of it.
     Step(f32),
+    /// Another computer: where to, and what is to be done there; and what came of it.
+    MoveTo(String, crate::moving::Packer),
+    Moving(crate::moving::Said),
     /// What the codes in a picture say.
     Codes(Vec<String>),
     /// The model for cutting out is here, or not, and what it was wanted for.
@@ -855,17 +858,28 @@ fn codex() -> Option<Plan> {
 }
 
 /// `screens`: the ones that need a blurred picture, as id, x, y, width, height.
-pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i32, i32)>) {
+/// The width of one rib.
+const RIB: f32 = 20.0;
+/// A small picture of the whole screen as glass shows it.
+pub fn soften(mut p: Pixels, m: &os::util::Monitor, ribs: bool) -> Pixels {
+    // Ribs bend what is behind them, so something of it has to be left.
+    p.blur(if ribs { 5 } else { 9 });
+    if ribs {
+        p.ribbed(m.w.max(1) as u32, RIB * m.scale)
+    } else {
+        p
+    }
+}
+pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<os::util::Monitor>, ribs: bool) {
     let link = link.clone();
     thread("wallpaper", move || {
         let small = os::wallpaper::pixels(&os::wallpaper::current(main.0, main.1), 320, 180);
         let accent = rancor_core::color::accent(&small.rgba());
         let blurred = screens
             .into_iter()
-            .map(|(id, x, y, w, h)| {
-                let mut p = os::wallpaper::pixels(&os::wallpaper::current(x + w / 2, y + h / 2), (w / 8).max(1) as u32, (h / 8).max(1) as u32);
-                p.blur(9);
-                (id, p)
+            .map(|m| {
+                let p = os::wallpaper::pixels(&os::wallpaper::current(m.x + m.w / 2, m.y + m.h / 2), (m.w / 8).max(1) as u32, (m.h / 8).max(1) as u32);
+                (m.id, soften(p, &m, ribs))
             })
             .collect();
         link.send(Msg::Wallpaper(small, accent, blurred));

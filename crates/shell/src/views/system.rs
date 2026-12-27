@@ -34,6 +34,7 @@ pub(super) fn rows(l: &mut List, p: Page) {
         Page::Apps => apps(l),
         Page::Opens => opens(l),
         Page::Tidy => tidy(l),
+        Page::Move => super::moving::rows(l),
         Page::Input => input(l),
         Page::Computer => computer(l),
         _ => super::windows::rows(l, p),
@@ -347,6 +348,13 @@ fn apps(l: &mut List) {
 
 fn startup(l: &mut List) {
     let st = l.ui.st;
+    let c = &st.cfg.general;
+    l.section(rancor_core::APP);
+    l.switch(tr("Start with Windows"), tr("Hold Shift while signing in, and it stays out that time"), st.autostart, Act::Autostart(!st.autostart));
+    l.toggle(tr("A picture until everything is there"), tr("Your wallpaper instead of a taskbar that comes and goes. It also starts sooner"), c.dawn, |c| c.general.dawn ^= true);
+    l.toggle(tr("Open again what was open"), tr("After a restart, each window in its place"), c.again, |c| c.general.again ^= true);
+    l.note(tr("If Rancor does not get through its start twice in a row, it stays out the third time and says so, and you have Windows as it was."));
+    l.section(tr("Other programs"));
     l.note(tr("These start when you sign in. The fewer, the sooner the computer is ready."));
     for s in st.sys.startup.iter().filter(|s| !s.shared) {
         l.app(&s.exe, &s.name, if s.on { tr("Starts with Windows") } else { tr("Switched off") }, Some((s.on, Act::System(Do::Startup(s.clone(), !s.on)))));

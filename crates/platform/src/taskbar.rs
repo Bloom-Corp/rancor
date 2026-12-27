@@ -84,8 +84,22 @@ pub fn cover_again() {
         cover();
     }
 }
+/// Windows ends, and we begin with it again: its taskbar stays hidden over that, so that nobody sees it before us.
+fn stays() -> PathBuf {
+    data_dir().join("taskbar-stays.txt")
+}
+pub fn stay(on: bool) {
+    if on && hidden() {
+        let _ = std::fs::write(stays(), "");
+    } else {
+        let _ = std::fs::remove_file(stays());
+    }
+}
 /// Put everything back. Safe to call at any time, from any process.
 pub fn restore() {
+    if crate::again::ending() && stays().exists() {
+        return;
+    }
     let Ok(t) = std::fs::read_to_string(note()) else { return };
     let bars = explorer_bars();
     if bars.is_empty() {

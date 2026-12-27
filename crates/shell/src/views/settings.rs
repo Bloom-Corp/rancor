@@ -40,6 +40,7 @@ fn tint(p: Page) -> Color {
         Page::Apps => 0xff6482,
         Page::Opens => 0x5e5ce6,
         Page::Tidy => 0x34c759,
+        Page::Move => 0x30b0c7,
         Page::Look => 0x5e5ce6,
         Page::Tiles => 0x30b0c7,
         Page::Ring => 0xaf52de,
@@ -75,6 +76,7 @@ pub fn page(p: Page) -> (char, &'static str) {
         Page::Apps => (g::APPS, tr("Installed apps")),
         Page::Opens => (g::FILE, tr("Default apps")),
         Page::Tidy => (g::LEAF, tr("Clean-up")),
+        Page::Move => (g::LAPTOP, tr("Another computer")),
         Page::Input => (g::MOUSE, tr("Mouse and keyboard")),
         Page::Computer => (g::SCREEN, tr("This computer")),
         Page::General => (g::SETTINGS, tr("General")),
@@ -609,6 +611,9 @@ fn rows(l: &mut List, p: Page) {
     match p {
         p if p.of_windows() => super::system::rows(l, p),
         Page::General => {
+            let all = cfg.is_everywhere();
+            l.switch(tr("Rancor everywhere"), tr("The bar, the keys, the desktop, folders, dialogs and the lock screen, from the first moment on"), all, Act::Everywhere(!all));
+            l.note(tr("Switched off, everything is as it was before. Each part also has its own switch."));
             l.section(tr("Basics"));
             l.pick(tr("Language"), "", picks!(cfg.general.language, general.language; tr("Automatic") => Lang::Auto, "English" => Lang::En, "Polski" => Lang::Pl));
             l.field(tr("What to call you"), "", Field::Name, st.user.split(' ').next().unwrap_or(""));
@@ -647,9 +652,10 @@ fn rows(l: &mut List, p: Page) {
                     (Glass::Auto, _) => tr("Frosted, to go easy on this computer"),
                     (Glass::Live, _) => tr("Everything behind it shines through, as it moves"),
                     (Glass::Wallpaper, _) => tr("The wallpaper shines through. Light work for any computer"),
+                    (Glass::Ribbed, _) => tr("The wallpaper behind upright ribs, as in an old door. Light work as well"),
                     _ => tr("One colour, the least work of all"),
                 },
-                picks!(cfg.look.glass, look.glass; tr("Automatic") => Glass::Auto, "Liquid Glass" => Glass::Live, tr("Frosted") => Glass::Wallpaper, tr("Solid") => Glass::Solid),
+                picks!(cfg.look.glass, look.glass; tr("Automatic") => Glass::Auto, "Liquid Glass" => Glass::Live, tr("Frosted") => Glass::Wallpaper, tr("Ribbed") => Glass::Ribbed, tr("Solid") => Glass::Solid),
             );
             l.slide(tr("Tint"), tr("From clear to tinted; text stays readable"), (cfg.look.tint - TINT.0) / (TINT.1 - TINT.0), None, Slide::Tint);
             accent(l);

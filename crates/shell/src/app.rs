@@ -10,6 +10,7 @@ use crate::update::Answer;
 use crate::views::topic;
 use crate::win::{self, Call, Ev};
 use rancor_compose::{Bitmap, Gfx};
+use rancor_core::again::{self, Open};
 use rancor_core::agents::{Agent, Phase};
 use rancor_core::color::{Color, Palette};
 use rancor_core::config::{Agents, Config, Corners, Edge, Glass, Hide, Island, Lang, Live, MotionSpeed, MotionStyle, Piece, Seat, Sides, Theme, Updates};
@@ -38,6 +39,12 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
+    /// Is everything there, so that the picture can go? The first seconds are over. What was open is opened again,
+    /// and what is open is written down.
+    Dawn,
+    Through,
+    Back,
+    Open,
     /// Agents have come to rest, or a question has grown old.
     Hands,
     /// The order of the windows on the desktop.
@@ -120,6 +127,8 @@ pub enum Tick {
     Switcher,
     /// The name stands, now for the questions.
     Welcome,
+    /// There is something from another computer.
+    Box,
     /// Nothing is left to be seen of the first run.
     Curtain,
     /// The windows are back at their places.
@@ -212,6 +221,8 @@ pub struct Services {
 pub struct Run {
     /// Beside the Windows taskbar: no keys taken, nothing hidden.
     pub trial: bool,
+    /// Windows has started it, after the sign-in.
+    pub signed_in: bool,
     /// Never take the keyboard; for automatic checks.
     pub hands_off: bool,
     /// Such a check that does have a pointer.
@@ -285,7 +296,7 @@ pub struct App {
     agenda: (Option<std::time::SystemTime>, Option<std::time::SystemTime>, i64),
     lister: wins::Lister,
     /// Places for windows that are still to come, for how long, and those that are not meant.
-    seats: Vec<(tiling::Seat, Instant)>,
+    seats: Vec<(Open, Instant)>,
     seated: Vec<isize>,
     walls: HashMap<isize, Rc<Bitmap>>,
     /// How full each limit was at the last look: account, limit, length.
@@ -384,6 +395,9 @@ pub struct App {
     pub memory: Memory,
     /// What lies behind the welcome.
     intro: Option<Intro>,
+    /// The picture after the sign-in, and what is open.
+    pub dawn: Option<crate::begin::Dawn>,
+    pub open: crate::begin::Opened,
     quit: bool,
 }
 
@@ -406,6 +420,8 @@ impl App {
         let (link, rx) = Link::new(host);
         let gfx = Gfx::new()?;
         gfx.shared.set_family(&cfg.look.font);
+        // Before anything else, so that nothing is seen being put together.
+        let dawn = if run.signed_in && cfg.general.dawn { crate::begin::Dawn::new(&gfx) } else { None };
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
         st.todos = store::load(&file("todos.json"));
@@ -536,6 +552,8 @@ impl App {
             apps_at: None,
             memory: store::load(&crate::update::memory_file()),
             intro: None,
+            dawn,
+            open: Default::default(),
             quit: false,
         };
         a.tidy();
@@ -571,10 +589,12 @@ impl App {
         for t in [Tick::Minute, Tick::Weather, Tick::Rates, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
+        a.begin();
         // Starting leaves a lot behind that is not needed again.
         a.after(Tick::Trim, 8000);
         a.arrived();
         if first {
+            a.look_for_box();
             a.after(Tick::Welcome, (intro::NAMED - intro::COVERED).as_millis() as u64);
         }
         Ok(a)
@@ -625,6 +645,9 @@ impl App {
             None if !waiting && !i.leaving => {
                 i.leave();
                 self.after(Tick::Curtain, intro::GONE.as_millis() as u64);
+                if self.st.moving.found.is_some() {
+                    self.after(Tick::Box, intro::GONE.as_millis() as u64 + 300);
+                }
                 if !self.st.cfg.general.welcomed {
                     self.set(|c| c.general.welcomed = true);
                 }
@@ -896,6 +919,10 @@ impl App {
 
     fn tick(&mut self, t: Tick) {
         match t {
+            Tick::Dawn => self.dawn_tick(),
+            Tick::Through => crate::begin::through(),
+            Tick::Back => self.open_again(),
+            Tick::Open => self.note_open(false),
             Tick::Minute => {
                 if self.st.mac() && self.st.cfg.bar.places {
                     let link = self.link.clone();
@@ -992,6 +1019,7 @@ impl App {
             }
             Tick::Reserve => self.reserve(),
             Tick::Welcome => self.open(What::Welcome(0), None, None),
+            Tick::Box => self.open(What::Settings(Page::Move), None, None),
             Tick::Curtain => {
                 self.intro = None;
                 self.look();
@@ -1245,7 +1273,9 @@ impl App {
             Ev::Ending => {
                 self.screen_time();
                 self.save();
+                self.ending();
             }
+            Ev::Stays => self.stays(),
             Ev::Handed(t) => self.crafted(&t),
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
@@ -1521,7 +1551,10 @@ impl App {
                     self.mission_desks();
                 }
             }
-            Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
+            Msg::Windows(wins::Change::List) => {
+                self.after(Tick::Windows, 40);
+                self.after(Tick::Open, 8000);
+            }
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
             Msg::Windows(wins::Change::Dialog(h)) => {
                 if st.cfg.general.pickers && !self.run.trial {
@@ -1682,6 +1715,8 @@ impl App {
                 Err(_) => self.say(tr("This folder stays closed"), tr("Choose the folder of the project itself")),
             },
             Msg::Step(v) => self.working(Some(v)),
+            Msg::MoveTo(p, f) => self.move_to(p, f),
+            Msg::Moving(s) => self.moved_on(s),
             Msg::Codes(v) => self.coded(v),
             Msg::Model(ok, files) => self.modelled(ok, files),
             Msg::Worked(d) => self.worked(d),
@@ -1938,16 +1973,16 @@ impl App {
     pub fn restyle(&mut self) {
         let solid = self.solid();
         for s in &mut self.screens {
-            let world = self.intro.as_ref().filter(|i| i.on.id == s.m.id).and_then(|i| i.wall.as_ref());
-            let wall = world.or_else(|| self.walls.get(&s.m.id)).filter(|_| self.st.glass == Glass::Wallpaper);
+            let world = self.intro.as_ref().filter(|i| i.on.id == s.m.id).and_then(|i| i.wall.as_ref()).map(|w| &w[(self.st.glass == Glass::Ribbed) as usize]);
+            let wall = world.or_else(|| self.walls.get(&s.m.id)).filter(|_| self.st.glass.painted());
             let _ = s.restyle(&self.st, self.motion, solid, wall);
         }
         self.dirty = topic::ALL;
     }
     pub fn wallpaper(&self) {
-        let v = if self.st.glass == Glass::Wallpaper { self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
+        let v = if self.st.glass.painted() { self.screens.iter().map(|s| s.m.clone()).collect() } else { vec![] };
         let main = self.screens.first().map_or((0, 0), |s| (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2));
-        jobs::wallpaper(&self.link, main, v);
+        jobs::wallpaper(&self.link, main, v, self.st.glass == Glass::Ribbed);
     }
 
     fn monitors(&self) -> Vec<util::Monitor> {
@@ -2311,8 +2346,8 @@ impl App {
 
     /// Keep where the windows are now, under a name.
     pub fn keep_layout(&mut self, name: String) {
+        let seats: Vec<_> = self.st.wins.iter().filter(|w| !w.minimized).filter_map(|w| arrange::seat(w.hwnd, self.app_of(w)?)).collect();
         let st = &mut self.st;
-        let seats: Vec<_> = st.wins.iter().filter(|w| !w.minimized).filter_map(|w| arrange::seat(w.hwnd, st.owner.get(&w.hwnd)?)).collect();
         if seats.is_empty() {
             return self.say(tr("There is no window to remember"), "");
         }
@@ -2328,26 +2363,27 @@ impl App {
     /// Everything of an arrangement to its place. What is not open is started, and gets its place when it comes.
     pub fn lay_out(&mut self, n: usize) {
         let Some(l) = self.st.layouts.get(n).cloned() else { return };
+        self.seat_all(l.seats.into_iter().map(|seat| Open { seat, ..Default::default() }).collect(), Duration::from_secs(25));
+    }
+    /// The same for a list of windows. Says how many things are being started.
+    pub fn seat_all(&mut self, list: Vec<Open>, wait: Duration) -> usize {
         self.close(false);
         if self.run.hands_off {
-            return;
+            return 0;
         }
         // The one in front of an app goes first.
-        let open = self.st.wins.iter().filter_map(|w| Some((w.hwnd, self.st.owner.get(&w.hwnd)?.as_str())));
-        let found = tiling::seat(&l.seats, open);
+        let open = self.st.wins.iter().filter_map(|w| Some((w.hwnd, self.app_of(w)?)));
+        let seats: Vec<_> = list.iter().map(|o| o.seat.clone()).collect();
+        let found = tiling::seat(&seats, open);
+        let here: Vec<bool> = found.iter().map(|h| h.is_some()).collect();
+        let start = again::starts(&list, &here, crate::files::ID, rancor_core::tasks::EXPLORER);
+        let n = start.len();
         self.seats.clear();
         let mut there = vec![];
-        let mut start: Vec<String> = vec![];
-        for (s, h) in l.seats.into_iter().zip(found) {
+        for (o, h) in list.into_iter().zip(found) {
             match h {
-                Some(h) => there.push((h, s)),
-                None => {
-                    // Several windows of one app: most open only one, the others come if they come.
-                    if !start.contains(&s.app) {
-                        start.push(s.app.clone());
-                    }
-                    self.seats.push((s, Instant::now() + Duration::from_secs(25)));
-                }
+                Some(h) => there.push((h, o.seat)),
+                None => self.seats.push((o, Instant::now() + wait)),
             }
         }
         self.seated = self.st.wins.iter().map(|w| w.hwnd).collect();
@@ -2357,10 +2393,20 @@ impl App {
             if let Some((h, _)) = there.first() {
                 wins::front(*h);
             }
-            for id in start {
-                rancor_platform::apps::launch(&id, false);
+            for s in start {
+                crate::begin::start(&s);
+                // One after the other: a slow computer has enough to do as it is.
+                std::thread::sleep(Duration::from_millis(250));
             }
         });
+        n
+    }
+    /// The app of a window. Ours go by their own names, also when they are not in Start.
+    pub fn app_of<'a>(&'a self, w: &'a wins::Win) -> Option<&'a str> {
+        if w.aumid.starts_with("Rancor.") {
+            return Some(&w.aumid);
+        }
+        self.st.owner.get(&w.hwnd).map(|o| o.as_str())
     }
     /// New windows of apps that were started for an arrangement.
     fn take_seats(&mut self) {
@@ -2369,12 +2415,20 @@ impl App {
             return;
         }
         for w in self.st.wins.iter().filter(|w| !w.minimized && !self.seated.contains(&w.hwnd)) {
-            let Some(i) = self.st.owner.get(&w.hwnd).and_then(|o| self.seats.iter().position(|s| s.0.app == *o)) else { continue };
+            let Some(app) = self.app_of(w) else { continue };
+            let place = os::again::place(w.hwnd);
+            // The folder it shows says which one it is. Otherwise the one furthest back, as that was started first.
+            let of = |s: &&(Open, Instant)| s.0.seat.app == app;
+            let Some(i) = self.seats.iter().position(|s| of(&s) && place.as_ref().is_some_and(|p| *p == s.0.place)).or_else(|| self.seats.iter().rposition(|s| of(&s))) else { continue };
             let (s, h) = (self.seats.remove(i).0, w.hwnd);
             util::thread("arrange", move || {
                 // Many put themselves somewhere first.
                 std::thread::sleep(Duration::from_millis(350));
-                arrange::sit(h, &s);
+                arrange::sit(h, &s.seat);
+                if s.away {
+                    std::thread::sleep(Duration::from_millis(400));
+                    wins::minimize(h);
+                }
             });
         }
         self.seated = self.st.wins.iter().map(|w| w.hwnd).collect();
@@ -2872,6 +2926,7 @@ impl App {
                         self.after(Tick::Rescan, 0);
                     }
                     Page::Wallpaper => jobs::wallpapers(&self.link),
+                    Page::Move => self.look_for_sticks(),
                     Page::Display => {
                         let _ = self.to.light.send(power::Cmd::Refresh);
                     }

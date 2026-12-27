@@ -3,6 +3,18 @@
 What is under a version here becomes the text of its release. Everything up to 0.4.0 is the history of
 [Smooth](https://github.com/fursonek/smooth), from which Rancor was made.
 
+## 0.13.0
+
+### New
+
+- **Rancor everywhere.** One switch in the first tour and at the top of *Settings → General*: the bar, the keys, the desktop, folders, dialogs and the lock screen. Switched off, everything is as it was before.
+- **Ribbed glass.** A fourth material next to Liquid Glass, Frosted and Solid: your wallpaper behind upright ribs that bend it, as in an old door. It is painted once, so it is light work for any computer.
+- **From the first moment on.** Your wallpaper behind ribbed glass covers the screens after signing in until the bar and the dock are ready, so no other taskbar comes and goes. Under *Start with Windows*.
+- **Open again what was open.** After a restart the same windows are in the same places. Games, setups and programs that run as administrator are left out.
+- **A way out.** Hold Shift while signing in and Rancor stays out. If it does not get through its start twice in a row, it stays out by itself and says so.
+- **Another computer.** Pack your folders, Rancor's settings and the list of your apps into one folder, and get them back on the other computer. The App centre shows what you had and gets all of it with one button.
+- **A stick for a new computer.** Make one with Microsoft's own tool, and Rancor adds itself: after the first sign-in it is there. You still choose the disk, the Wi-Fi, your name and your PIN.
+
 ## 0.12.0
 
 ### New

@@ -14,7 +14,7 @@ pub fn polish() -> bool {
 
 fn table() -> &'static HashMap<&'static str, &'static str> {
     static T: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
-    T.get_or_init(|| include_str!("pl.txt").lines().filter_map(|l| l.split_once(" = ")).collect())
+    T.get_or_init(|| crate::unpack_text(include_bytes!(concat!(env!("OUT_DIR"), "/pl.txt"))).lines().filter_map(|l| l.split_once(" = ")).collect())
 }
 
 pub fn tr(en: &'static str) -> &'static str {

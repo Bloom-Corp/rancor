@@ -6,6 +6,7 @@ use super::sheet::{Look, Row, Sheet};
 use super::{Env, Which};
 use crate::ui::g;
 use rancor_compose::Bitmap;
+use rancor_core::answer;
 use rancor_core::color::{Color, Palette};
 use rancor_core::date::Date;
 use rancor_core::i18n::{plural, polish, tr};
@@ -30,6 +31,8 @@ pub enum Tab {
     Updates,
     Mine,
     Found,
+    /// What the other computer had.
+    Moved,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
@@ -45,6 +48,8 @@ pub enum Act {
     Stop(String),
     Start(String),
     All,
+    /// Everything from the other computer that is not here.
+    Fetch,
     Site(String),
     Again,
 }
@@ -72,6 +77,8 @@ pub struct Centre {
     going: HashMap<String, Step>,
     broken: Option<String>,
     sure: Option<String>,
+    /// What the other computer had, by id and name.
+    moved: Vec<answer::Had>,
     icons: HashMap<String, Option<Rc<Bitmap>>>,
     wanted: Sender<(String, String)>,
     #[allow(clippy::type_complexity)]
@@ -169,6 +176,9 @@ impl Centre {
         let link = Mutex::new(e.link.clone());
         self.shop = Some(os::open(move |s| tell::<Centre>(&link.lock().unwrap(), h, move |b, e, f| b.heard(e, f, s))));
         self.ask(Cmd::Look(PICKS.iter().map(|p| p.id.into()).collect()));
+        if !self.moved.is_empty() {
+            self.ask(Cmd::Look(self.moved.iter().map(|m| m.id.clone()).collect()));
+        }
         self.ask(Cmd::Mine);
         if let Some(rx) = self.from.take() {
             for _ in 0..3 {
@@ -274,6 +284,11 @@ impl Centre {
     }
     fn updates(&self) -> Vec<&App> {
         self.mine.iter().flatten().filter_map(|i| self.apps.get(i)).filter(|a| a.update).collect()
+    }
+    /// Those from the other computer that can be had and are not here.
+    fn missing(&self) -> Vec<String> {
+        let can = |m: &&answer::Had| self.apps.get(&m.id).is_some_and(|a| a.here.is_none()) && !self.going.contains_key(&m.id);
+        self.moved.iter().filter(can).map(|m| m.id.clone()).collect()
     }
     fn go(&mut self, what: Do, id: String) {
         if !self.going.contains_key(&id) {
@@ -507,6 +522,7 @@ impl Body for Centre {
             going: HashMap::new(),
             broken: None,
             sure: None,
+            moved: vec![],
             icons: HashMap::new(),
             wanted,
             from: Some(Arc::new(Mutex::new(from))),
@@ -521,6 +537,13 @@ impl Body for Centre {
             "" => {}
             "updates" => self.tab = self::Tab::Updates,
             "installed" => self.tab = self::Tab::Mine,
+            s if s.starts_with("move:") => {
+                let list = store::read(std::path::Path::new(&s[5..])).and_then(|t| answer::Move::read(&t));
+                let Some(m) = list.filter(|m| !m.apps.is_empty()) else { return };
+                self.moved = m.apps;
+                (self.tab, self.open) = (self::Tab::Moved, None);
+                self.ask(Cmd::Look(self.moved.iter().map(|m| m.id.clone()).collect()));
+            }
             s => {
                 f.set(FIND, s);
                 self.search(f);
@@ -535,6 +558,7 @@ impl Body for Centre {
             Tab::Updates => tr("Updates").into(),
             Tab::Mine => tr("On this computer").into(),
             Tab::Found => tr("Found").into(),
+            Tab::Moved => tr("From the other computer").into(),
         }
     }
     fn side(&self, _: &Env) -> Vec<Row<Act>> {
@@ -545,6 +569,9 @@ impl Body for Centre {
         let n = self.updates().len();
         v.push(Row::go(g::DOWNLOAD, tr("Updates"), on(self::Tab::Updates), Tab(self::Tab::Updates)).note(if n > 0 { n.to_string() } else { String::new() }));
         v.push(Row::go(g::LAPTOP, tr("On this computer"), on(self::Tab::Mine), Tab(self::Tab::Mine)));
+        if !self.moved.is_empty() {
+            v.push(Row::go(g::OPEN, tr("From the other computer"), on(self::Tab::Moved), Tab(self::Tab::Moved)));
+        }
         v
     }
     fn bar(&self, _: &Env, t: &mut Sheet<Act>) {
@@ -647,6 +674,21 @@ impl Body for Centre {
                     t.reach(y);
                 }
             },
+            Tab::Moved => {
+                let col = t.column(760.0);
+                let n = self.missing().len();
+                let what = plural(self.moved.len() as u64, "app", "apps", ["aplikacja", "aplikacje", "aplikacji"]);
+                t.text(&what, rect(col.x + 2.0, 8.0, 300.0, 32.0), 14.0, 500, c.dim);
+                if n > 0 {
+                    let s = format!("{} ({n})", tr("Get all"));
+                    let bw = t.wide(&s, 13.0, 600) + 32.0;
+                    t.button(rect(col.right() - bw, 8.0, bw, 32.0), None, &s, Look::Strong, Fetch);
+                }
+                // One that is not known yet, or not any more, still has its name.
+                let v: Vec<App> = self.moved.iter().map(|m| self.apps.get(&m.id).cloned().unwrap_or(App { id: m.id.clone(), name: m.name.clone(), ..Default::default() })).collect();
+                let y = self.list(t, col.x, 52.0, col.w, &v.iter().collect::<Vec<_>>(), false);
+                t.reach(y + 10.0);
+            }
             Tab::Updates => {
                 let v = self.updates();
                 if v.is_empty() {
@@ -753,6 +795,7 @@ impl Body for Centre {
                 let v: Vec<String> = self.updates().iter().map(|a| a.id.clone()).collect();
                 v.into_iter().for_each(|id| self.go(self::Do::Update, id));
             }
+            Fetch => self.missing().into_iter().for_each(|id| self.go(self::Do::Install, id)),
             Site(u) => {
                 util::run(&u, "", false);
             }

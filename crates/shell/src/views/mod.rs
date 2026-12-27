@@ -12,6 +12,7 @@ pub mod live;
 pub mod mac;
 pub mod menu;
 pub mod messages;
+pub mod moving;
 pub mod notes;
 pub mod profile;
 pub mod quick;

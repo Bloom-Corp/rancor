@@ -2,7 +2,6 @@
 use crate::i18n::polish;
 use std::sync::LazyLock;
 
-static RAW: &[u8] = include_bytes!("cities.bin");
 /// A degree has this many steps.
 const STEPS: f32 = 180.0;
 
@@ -19,13 +18,14 @@ struct All {
     cities: Vec<City>,
 }
 static ALL: LazyLock<All> = LazyLock::new(|| {
-    let n = RAW[0] as usize;
-    let text = |a: usize, b: usize| std::str::from_utf8(&RAW[a..b]).unwrap_or("");
+    let raw = crate::unpack(include_bytes!(concat!(env!("OUT_DIR"), "/cities.bin")));
+    let n = raw[0] as usize;
+    let text = |a: usize, b: usize| std::str::from_utf8(&raw[a..b]).unwrap_or("");
     let lands = (0..n).map(|i| text(1 + i * 2, 3 + i * 2)).collect();
     let mut at = 1 + n * 2;
     let mut cities = Vec::with_capacity(32_000);
-    while at < RAW.len() {
-        let b = &RAW[at..];
+    while at < raw.len() {
+        let b = &raw[at..];
         let end = at + 7 + b[6] as usize;
         cities.push(City { north: i16::from_le_bytes([b[0], b[1]]), east: i16::from_le_bytes([b[2], b[3]]), land: b[4], big: b[5], name: text(at + 7, end) });
         at = end;

@@ -1,5 +1,17 @@
 //! Everything the shell decides without asking Windows. All of it is unit-tested.
+/// A list from `build.rs`. Each is asked for once and stays.
+fn unpack(z: &[u8]) -> &'static [u8] {
+    let mut v = vec![];
+    let _ = std::io::Read::read_to_end(&mut flate2::read::DeflateDecoder::new(z), &mut v);
+    v.leak()
+}
+fn unpack_text(z: &[u8]) -> &'static str {
+    std::str::from_utf8(unpack(z)).unwrap_or("")
+}
+
+pub mod again;
 pub mod agents;
+pub mod answer;
 pub mod ask;
 pub mod backup;
 pub mod bits;
