@@ -51,7 +51,7 @@ precision highp float;
 uniform sampler2D W; uniform sampler2D X0; uniform sampler2D X1;
 uniform vec2 V; uniform float S; uniform vec4 G[14]; uniform float Q[14]; uniform int N; uniform float J;
 uniform vec4 XR[2]; uniform vec3 XS[2]; uniform vec3 D; uniform vec2 L;
-uniform float Fr; uniform float Ti; uniform vec3 Tc; uniform float Re;
+uniform float Fr; uniform float Ti; uniform vec3 Tc; uniform float Re; uniform float Rb;
 out vec4 o;
 float smin(float a, float b, float k){ float h = max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
 float rbox(vec2 p, vec2 b, float r){ vec2 q = abs(p)-b+r; return min(max(q.x,q.y),0.)+length(max(q,0.))-r; }
@@ -90,10 +90,14 @@ void main(){
   float panel = f.y, bevel = mix(XS[0].z > 0. ? XS[0].z : XS[1].z, 20., panel);
   float e = clamp(1.+d/bevel, 0., 1.), bend = 1.-sqrt(max(1.-e*e, 0.));
   vec2 off = -n*bend*firm*bevel*mix(2.7, 2.1, panel)*Re;
+  // Upright ribs: each is a lens that squeezes what is around it into its own width.
+  float rib = 22., u = fract(p.x/rib), rb = Rb*panel;
+  off.x += (u-.5)*rib*4.*rb;
   float lod = mix(.35, Fr, panel);
   vec3 c = look(p+off, lod);
   if (bend > .02) { c.r = look(p+off*.86, lod).r; c.b = look(p+off*1.16, lod).b; }
   c = mix(c*1.1+.035, mix(c, Tc, Ti), panel);
+  c = mix(c, vec3(1), rb*(.26*exp(-u*rib/1.2) + .05*(1.-u)*(1.-u))) * (1. - rb*(.3*exp(-(1.-u)*rib/1.8) + .07*u*u));
   // Light gathers in the rim, on the side of the lamp and across from it.
   vec2 l = normalize(L-p+.01);
   float lit = dot(n,l), rim = exp(-abs(d+1.3)*1.15), wide = e*e*e*firm;
@@ -164,7 +168,7 @@ export function glass(canvas) {
       gl.uniform4fv(g.G, s.boxes); gl.uniform1fv(g.Q, s.radii); gl.uniform1i(g.N, s.count); gl.uniform1f(g.J, s.join);
       gl.uniform4fv(g.XR, s.words.rect); gl.uniform3fv(g.XS, s.words.how);
       gl.uniform3f(g.D, ...s.drop); gl.uniform2f(g.L, ...s.lamp);
-      gl.uniform1f(g.Fr, s.frost + Math.log2(Math.max(S, .5))); gl.uniform1f(g.Ti, s.tint); gl.uniform3f(g.Tc, ...s.tone); gl.uniform1f(g.Re, s.bend);
+      gl.uniform1f(g.Fr, s.frost + Math.log2(Math.max(S, .5))); gl.uniform1f(g.Ti, s.tint); gl.uniform3f(g.Tc, ...s.tone); gl.uniform1f(g.Re, s.bend); gl.uniform1f(g.Rb, s.ribs);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
   };

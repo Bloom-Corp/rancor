@@ -215,6 +215,7 @@ input[type=range]::-moz-range-thumb { width: 40px; height: 26px; border: 0; bord
 .shots { position: relative; display: flex; justify-content: flex-end; }
 .shots img { height: auto; border-radius: 14px; box-shadow: 0 0 0 1px #ffffff1f, 0 30px 70px #0008; }
 .shots img:first-child { width: max(100% + 9vw, 92svh); max-width: none; rotate: 2deg; }
+.shots.one img:first-child { border-radius: 30px; width: min(100% + 5vw, 108svh); }
 .shots img + img { position: absolute; right: -4%; bottom: -13%; width: 72%; rotate: -2deg; }
 /* It runs off the screen, as it should. */
 .boards { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
@@ -302,7 +303,7 @@ footer p + p { display: flex; flex-wrap: wrap; gap: 8px 28px; }
   .apps .words { order: -1; }
   .apps h2 { font-size: min(9.4vw, 6.4vh); }
   .apps .words p + p { display: none; }
-  .shots img:first-child { width: 132vw; }
+  .shots img:first-child, .shots.one img:first-child { width: 132vw; }
   .boards .paper img { width: 172vw; }
   .low { grid-template-columns: minmax(0, 1fr); }
   .live .low { left: 18px; right: 18px; bottom: 88px; }
