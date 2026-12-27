@@ -46,6 +46,8 @@ enum Thing {
     Draw(Draw),
     /// The picture of a file: how round, how many pixels wide, and whether it fills the place or fits in it.
     File(Item, f32, u32, bool),
+    /// The same, but nothing at all as long as there is no picture.
+    Art(Item, f32, u32),
 }
 
 /// Where a field with text is.
@@ -74,7 +76,7 @@ impl<A> List<A> {
     pub fn faces(&self, e: &mut Env, from: f32, to: f32) -> Faces {
         let mut v = Faces::new();
         for (r, t) in &self.things {
-            if let Thing::File(i, _, px, _) = t {
+            if let Thing::File(i, _, px, _) | Thing::Art(i, _, px) = t {
                 if r.bottom() >= from && r.y <= to {
                     if let Some(b) = e.thumb(i, *px) {
                         v.insert((i.path.clone(), *px), b);
@@ -87,7 +89,7 @@ impl<A> List<A> {
     /// The files whose picture was not there yet, by path.
     pub fn shows(&self, path: &str) -> impl Iterator<Item = Rect> + '_ {
         let path = path.to_string();
-        self.things.iter().filter(move |(_, t)| matches!(t, Thing::File(i, ..) if i.path == path)).map(|t| t.0)
+        self.things.iter().filter(move |(_, t)| matches!(t, Thing::File(i, ..) | Thing::Art(i, ..) if i.path == path)).map(|t| t.0)
     }
     pub fn paint(&self, p: &mut Painter, pal: &Palette, faces: &Faces) {
         for (r, t) in &self.things {
@@ -96,6 +98,11 @@ impl<A> List<A> {
             }
             match t {
                 Thing::Draw(f) => f(p),
+                Thing::Art(i, q, px) => {
+                    if let Some(b) = faces.get(&(i.path.clone(), *px)) {
+                        p.image(b, *r, *q, 1.0);
+                    }
+                }
                 Thing::File(i, q, px, fill) => match faces.get(&(i.path.clone(), *px)) {
                     Some(b) if *fill => p.image(b, *r, *q, 1.0),
                     Some(b) => {
@@ -163,6 +170,11 @@ impl<'a, A> Sheet<'a, A> {
     pub fn file(&mut self, i: &Item, r: Rect, q: f32, px: u32, fill: bool) {
         self.reach(r.bottom());
         self.list.things.push((r, Thing::File(i.clone(), q, px, fill)));
+    }
+    /// The picture of a file over whatever is painted there for those without one.
+    pub fn art(&mut self, i: &Item, r: Rect, q: f32, px: u32) {
+        self.reach(r.bottom());
+        self.list.things.push((r, Thing::Art(i.clone(), q, px)));
     }
     pub fn fill(&mut self, r: Rect, q: f32, c: Color) {
         self.draw(r, move |p| p.fill(r, q, c));
@@ -292,6 +304,20 @@ impl<'a, A> Sheet<'a, A> {
             p.fill(rect(line.x, line.y, (k.cx() - line.x).max(5.0), line.h), 2.5, c.accent);
             p.fill(k.offset(0.0, 1.0), 8.0, Color::BLACK.alpha(0.20));
             p.fill(k, 8.0, Color::WHITE);
+        });
+        self.does(r, name, -1.0, Does::Slide(id), Kind::Slider(v));
+    }
+    /// How far a song or a film is. It can be pulled.
+    pub fn scrub(&mut self, r: Rect, name: &str, value: f32, id: u16) {
+        let c = self.c;
+        let v = value.clamp(0.0, 1.0);
+        self.draw(r, move |p| {
+            let line = rect(r.x + 8.0, r.cy() - 2.0, r.w - 16.0, 4.0);
+            p.fill(line, 2.0, c.track);
+            let x = line.x + line.w * v;
+            p.fill(rect(line.x, line.y, (x - line.x).max(4.0), line.h), 2.0, c.accent);
+            p.circle(x, r.cy() + 0.5, 6.0, Color::BLACK.alpha(0.18));
+            p.circle(x, r.cy(), 5.5, Color::WHITE);
         });
         self.does(r, name, -1.0, Does::Slide(id), Kind::Slider(v));
     }

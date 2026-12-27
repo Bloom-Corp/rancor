@@ -44,6 +44,7 @@ pub mod paper;
 pub mod pdf;
 pub mod phone;
 pub mod pictures;
+pub mod play;
 pub mod ports;
 pub mod power;
 pub mod privacy;

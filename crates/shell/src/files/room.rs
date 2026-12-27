@@ -54,6 +54,11 @@ pub trait Body: Sized + 'static {
     fn head(&self, e: &Env, w: f32) -> f32 {
         0.0
     }
+    /// How high the bar at the bottom is, and what stands in it.
+    fn foot(&self, e: &Env, w: f32) -> f32 {
+        0.0
+    }
+    fn in_foot(&self, e: &Env, t: &mut Sheet<Self::Act>) {}
     /// Painted before what is on the page, for those with too much on it to put it into a list. It only has to paint
     /// what the painter sees.
     fn behind(&self, p: &mut Painter, pal: &Palette) {}
@@ -136,6 +141,7 @@ enum Press<A> {
 enum Part {
     Side,
     Top,
+    Foot,
     Page,
     Panel,
 }
@@ -153,24 +159,36 @@ pub struct Face<A> {
     pub pointer: Option<(f32, f32)>,
     /// Everything is to be painted again.
     pub fresh: bool,
+    /// Only the bar at the bottom is.
+    pub foot_fresh: bool,
+    /// The page goes up to the edges and is not scrolled by us.
+    pub bare: bool,
+    /// The bars are dark, whatever the rest is: a film is behind them.
+    pub night: bool,
+    nightly: bool,
+    /// The bars are out of sight.
+    veiled: bool,
+    /// The window covers the screen.
+    full: bool,
     /// The side bar is put away.
     pub narrow: bool,
     /// Without the three buttons, and not to be moved.
     pub plain: bool,
     which: Which,
     side: bool,
-    bare: bool,
-    /// How high the bar is.
+    /// How high the bars are.
     top: f32,
+    foot: f32,
     side_y: f32,
     page: List<A>,
     /// A page that does not scroll is painted in one piece.
     whole: Layer,
     spoilt: bool,
-    lists: [List<A>; 2],
-    layers: [Layer; 2],
+    /// At the side, at the top, at the bottom.
+    lists: [List<A>; 3],
+    layers: [Layer; 3],
     base: ContainerVisual,
-    frost: Frost,
+    frost: [Frost; 2],
     here: Frame,
     hover: Frame,
     ring: Frame,
@@ -202,6 +220,7 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
         s.wear(which.app_id(), &e.gfx, which)?;
         let c = &e.gfx.compositor;
         let frame = |line| Frame::new(&e.gfx, (1.0, 1.0), line, Color::WHITE);
+        let frost = || Frost::new(&e.gfx, 16.0 * s.scale, Color::BLACK, false);
         Ok(Face {
             under: c.CreateContainerVisual()?,
             over: c.CreateContainerVisual()?,
@@ -211,20 +230,26 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
             active: true,
             pointer: None,
             fresh: true,
+            foot_fresh: false,
+            bare,
+            night: false,
+            nightly: false,
+            veiled: false,
+            full: false,
             narrow: false,
             plain: false,
             which,
             side,
-            bare,
             top: TOP,
+            foot: 0.0,
             side_y: 0.0,
             page: List::default(),
             whole: e.gfx.layer()?,
             spoilt: true,
-            lists: [List::default(), List::default()],
-            layers: [e.gfx.layer()?, e.gfx.layer()?],
+            lists: Default::default(),
+            layers: [e.gfx.layer()?, e.gfx.layer()?, e.gfx.layer()?],
             base: c.CreateContainerVisual()?,
-            frost: Frost::new(&e.gfx, 16.0 * s.scale, Color::BLACK, false)?,
+            frost: [frost()?, frost()?],
             here: frame(0.0)?,
             hover: frame(0.0)?,
             ring: frame(2.0)?,
@@ -254,10 +279,43 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
         let x = if self.has_side() { SIDE } else { 0.0 };
         rect(x, 0.0, (self.s.w - x).max(1.0), self.s.hgt.max(1.0))
     }
-    /// The same without the bar at the top.
+    /// The same without the bars.
     pub fn room(&self) -> Rect {
         let a = self.area();
-        rect(a.x, self.top, a.w, (a.h - self.top).max(1.0))
+        rect(a.x, self.top, a.w, (a.h - self.top - self.foot).max(1.0))
+    }
+    /// The colours of the bars.
+    fn pal(&self, e: &Env) -> Palette {
+        if self.night {
+            Palette::new(true, e.pal.accent, 0.5)
+        } else {
+            e.pal
+        }
+    }
+    /// The bars go out of sight, or come back.
+    pub fn veil(&mut self, on: bool) -> Result<()> {
+        if self.veiled == on {
+            return Ok(());
+        }
+        self.veiled = on;
+        let c = self.base.Compositor()?;
+        let a = c.CreateScalarKeyFrameAnimation()?;
+        a.InsertKeyFrame(1.0, if on { 0.0 } else { 1.0 })?;
+        a.SetDuration(Duration::from_millis(if on { 420 } else { 160 }).into())?;
+        let v: [Visual; 6] =
+            [self.frost[0].visual.cast()?, self.frost[1].visual.cast()?, self.layers[1].visual.cast()?, self.layers[2].visual.cast()?, self.lights.layer.visual.cast()?, self.hover.visual.cast()?];
+        v.iter().try_for_each(|v| v.StartAnimation(h!("Opacity"), &a))
+    }
+    pub fn full(&self) -> bool {
+        self.full
+    }
+    /// Cover the whole screen, or be a window again.
+    pub fn fill(&mut self, on: bool) {
+        if self.full != on {
+            self.full = on;
+            self.s.fill(on);
+            self.fresh = true;
+        }
     }
     pub fn text(&self, id: u16) -> &str {
         self.texts.get(&id).map_or("", |t| t.text.as_str())
@@ -365,11 +423,19 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
         self.base = behind(&e.gfx, plate(c), e.clear)?;
         let mut scroll = Scroll::new(&e.gfx, c.dark)?;
         let y = self.scroll.goal();
-        scroll.place(self.area(), (self.top, 16.0), self.page.high, self.s.scale)?;
+        scroll.place(self.area(), (self.top, 16.0 + self.foot), self.page.high, self.s.scale)?;
         scroll.to(y, None)?;
         self.scroll = scroll;
+        let c = &self.pal(e);
         let t = if c.dark { rgb(0x1f1f22).alpha(0.62) } else { rgb(0xfafafc).alpha(0.70) };
-        self.frost = Frost::new(&e.gfx, 16.0 * self.s.scale, t, e.clear)?;
+        let k = self.s.scale;
+        let frost = || Frost::new(&e.gfx, 16.0 * k, t, e.clear);
+        self.frost = [frost()?, frost()?];
+        (self.nightly, self.veiled) = (self.night, false);
+        for v in &self.layers {
+            v.visual.SetOpacity(1.0)?;
+        }
+        self.lights.layer.visual.SetOpacity(1.0)?;
         let light = |a: f32| if c.dark { Color::WHITE.alpha(a) } else { Color::BLACK.alpha(a * 0.8) };
         self.here.color(&e.gfx, light(0.12))?;
         self.hover.color(&e.gfx, light(0.075))?;
@@ -381,8 +447,10 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
         kit::above(&root, &self.whole.visual)?;
         kit::above(&root, &self.over)?;
         kit::above(&root, self.scroll.bar())?;
-        kit::above(&root, &self.frost.visual)?;
-        kit::above(&root, &self.layers[1].visual)?;
+        for i in [0, 1] {
+            kit::above(&root, &self.frost[i].visual)?;
+            kit::above(&root, &self.layers[i + 1].visual)?;
+        }
         kit::above(&root, &self.here.visual)?;
         kit::above(&root, &self.layers[0].visual)?;
         kit::above(&root, &self.hover.visual)?;
@@ -400,7 +468,7 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
         let mut h = win::Hold { bar: vec![rect(0.0, 0.0, self.s.w, TOP).scale(k)], spots: vec![], big: self.lights.r[2].scale(k) };
         h.spots.extend(self.lists.iter().flat_map(|l| &l.places).map(|p| p.r.scale(k)));
         h.spots.push(self.lights.all().inset(-4.0, -4.0).scale(k));
-        if self.busy() || self.plain {
+        if self.busy() || self.plain || self.full {
             h.bar.clear();
             h.big = Rect::default();
         }
@@ -417,7 +485,7 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
         if self.plain {
             return self.lights.layer.visual.SetIsVisible(false);
         }
-        self.lights.paint(&self.s, &e.pal, if self.has_side() { 24.0 } else { 20.0 }, 21.0, self.over_lights, self.active)
+        self.lights.paint(&self.s, &self.pal(e), if self.has_side() { 24.0 } else { 20.0 }, 21.0, self.over_lights, self.active)
     }
     fn hit(&self, x: f32, y: f32) -> Option<(Part, &Place<A>)> {
         if let Some(p) = &self.panel {
@@ -428,6 +496,12 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
         }
         if let Some(p) = self.lists[1].hit(x, y) {
             return Some((Part::Top, p));
+        }
+        if let Some(p) = self.lists[2].hit(x, y) {
+            return Some((Part::Foot, p));
+        }
+        if y > self.s.hgt - self.foot {
+            return None;
         }
         if self.has_side() && x < SIDE {
             return None;
@@ -448,7 +522,7 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
         if part != Part::Page || self.bare {
             return Some(r);
         }
-        let (a, b) = (r.y.max(self.top), r.bottom().min(self.s.hgt));
+        let (a, b) = (r.y.max(self.top), r.bottom().min(self.s.hgt - self.foot));
         (b > a).then(|| rect(r.x, a, r.w, b - a))
     }
     fn look_under(&mut self, e: &Env) -> Result<()> {
@@ -499,13 +573,14 @@ impl<A: Clone + PartialEq + 'static> Face<A> {
         match part {
             Part::Side => &self.lists[0],
             Part::Top => &self.lists[1],
+            Part::Foot => &self.lists[2],
             Part::Page => &self.page,
             Part::Panel => self.panel.as_ref().map_or(&self.page, |p| &p.list),
         }
     }
     /// On to the next place, or the one before.
     fn step(&mut self, e: &Env, back: bool) -> Result<()> {
-        let parts: &[Part] = if self.panel.is_some() { &[Part::Panel] } else { &[Part::Side, Part::Top, Part::Page] };
+        let parts: &[Part] = if self.panel.is_some() { &[Part::Panel] } else { &[Part::Side, Part::Top, Part::Page, Part::Foot] };
         let all: Vec<(Part, usize)> = parts.iter().flat_map(|p| (0..self.of(*p).places.len()).map(|i| (*p, i))).collect();
         if all.is_empty() {
             return Ok(());
@@ -621,13 +696,37 @@ impl<B: Body> Room<B> {
         f.lists[0] = list;
         Ok(())
     }
+    fn paint_foot(&mut self, e: &mut Env) -> Result<()> {
+        let f = &mut self.f;
+        f.foot_fresh = false;
+        f.layers[2].visual.SetIsVisible(f.foot > 0.0)?;
+        f.frost[1].visual.SetIsVisible(f.foot > 0.0)?;
+        if f.foot <= 0.0 {
+            f.lists[2] = List::default();
+            return Ok(());
+        }
+        let c = f.pal(e);
+        let a = f.area();
+        let r = rect(a.x, a.bottom() - f.foot, a.w, f.foot);
+        let mut t = Sheet::new(e, r, &f.texts, f.focus, f.active);
+        t.c = c;
+        t.line(r.x, r.y, r.w);
+        self.b.in_foot(e, &mut t);
+        let list = t.done();
+        let faces = list.faces(e, 0.0, f.s.hgt);
+        f.layers[2].visual.SetOffset(Vector3 { X: (r.x * f.s.scale).round(), Y: (r.y * f.s.scale).round(), Z: 0.0 })?;
+        f.layers[2].paint(r.w, r.h, f.s.scale, |p| p.inner(rect(-r.x, -r.y, f.s.w, f.s.hgt), |p| list.paint(p, &c, &faces)))?;
+        f.lists[2] = list;
+        f.frost[1].place(f.px(r))
+    }
     fn paint_top(&mut self, e: &Env) -> Result<()> {
         let f = &mut self.f;
-        let c = e.pal;
+        let c = f.pal(e);
         let a = f.area();
         let left = if f.has_side() || f.plain { a.x + 20.0 } else { 92.0 };
         let title = self.b.title();
         let mut t = Sheet::new(e, rect(left, 0.0, a.right() - 12.0 - left, TOP), &f.texts, f.focus, f.active);
+        t.c = c;
         self.b.bar(e, &mut t);
         // The title gets what the buttons leave of the row.
         let end = t.list.places.iter().filter(|p| p.r.y < TOP - 8.0).map(|p| p.r.x).fold(a.right() - 12.0, f32::min) - 14.0;
@@ -644,7 +743,7 @@ impl<B: Body> Room<B> {
     fn paint_page(&mut self, e: &mut Env) -> Result<()> {
         let f = &mut self.f;
         let a = f.area();
-        let area = if f.bare { f.room() } else { rect(0.0, 0.0, a.w, (a.h - f.top - 16.0).max(1.0)) };
+        let area = if f.bare { f.room() } else { rect(0.0, 0.0, a.w, (a.h - f.top - f.foot - 16.0).max(1.0)) };
         let mut t = Sheet::new(e, area, &f.texts, f.focus, f.active);
         self.b.page(e, &mut t);
         f.page = t.done();
@@ -653,7 +752,9 @@ impl<B: Body> Room<B> {
         }
         f.spoilt = true;
         f.scroll.spoil();
-        f.scroll.place(a, (f.top, 16.0), f.page.high, f.s.scale)
+        f.whole.visual.SetIsVisible(f.bare)?;
+        f.scroll.root.SetIsVisible(!f.bare)?;
+        f.scroll.place(a, (f.top, 16.0 + f.foot), f.page.high, f.s.scale)
     }
     /// The bands of the page that can be seen and are not there yet.
     fn paint_bands(&mut self, e: &mut Env) -> Result<()> {
@@ -735,7 +836,7 @@ impl<B: Body> Room<B> {
         let c = e.pal;
         let a = f.area();
         let w = (e.gfx.shared.measure(s, 13.0, 500, None).0 + 40.0).min(a.w - 30.0);
-        let r = rect(a.cx() - w / 2.0, a.bottom() - 58.0, w, 36.0);
+        let r = rect(a.cx() - w / 2.0, a.bottom() - 58.0 - f.foot, w, 36.0);
         f.said.visual.SetIsVisible(true)?;
         f.said.visual.SetOffset(Vector3 { X: ((r.x - 8.0) * f.s.scale).round(), Y: ((r.y - 8.0) * f.s.scale).round(), Z: 0.0 })?;
         f.said.paint(r.w + 16.0, r.h + 16.0, f.s.scale, |p| {
@@ -963,7 +1064,7 @@ impl<B: Body> Room<B> {
         if f.focus.is_some() || f.bare || f.panel.is_some() {
             return Ok(());
         }
-        let page = f.s.hgt - f.top - 60.0;
+        let page = f.s.hgt - f.top - f.foot - 60.0;
         let on = e.motion.follow();
         let by = match k {
             VK_UP => -60.0,
@@ -985,7 +1086,7 @@ impl<B: Body> Room<B> {
             let mut n = || n.next().unwrap_or(0.0);
             match what {
                 "click" | "right" => {
-                    let parts: &[Part] = if self.f.panel.is_some() { &[Part::Panel] } else { &[Part::Page, Part::Top, Part::Side] };
+                    let parts: &[Part] = if self.f.panel.is_some() { &[Part::Panel] } else { &[Part::Page, Part::Top, Part::Side, Part::Foot] };
                     if let Some(p) = self.f.page.places.iter().find(|p| p.name.contains(with)).filter(|_| self.f.panel.is_none() && !self.f.bare) {
                         let r = p.r;
                         self.f.scroll.show(r.y, r.bottom(), None)?;
@@ -1026,6 +1127,7 @@ impl<B: Body> Room<B> {
                 "active" => e.link.event(self.f.h(), Ev::Active(true)),
                 "type" => with.chars().for_each(|c| e.link.event(self.f.h(), Ev::Char(c))),
                 "key" => e.link.event(self.f.h(), Ev::Key(u16::from_str_radix(with, 16).unwrap_or(0))),
+                "close" => e.link.event(self.f.h(), Ev::Close),
                 "wheel" => e.link.event(self.f.h(), Ev::Wheel(n() as i32, 500, 400)),
                 "size" => self.f.s.resize((n(), n()), None),
                 "drop" => self.b.dropped(e, &mut self.f, vec![with.into()]),
@@ -1036,7 +1138,7 @@ impl<B: Body> Room<B> {
                     self.portrait(e, with)?;
                 }
                 "list" => {
-                    for (n, l) in [("page", &self.f.page), ("side", &self.f.lists[0]), ("top", &self.f.lists[1])] {
+                    for (n, l) in [("page", &self.f.page), ("side", &self.f.lists[0]), ("top", &self.f.lists[1]), ("foot", &self.f.lists[2])] {
                         l.places.iter().for_each(|p| println!("{n} {:?} {}", p.kind, p.name));
                     }
                 }
@@ -1056,8 +1158,9 @@ impl<B: Body> Room<B> {
         let faces = if f.bare { f.page.faces(e, 0.0, f.s.hgt) } else { f.page.faces(e, f.scroll.goal() - f.top, f.scroll.goal() + f.s.hgt) };
         let none = HashMap::new();
         let inside = f.panel.as_ref().map(|p| p.list.faces(e, 0.0, f.s.hgt)).unwrap_or_default();
+        let below = f.lists[2].faces(e, 0.0, f.s.hgt);
         let gfx = e.gfx.clone();
-        let c = e.pal;
+        let (c, d) = (e.pal, f.pal(e));
         let shown = self.f.s.hgt;
         let bgra = gfx.offscreen(w, h, k, |p| {
             let all = rect(0.0, 0.0, f.s.w, shown);
@@ -1077,7 +1180,11 @@ impl<B: Body> Room<B> {
             if !f.bare && f.scroll.goal() > 1.0 {
                 p.fill(rect(a.x, 0.0, a.w, f.top), 0.0, if c.dark { rgb(0x222226).alpha(0.95) } else { rgb(0xfafafc).alpha(0.95) });
             }
-            f.lists[1].paint(p, &c, &none);
+            f.lists[1].paint(p, &d, &none);
+            if f.foot > 0.0 {
+                p.fill(rect(a.x, a.bottom() - f.foot, a.w, f.foot), 0.0, if d.dark { rgb(0x222226).alpha(0.93) } else { rgb(0xfafafc).alpha(0.94) });
+                f.lists[2].paint(p, &d, &below);
+            }
             if f.has_side() {
                 if let Some(i) = f.lists[0].places.iter().find(|p| p.kind == Kind::Pick(true)) {
                     p.fill(i.r, 8.0, if c.dark { Color::WHITE.alpha(0.12) } else { Color::BLACK.alpha(0.10) });
@@ -1146,6 +1253,7 @@ impl<B: Body> Window for Room<B> {
         let v: Vec<Rect> = self.f.page.shows(path).collect();
         self.f.spoilt |= !v.is_empty();
         self.f.fresh |= self.f.panel.as_ref().is_some_and(|p| p.list.shows(path).next().is_some());
+        self.f.foot_fresh |= self.f.lists[2].shows(path).next().is_some();
         for r in v {
             self.f.scroll.spoil_part(r.y, r.bottom());
         }
@@ -1173,7 +1281,7 @@ impl<B: Body> Window for Room<B> {
             }
             Ev::Close => {
                 if self.b.shut(e, f) {
-                    if !f.s.big() {
+                    if !f.s.big() && !f.full {
                         let mut keep: HashMap<String, (f32, f32)> = store::load(&sizes());
                         keep.insert(f.which.id().into(), (f.s.w, f.s.hgt));
                         let _ = store::save(&sizes(), &keep);
@@ -1210,7 +1318,7 @@ impl<B: Body> Window for Room<B> {
                 if f.panel.is_some() {
                     return Ok(());
                 }
-                if f.has_side() && f.s.point(x, 0).0 < SIDE {
+                if f.has_side() && !f.bare && f.s.point(x, 0).0 < SIDE {
                     f.side_y -= d as f32 * 0.6;
                     return self.paint_side(e);
                 }
@@ -1265,21 +1373,29 @@ impl<B: Body> Window for Room<B> {
         Ok(())
     }
     fn paint(&mut self, e: &mut Env) -> Result<()> {
+        if self.f.night != self.f.nightly {
+            self.restyle(e);
+        }
+        if !self.f.fresh && self.f.foot_fresh {
+            self.paint_foot(e)?;
+        }
         if std::mem::take(&mut self.f.fresh) {
             let all = Vector2 { X: self.f.s.w * self.f.s.scale, Y: self.f.s.hgt * self.f.s.scale };
             for v in [&self.f.here, &self.f.hover, &self.f.ring] {
                 v.visual.SetSize(all)?;
             }
             self.f.top = TOP + self.b.head(e, self.f.area().w);
+            self.f.foot = self.b.foot(e, self.f.area().w);
             self.paint_page(e)?;
             self.b.placed(&mut self.f);
             self.paint_side(e)?;
             self.paint_top(e)?;
+            self.paint_foot(e)?;
             self.paint_panel(e)?;
             self.paint_word(e)?;
             let f = &mut self.f;
             let a = f.area();
-            f.frost.place(f.px(rect(a.x, 0.0, a.w, f.top)))?;
+            f.frost[0].place(f.px(rect(a.x, 0.0, a.w, f.top)))?;
             f.paint_lights(e)?;
             f.hold();
             f.s.title(&match self.b.title() {

@@ -21,6 +21,10 @@ const HEAD: u64 = 256 * 1024;
 
 /// Every photo and film below these folders. `go_on` is asked in every folder.
 pub fn walk(roots: &[String], go_on: impl Fn() -> bool) -> Option<Vec<Item>> {
+    walk_for(roots, go_on, |i| i.kind == Kind::Video || i.kind == Kind::Image && !["svg", "ico", "icns", "cur"].contains(&rancor_core::listing::extension(&i.name).as_str()))
+}
+/// Everything of one kind below these folders.
+pub fn walk_for(roots: &[String], go_on: impl Fn() -> bool, keep: impl Fn(&Item) -> bool) -> Option<Vec<Item>> {
     let (mut out, mut seen) = (vec![], std::collections::HashSet::new());
     let mut open: Vec<(String, u8)> = roots.iter().map(|r| (r.clone(), 0)).collect();
     while let Some((dir, deep)) = open.pop() {
@@ -36,8 +40,7 @@ pub fn walk(roots: &[String], go_on: impl Fn() -> bool) -> Option<Vec<Item>> {
             }
             match i.kind {
                 Kind::Folder => open.push((i.path, deep + 1)),
-                Kind::Image if !["svg", "ico", "icns", "cur"].contains(&rancor_core::listing::extension(&i.name).as_str()) => out.push(i),
-                Kind::Video => out.push(i),
+                _ if keep(&i) => out.push(i),
                 _ => {}
             }
         }
@@ -67,6 +70,17 @@ impl Known {
         let v = self.get(k)?;
         u64::try_from(&v).ok().or_else(|| u32::try_from(&v).ok().map(u64::from))
     }
+    fn words(&self, k: &windows::Win32::Foundation::PROPERTYKEY) -> String {
+        use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
+        let Some(v) = self.get(k) else { return String::new() };
+        unsafe {
+            PropVariantToStringAlloc(&v).map_or(String::new(), |p| {
+                let s = p.to_string().unwrap_or_default();
+                windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as _));
+                s.trim().into()
+            })
+        }
+    }
     fn time(&self, k: &windows::Win32::Foundation::PROPERTYKEY) -> Option<i64> {
         let t = unsafe { windows::Win32::System::Com::StructuredStorage::PropVariantToFileTime(&self.get(k)?, windows::Win32::System::Variant::PSTF_UTC) }.ok()?;
         let n = (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64;
@@ -94,6 +108,22 @@ pub fn about(i: &Item) -> Shot {
     // A copy is newer than the photo, so of the two dates of a file the older one is nearer to the truth.
     s.taken = taken.or_else(|| exif::named(&i.name)).unwrap_or(i.modified.min(i.added));
     s
+}
+/// A song or a film, with what is written into it.
+pub fn tune(i: &Item) -> rancor_core::tunes::Tune {
+    let mut t = rancor_core::tunes::Tune { path: i.path.clone(), size: i.size, modified: i.modified, film: i.kind == Kind::Video, ..Default::default() };
+    if let Some(k) = Known::of(&i.path).filter(|_| !far(&i.path)) {
+        t.secs = (k.number(&PKEY_Media_Duration).unwrap_or(0) / 10_000_000) as u32;
+        if !t.film {
+            (t.title, t.artist, t.album, t.of) = (k.words(&PKEY_Title), k.words(&PKEY_Music_Artist), k.words(&PKEY_Music_AlbumTitle), k.words(&PKEY_Music_AlbumArtist));
+            t.track = k.number(&PKEY_Music_TrackNumber).unwrap_or(0) as u16;
+            t.year = k.number(&PKEY_Media_Year).unwrap_or(0) as u16;
+            // "2/3": the second of three.
+            t.disc = k.words(&PKEY_Music_PartOfSet).split('/').next().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+        }
+    }
+    t.guess();
+    t
 }
 /// A small picture of it, how large it really is, and its middle colour.
 pub fn small(path: &str, film: bool) -> Option<(Pixels, (u32, u32), u32)> {
@@ -177,6 +207,17 @@ impl Pack {
         *g = None;
         std::fs::rename(&new, &self.path).ok()?;
         Some(v)
+    }
+}
+/// What a language is called, in the language of Windows.
+pub fn tongue(code: &str) -> String {
+    use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_SLOCALIZEDDISPLAYNAME};
+    let mut b = [0u16; 128];
+    let n = if code.is_empty() { 0 } else { unsafe { GetLocaleInfoEx(&HSTRING::from(code), LOCALE_SLOCALIZEDDISPLAYNAME, Some(&mut b)) } };
+    if n > 1 {
+        rancor_core::i18n::capital(&String::from_utf16_lossy(&b[..n as usize - 1]))
+    } else {
+        code.into()
     }
 }
 /// What a country is called, in the language of Windows.

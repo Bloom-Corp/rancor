@@ -71,6 +71,7 @@ pub mod tasks;
 pub mod term;
 pub mod tiling;
 pub mod toast;
+pub mod tunes;
 pub mod typing;
 pub mod usage;
 pub mod words;

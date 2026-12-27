@@ -34,6 +34,9 @@ impl Lyrics {
         lines.sort_by(|a, b| a.0.total_cmp(&b.0));
         Lyrics { lines: apart(lines) }
     }
+    pub fn lines(&self) -> &[(f64, String)] {
+        &self.lines
+    }
     pub fn is_empty(&self) -> bool {
         self.lines.is_empty()
     }

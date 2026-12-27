@@ -23,6 +23,7 @@ mod win;
 mod centre;
 mod clock;
 mod console;
+mod player;
 mod sums;
 mod text;
 
@@ -173,6 +174,7 @@ fn room(e: &mut Env, which: Which, what: &str) -> Result<Box<dyn Window>> {
         Which::Drop => Box::new(Room::<console::Console<true>>::new(e, what)?),
         Which::Calendar => Box::new(Room::<calendar::Calendar>::new(e, what)?),
         Which::Photos => Box::new(Room::<gallery::Gallery>::new(e, what)?),
+        Which::Player => Box::new(Room::<player::Player>::new(e, what)?),
         Which::Text => Box::new(Room::<text::Text>::new(e, what)?),
         _ => Box::new(Room::<sums::Sums>::new(e, what)?),
     })

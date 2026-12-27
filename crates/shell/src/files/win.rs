@@ -110,6 +110,8 @@ pub enum Cursor {
     High,
     Falling,
     Rising,
+    /// Out of sight while a film plays.
+    Gone,
 }
 pub fn cursor(c: Cursor) {
     if SHAPE.replace(c) != c {
@@ -136,6 +138,10 @@ pub fn text_cursor(on: bool) {
 }
 fn arrow() {
     unsafe {
+        if SHAPE.get() == Cursor::Gone {
+            SetCursor(None);
+            return;
+        }
         if let Ok(c) = LoadCursorW(
             None,
             if CURSOR.get() {
@@ -146,7 +152,7 @@ fn arrow() {
                 IDC_CROSS
             } else {
                 match SHAPE.get() {
-                    Cursor::Arrow => IDC_ARROW,
+                    Cursor::Arrow | Cursor::Gone => IDC_ARROW,
                     Cursor::Cross => IDC_CROSS,
                     Cursor::Text => IDC_IBEAM,
                     Cursor::Hand => IDC_HAND,
@@ -245,7 +251,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     return r;
                 }
                 let (x, y) = client();
-                if y < border(h) && !IsZoomed(h).as_bool() {
+                if y < border(h) && !IsZoomed(h).as_bool() && GetWindowLongPtrW(h, GWL_STYLE) as u32 & WS_THICKFRAME.0 != 0 {
                     let mut c = RECT::default();
                     let _ = GetClientRect(h, &mut c);
                     let e = border(h) * 2;
@@ -507,6 +513,8 @@ pub struct Stage {
     /// In units of the interface.
     pub w: f32,
     pub hgt: f32,
+    /// Where it was before it covered the screen.
+    was: Option<WINDOWPLACEMENT>,
 }
 impl Stage {
     /// `size` in units of the interface, in the middle of the screen with the pointer, or a little beside `near`.
@@ -557,7 +565,7 @@ impl Stage {
             let root = c.CreateContainerVisual()?;
             root.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
             target.SetRoot(&root)?;
-            let mut s = Stage { h: id(h), root, _target: target, scale: k, w: 0.0, hgt: 0.0 };
+            let mut s = Stage { h: id(h), root, _target: target, scale: k, w: 0.0, hgt: 0.0, was: None };
             s.measure();
             Ok(s)
         }
@@ -583,7 +591,7 @@ impl Stage {
             let root = c.CreateContainerVisual()?;
             root.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
             target.SetRoot(&root)?;
-            let mut s = Stage { h: id(h), root, _target: target, scale: 1.0, w: 0.0, hgt: 0.0 };
+            let mut s = Stage { h: id(h), root, _target: target, scale: 1.0, w: 0.0, hgt: 0.0, was: None };
             s.spread();
             Ok(s)
         }
@@ -614,6 +622,35 @@ impl Stage {
             let sharp = DWMWCP_DONOTROUND;
             let _ = DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, &sharp as *const _ as _, 4);
             let _ = SetWindowPos(h, Some(HWND_TOPMOST), a.left, a.top, a.right - a.left, ((a.bottom - a.top) as f32 * part) as i32, SWP_FRAMECHANGED | SWP_NOACTIVATE);
+            self.measure();
+        }
+    }
+    /// Cover the whole screen it is on, or go back to where it was.
+    pub fn fill(&mut self, on: bool) {
+        unsafe {
+            let h = hwnd(self.h);
+            let style = GetWindowLongPtrW(h, GWL_STYLE);
+            let frame = WS_OVERLAPPEDWINDOW.0 as isize;
+            let corners = if on { DWMWCP_DONOTROUND } else { DWMWCP_ROUND };
+            let _ = DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, &corners as *const _ as _, 4);
+            let how = SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE;
+            if on {
+                let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+                let _ = GetWindowPlacement(h, &mut p);
+                self.was = Some(p);
+                let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+                let _ = GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut i);
+                let r = i.rcMonitor;
+                SetWindowLongPtrW(h, GWL_STYLE, style & !frame);
+                let _ = SetWindowPos(h, None, r.left, r.top, r.right - r.left, r.bottom - r.top, how);
+            } else if let Some(mut p) = self.was.take() {
+                if p.showCmd == SW_SHOWNORMAL.0 as u32 {
+                    p.showCmd = SW_SHOWNOACTIVATE.0 as u32;
+                }
+                SetWindowLongPtrW(h, GWL_STYLE, style | frame);
+                let _ = SetWindowPlacement(h, &p);
+                let _ = SetWindowPos(h, None, 0, 0, 0, 0, how | SWP_NOMOVE | SWP_NOSIZE);
+            }
             self.measure();
         }
     }
